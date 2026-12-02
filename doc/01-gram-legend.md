@@ -5,6 +5,10 @@
 > 独立仓库 <https://github.com/rabbitc999/Lepus>；本文里指向 `lepus/` 的链接都改指新仓库的
 > 同名文档。
 
+> **v1.5.0 说明**：本文是 v1.4.x 时期（C++ 实现）的回忆录，文中 `make -C source`、
+> `tools/lock.sh`、`build-all.sh`、`tools/gen_all.sh`、`tools/smoke.sh` 这些命令**已经随
+> C++ 实现一起从仓库删除**；当前的构建与小测见 [`04-build-and-test.md`](04-build-and-test.md)。
+
 **作者：糖糖（业余写作）**
 
 > **先说清楚哪些是真的——因为大部分都是真的。**
@@ -272,7 +276,7 @@ GLR 有自己的 GSS 运行时、自己的错误恢复路径，写完以后没�
 
 「留着。它是纯头文件、不依赖别的库，谁想快速拼一段 DSL、拿模型渲染文本，直接拿去用。工具是好工具，只是不该由生成器扛着。」
 
-顺手把产物模板从仓库根目录挪进 `source/templates/`——「藏得深一点」，省得根目录一眼看去全是模板。
+顺手把产物模板从仓库根目录挪进 `templates/`——「藏得深一点」，省得根目录一眼看去全是模板。
 
 —— 第四章 · 完
 
@@ -318,7 +322,7 @@ calc.analysis.md
 
 「喂——我 C# 怎么全炸了？」
 
-A 在改 C99，顺手敲了 `make -C source templates`。可 `make -C source templates` 会把 `source/templates/` 下**所有人的**模板一起内联进 `source/src/templates_data.cpp`——包括 B 十分钟前刚写下、**还没来得及改 `code_gen_csharp.cpp`** 的那十八份 `csharp_*.tmpl`。
+A 在改 C99，顺手敲了 `make -C source templates`。可 `make -C source templates` 会把 `templates/` 下**所有人的**模板一起内联进 `src/templates_data.rs`——包括 B 十分钟前刚写下、**还没来得及改 `src/code_gen_csharp.rs`** 的那十八份 `csharp_*.tmpl`。
 
 于是 B 的产物里全是没替换的 `{{ mode_name }}`，三十六个 `.csharp` 目录全红。B 第一反应是自己写错了，查了半个多小时。凶手就坐在隔壁，还一脸无辜：「我这边产物逐字节没变啊。」
 
@@ -712,13 +716,13 @@ Node::storeAt      原来"先算地址再算值"，递归重入时地址临时�
 
 `RESULT.md` 里那十一节说明（容量宏、%sync、%commit、IELR 拆分、展望项、Mermaid 图示……）早就写好了模板、一直没接线，C++ 那边还在用 `out += "字面量"` 拼。我把它们全接上：生成器只负责摆数据，小节出现不出现由模板里的条件判断说了算。改完生成 135 组产物逐字节比——**0 差异**。
 
-「那 `mermaid.cpp` 呢？」
+「那 `src/mermaid.rs` 呢？」
 
 「一视同仁。图的源码、HTML 页面骨架、CSS、导语、两张表、连『动作：移进 a b』这种摘要句都是模板，一共 20 份；`joinLines` / `joinTexts` 两个拼接助手删掉了。两轮加起来 135 组产物还是 0 差异。」
 
 「一个字节都没动，那图什么？」
 
-「图下一个改文案的人不用碰 C++。」我说，「也图我这种半夜三点改文案的人，不用重新读一遍 4000 行的 `project.cpp`。」
+「图下一个改文案的人不用碰 C++。」我说，「也图我这种半夜三点改文案的人，不用重新读一遍 4000 行的 `src/project.rs`。」
 
 最后加的是**一键构建**：`sh build-all.sh`。生成器 + 八个 C++ 库 + 五个 Rust crate + 全量示例产物 + 七个工程，一次编完，**一趟测试都不跑**；自己检测 `g++` / `make` / `python` 在不在（必需），`cargo` / `rustc` / `dotnet` / `go` 缺了就跳过后半段并写在清单里。
 
@@ -859,7 +863,7 @@ match parser.run(&input) {
 
 「不值得。」他回答自己，「但 `Result` 是 Rust 的库函数，不用它，Rust 那一档就永远是『用 Rust 语法写 C』。」
 
-于是他写了第二套模板。生成器里多了一个 `code_gen_rust.cpp`，里面有一半代码在干一件事：**把 C 那套 `bool` + 出参翻译成 Rust 的 `Result`。**
+于是他写了第二套模板。生成器里多了一个 `src/code_gen_rust.rs`，里面有一半代码在干一件事：**把 C 那套 `bool` + 出参翻译成 Rust 的 `Result`。**
 
 > **说人话旁白：**  
 > 这就像 Minecraft 里你本来用木镐挖石头，挖得动，但慢。  
@@ -1030,7 +1034,7 @@ Java 曾经被删得很彻底。不是因为语法难写，而是完整后端要
 
 “窄”也写进了生成期检查：语义动作、`%union`、`%sync`、`%commit`、`%copy` 和用户代码段不静默忽略，遇到就明确拒绝。在第 43 段当时，Java / JS 也不冒充 LL、LR、GLR 或 CYK 后端；模式不在 DD / Earley 里，同样直接报错。
 
-这一轮最重要的不是多了两个语言名字，而是没有再生成 C-- 的超集式假产物。前端仍由 HareParse 读取 `.gram`、执行 DD 左递归检查或 Earley 图表构造，后端只把分析后的符号、产生式与词法规则摆进模板。Java 与 JS 共用 `code_gen_narrow.cpp` 的数据模型，但运行时分别写成两门语言自己的代码。
+这一轮最重要的不是多了两个语言名字，而是没有再生成 C-- 的超集式假产物。前端仍由 HareParse 读取 `.gram`、执行 DD 左递归检查或 Earley 图表构造，后端只把分析后的符号、产生式与词法规则摆进模板。Java 与 JS 共用 `src/code_gen_narrow.rs` 的数据模型，但运行时分别写成两门语言自己的代码。
 
 验收用了四个真实生成工程：`dd_expr` 与 `chart_nullable` 各生成 Java、JS 一份。Java 22 编译运行通过；Node.js 26 对带类型标注的 `parser.ts` 做语法检查并直接运行；四份输出与仓库原有 `.expected` 一致。另加一份“同一非终结符分散声明”的 DD 文法，确认重新分组后仍按声明顺序回溯。
 

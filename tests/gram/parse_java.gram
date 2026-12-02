@@ -1,0 +1,10 @@
+%mode dd
+%lang java
+%tree
+%token NUM "123"
+%token PLUS "+"
+%start s
+s := a ;
+a := NUM PLUS a
+  | NUM
+  ;

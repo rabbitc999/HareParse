@@ -1,0 +1,108 @@
+[IELR 项集族]
+I0:
+    (__ielr_start -> . s, {END})
+    (s -> . A_TOK x D_TOK, {END})
+    (s -> . B_TOK y D_TOK, {END})
+    (s -> . A_TOK y E_TOK, {END})
+    (s -> . B_TOK x E_TOK, {END})
+    (s -> . F_TOK p H_TOK, {END})
+    (s -> . G_TOK q H_TOK, {END})
+    (s -> . F_TOK q I_TOK, {END})
+    (s -> . G_TOK p I_TOK, {END})
+I1:
+    (s -> A_TOK . x D_TOK, {END})
+    (s -> A_TOK . y E_TOK, {END})
+    (x -> . C_TOK, {D_TOK})
+    (y -> . C_TOK, {E_TOK})
+I2:
+    (s -> B_TOK . y D_TOK, {END})
+    (s -> B_TOK . x E_TOK, {END})
+    (x -> . C_TOK, {E_TOK})
+    (y -> . C_TOK, {D_TOK})
+I3:
+    (p -> . J_TOK, {H_TOK})
+    (q -> . J_TOK, {I_TOK})
+    (s -> F_TOK . p H_TOK, {END})
+    (s -> F_TOK . q I_TOK, {END})
+I4:
+    (p -> . J_TOK, {I_TOK})
+    (q -> . J_TOK, {H_TOK})
+    (s -> G_TOK . q H_TOK, {END})
+    (s -> G_TOK . p I_TOK, {END})
+I5:
+    (__ielr_start -> s ., {END})
+I6:
+    (x -> C_TOK ., {D_TOK})
+    (y -> C_TOK ., {E_TOK})
+I7:
+    (s -> A_TOK x . D_TOK, {END})
+I8:
+    (s -> A_TOK y . E_TOK, {END})
+I9:
+    (s -> B_TOK x . E_TOK, {END})
+I10:
+    (s -> B_TOK y . D_TOK, {END})
+I11:
+    (p -> J_TOK ., {H_TOK})
+    (q -> J_TOK ., {I_TOK})
+I12:
+    (s -> F_TOK p . H_TOK, {END})
+I13:
+    (s -> F_TOK q . I_TOK, {END})
+I14:
+    (s -> G_TOK p . I_TOK, {END})
+I15:
+    (s -> G_TOK q . H_TOK, {END})
+I16:
+    (s -> A_TOK x D_TOK ., {END})
+I17:
+    (s -> A_TOK y E_TOK ., {END})
+I18:
+    (s -> B_TOK x E_TOK ., {END})
+I19:
+    (s -> B_TOK y D_TOK ., {END})
+I20:
+    (s -> F_TOK p H_TOK ., {END})
+I21:
+    (s -> F_TOK q I_TOK ., {END})
+I22:
+    (s -> G_TOK p I_TOK ., {END})
+I23:
+    (s -> G_TOK q H_TOK ., {END})
+I24:
+    (x -> C_TOK ., {E_TOK})
+    (y -> C_TOK ., {D_TOK})
+I25:
+    (p -> J_TOK ., {I_TOK})
+    (q -> J_TOK ., {H_TOK})
+
+[GOTO 转移]
+GOTO(I0, A_TOK) = I1
+GOTO(I0, B_TOK) = I2
+GOTO(I0, F_TOK) = I3
+GOTO(I0, G_TOK) = I4
+GOTO(I0, s) = I5
+GOTO(I1, C_TOK) = I6
+GOTO(I1, x) = I7
+GOTO(I1, y) = I8
+GOTO(I2, C_TOK) = I24
+GOTO(I2, x) = I9
+GOTO(I2, y) = I10
+GOTO(I3, J_TOK) = I11
+GOTO(I3, p) = I12
+GOTO(I3, q) = I13
+GOTO(I4, J_TOK) = I25
+GOTO(I4, p) = I14
+GOTO(I4, q) = I15
+GOTO(I7, D_TOK) = I16
+GOTO(I8, E_TOK) = I17
+GOTO(I9, E_TOK) = I18
+GOTO(I10, D_TOK) = I19
+GOTO(I12, H_TOK) = I20
+GOTO(I13, I_TOK) = I21
+GOTO(I14, I_TOK) = I22
+GOTO(I15, H_TOK) = I23
+
+[IELR 状态拆分]
+LALR 状态 I6 -> I6, I24：Token D_TOK 上的归约/归约冲突；合并自不同 LR(1) 上下文的项在该 Token 上同时可归约（(x -> C_TOK .) 与 (y -> C_TOK .)），拆分后各子状态只保留自己的 lookahead
+LALR 状态 I11 -> I11, I25：Token H_TOK 上的归约/归约冲突；合并自不同 LR(1) 上下文的项在该 Token 上同时可归约（(p -> J_TOK .) 与 (q -> J_TOK .)），拆分后各子状态只保留自己的 lookahead

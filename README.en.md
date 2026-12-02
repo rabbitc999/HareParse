@@ -11,7 +11,7 @@ commands instead of "extracting lexemes" with one large regular expression.
 
 ![HareParse parser generator overview](tools/overview/HareParse-overview.png)
 
-[Open the scalable overview](tools/overview/HareParse-overview.svg) · [Full generator manual](source/README.md) · [Documentation index](doc/en/README.md)
+[Open the scalable overview](tools/overview/HareParse-overview.svg) · [Full generator manual](doc/11-grammar-usage.md) · [Documentation index](doc/en/README.md)
 
 > This is the English edition. The Chinese edition is the default and is the one maintained first —
 > see [中文 README](README.md). Where the two disagree, the Chinese one wins.
@@ -19,7 +19,7 @@ commands instead of "extracting lexemes" with one large regular expression.
 ## Quick start
 
 ```sh
-make -C source
+sh build.sh    # cargo build --release, then copy the binary to build/bin/HareParse(.exe)
 ./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
 make -C build/examples/calc-parser
 ```
@@ -68,8 +68,8 @@ regression commands, and [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram) for an
 
 | Location | Contents |
 | --- | --- |
-| [`source/`](source/README.md) | The generator itself: grammar loading, per-mode front ends, code emission, diagnostics and reports |
-| [`source/templates/`](source/templates/) | Output templates per target language (filled in when a project is generated) |
+| [`src/`](src/) | The generator itself (Rust): grammar loading, per-mode front ends, code emission, diagnostics and reports |
+| [`templates/`](templates/) | Output templates per target language (inlined at build time via `include_str!`) |
 | [`example/`](example/) | Example grammars and expected output |
 | [`vscode/`](vscode/README.md) | Editor support for grammar definition files (`.gram`): highlighting, completion, diagnostics |
 | `library/` | General libraries alongside the generator (each with its own README); `library/transfer` lowers quadruples to target-machine code |
@@ -79,53 +79,41 @@ between modes and backends see the [support matrix](doc/14-language-mode-support
 
 ## Build
 
-The build entry point is `build.sh`, and the actual steps live in `build-all.sh`. Git Bash is used on
-Windows; POSIX shell on Linux/macOS. The script builds HareParse, the libraries and the example
-projects (Lepus, MetroLang and RustView have been split into standalone repositories and
-are not part of the unified build list); it does not run tests.
+The generator is a Rust project (`Cargo.toml` + `src/`, edition 2021) whose only external
+dependency is the vendored template engine `vendor/template_engine`.
 
 ```sh
-sh build.sh                  # full build
-sh build.sh --list           # detect the environment and print the list, without building
-sh build.sh -q               # quiet mode; the full output still goes to the log
-sh clear.sh --dry-run        # preview what would be cleaned
-sh clear.sh                  # clean build artifacts
+sh build.sh            # cargo build --release, then copy the binary to build/bin/HareParse(.exe)
+sh build.sh debug      # debug build, copied to build/bin/ as well
+cargo test             # unit + integration tests (including byte-exact CLI comparisons)
+sh ci/run.sh           # gate: build --release + test (CI runs this same script)
+sh ci/run.sh --lint    # plus cargo clippy --all-targets
+sh clear.sh --dry-run  # preview what target/, build/ and tmp/ would lose
+sh clear.sh            # clean build artifacts and caches
 ```
 
-Everything the build entry point produces lives under the repository root `build/`. The generator is
-in `build/bin/` (release in `build/bin/release/`), Rust crates in `build/rust/<library>/`, example
-projects in `build/project/<project>/`, logs in `build/build-all/logs/`, and the full set of example
-artifacts in `build/build-all/examples/`. Lepus is generated and compiled from a source copy in
-`build/work/lepus/`, with its dependencies in `build/work/build/`, while other libraries reuse the
-directories under the root `build/`; Lepus, MetroLang and RustView have been split into
-standalone repositories, so their build artifacts live in those repositories.
+Git Bash on Windows, POSIX shell on Linux/macOS. The build entry point only does two things:
+run cargo and copy the executable to `build/bin/` — the VS Code extension and the release
+script both take the binary from there. Templates, the bilingual message table, the offline
+manual and the Unicode data tables are all committed as version-controlled generated files,
+so `cargo build` works without Python; after editing `templates/`, `i18n/messages.tsv` or
+`doc/`, rerun the matching `tools/embed_*.py` / `tools/gen_i18n.py`.
 
-The build entry point actually runs `python3` / `python`, picks a usable Python 3 interpreter, and
-skips unusable placeholders and Python 2; the detection result is passed to the generator, and `PYTHON` can override the choice.
-A C/C++ compiler, make and Python 3 are required; when the Rust, .NET or Go toolchains are missing the
-corresponding parts are skipped.
-
-Cleaning is limited to ignored artifacts under the root `build/`; version-controlled files, untracked
-files that are not ignored, and nested Git repositories are preserved. Cleaning is refused when
-`tmp/build.lock` is detected; artifacts that older versions left in other directories are out of scope.
-
-The paths above apply to the repository's unified build entry point. When running a sub-project's
-Makefile, generation script or test tools directly, follow the paths in that project's documentation.
-
-> This section mirrors the Chinese block in [`README.md`](README.md) (maintained with
-> [documentation.json](project/document/documentation.json) and the
-> [build-summary template](project/document/templates/build-summary.md.tmpl)); see the
-> [documentation maintenance guide](project/document/README.md).
+Adding a module needs no build-script change: the `pub mod` list in `src/lib.rs` is the
+whole manifest.
 
 ## Gates and packaging
 
 Local runs and CI share one entry point and need no root:
 
 ```sh
-sh ci/run.sh                                   # build the generator + run HareParse's own checks and regressions
-sh ci/run.sh --skip-vm-tests                   # skip the slower part for a faster run
-python tools/package_compiler.py HareParse   # package into HareParse-<platform>.zip
+sh ci/run.sh        # build the generator + the full test suite
+sh ci/run.sh --lint # plus clippy
 ```
+
+Release artifacts are produced by `vscode/tools/embed-compiler.js`, which embeds
+`build/bin/HareParse(.exe)` into the VS Code extension before packaging; see
+[`doc/22-vscode-workflow.md`](doc/22-vscode-workflow.md).
 
 ## Documentation and license
 
@@ -141,11 +129,11 @@ edition are linked to the Chinese originals from that index.
 The sections above cover this repository's main body, HareParse; the projects below sit alongside it
 and evolve independently — the front ends of several of them **are generated by HareParse** (they are
 both users and the best test cases). Overview diagrams for each project are in
-[`tools/overview/`](tools/overview/), produced by the `tools/make_*_overview.py` scripts.
+[`tools/overview/`](tools/overview/), maintained by the projects themselves.
 
 | Project | What it is | Entry point |
 | --- | --- | --- |
-| **Lepus** | A statically typed language with value semantics, explicit borrowing and moves, and lifetime checks. HareParse generates its C++17 front end from `source/lepus.gram`; the checked AST is compiled through LLVM. Its compiler also builds the new Lepus output target of HareParse | <https://github.com/rabbitc999/Lepus> |
+| **Lepus** | A statically typed language with value semantics, explicit borrowing and moves, and lifetime checks. HareParse generates its C++17 front end from `example/lepus/lepus_lr1.gram`; the checked AST is compiled through LLVM. Its compiler also builds the new Lepus output target of HareParse | <https://github.com/rabbitc999/Lepus> |
 | **MetroLang** | Toolchain for a metro-network data language: compiler, templated decompiler, self-contained HTML/SVG maps, Dijkstra route queries and an interactive viewer; the front end is generated from `metrolang.gram` (169 keywords, one production each, 842 states · 0 conflicts) — **split into a standalone repository** | <https://github.com/rabbitc999/metro-lang> |
 | **RustView** | **Borrow-semantics visualisation** for a minimalist Rust pseudo-language (teaching): moves, borrows, conflicts and dangling references drawn as dependency-free SVG + HTML; the front end is generated from `rust_subset.gram`, with the 1.0 feature set frozen — **split into a standalone repository** | <https://github.com/rabbitc999/rust-view> |
 

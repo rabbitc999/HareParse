@@ -1,0 +1,40 @@
+%% ==== 词法 DFA：CJK ====
+flowchart LR
+    %% CJK：#91;α-ωあ-ん#93;（3 个状态，陷阱状态 s1 已省略）
+    ENTRY(["开始"]) --> s0
+    s0(("s0"))
+    s2((("s2")))
+    s0 -->|"\u#123;945#125;-\u#123;969#125; \u#123;12354#125;-\u#123;12435#125;"| s2
+    classDef startState fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef dfaState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class s0 startState
+    class s2 acceptState
+%% ==== 词法 DFA：CTRL ====
+flowchart LR
+    %% CTRL：#91;\x00-\x1f\x7f#93;（3 个状态，陷阱状态 s1 已省略）
+    ENTRY(["开始"]) --> s0
+    s0(("s0"))
+    s2((("s2")))
+    s0 -->|"\x00-\x1F \x7F"| s2
+    classDef startState fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef dfaState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class s0 startState
+    class s2 acceptState
+%% ==== 词法 DFA：STR ====
+flowchart LR
+    %% STR：#quot;#91;^#quot;#93;*#quot;（4 个状态，陷阱状态 s1 已省略）
+    ENTRY(["开始"]) --> s0
+    s0(("s0"))
+    s2(("s2"))
+    s3((("s3")))
+    s0 -->|"#quot;"| s2
+    s2 -->|"\x00-\x1F 空格-! #35;-~ \x7F \x80-\u#123;944#125; \u#123;945#125;-\u#123;969#125; \u#123;970#125;-\u#123;12353#125; \u#123;12354#125;-\u#123;12435#125; \u#123;12436#125;-\u#123;1114111#125;"| s2
+    s2 -->|"#quot;"| s3
+    classDef startState fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef dfaState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class s0 startState
+    class s2 dfaState
+    class s3 acceptState

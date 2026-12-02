@@ -1,0 +1,1 @@
+错误：--dump-lr-automaton / --dump-slr-tables 需要语法分析，%mode lex 只导出词法器、没有表可看

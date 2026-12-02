@@ -1,0 +1,1 @@
+错误：解析器类名（%class / --class CalcParser）只对 Python 产物有效：C / C++17 产物的接口是固定名字，要改命名空间请用 %namespace / --namespace

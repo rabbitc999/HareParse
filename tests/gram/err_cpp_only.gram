@@ -1,0 +1,6 @@
+%mode slr
+%cpp_only
+%token NUM "123"
+%start s
+s := NUM { $$ = $1; }
+  ;

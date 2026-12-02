@@ -1,0 +1,6 @@
+# HareParse generated files v1
+Cargo.toml
+RESULT.md
+src/main.rs
+src/parser.rs
+src/token.rs

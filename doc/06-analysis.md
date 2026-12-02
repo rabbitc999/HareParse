@@ -6,18 +6,18 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `source/src/analysis.cpp` | 各模式共用的辅助函数（FIRST/FOLLOW、LR(0) 项集构造、LR 冲突消解、报告小工具）+ `Analysis::analyze` 分派；`k_lr0StartSymbol` / `k_slrStartSymbol` / `k_lalrStartSymbol` / `k_lr1StartSymbol` / `k_ielrStartSymbol` 定义 |
-| `source/src/analysis_ll1.cpp` | LL(1)：左递归消除、FIRST/FOLLOW、SELECT、预测分析表、报告 |
-| `source/src/analysis_lr0.cpp` | LR(0)：规范 LR(0) 项集 + 完整项整行归约、ACTION/GOTO、报告 |
-| `source/src/analysis_slr.cpp` | SLR(1)：LR(0) 项集、FOLLOW、ACTION/GOTO、报告 |
-| `source/src/analysis_lalr.cpp` | LALR(1)：LR(1) 项集 + 同心合并 lookahead、ACTION/GOTO、报告；`lr1_detail` 里的 LR(1) 构造被 IELR 复用 |
-| `source/src/analysis_lr1.cpp` | LR(1)：规范 LR(1) 项集、不合并同心状态、ACTION/GOTO、报告 |
-| `source/src/analysis_ielr.cpp` | IELR(1)：LALR 项集 + 冲突驱动的状态拆分、ACTION/GOTO、报告（`example/modes/ielr_split.gram` 用两处冲突的文法验证拆分是迭代的） |
-| `source/src/mermaid.cpp` | 状态机图示：把 LR 自动机与词法 DFA 画成 Mermaid `flowchart`，并拼成自包含 HTML 页面（由 `%mermaid` / `--mermaid` 独立开关控制，与教学模式无关，见 §5.4） |
-| `source/include/HareParse/analysis.hpp` | 公开数据模型（`AnalysisResult`、`LrItem`、`Lr1Item`、`LrAction` …）与 `Analysis` 入口声明 |
-| `source/include/HareParse/analysis_internal.hpp` | 各实现文件共用的内部声明（`namespace analysis_detail` / `lr1_detail`），非公开 API |
+| `src/analysis.rs` | 各模式共用的辅助函数（FIRST/FOLLOW、LR(0) 项集构造、LR 冲突消解、报告小工具）+ `Analysis::analyze` 分派；`k_lr0StartSymbol` / `k_slrStartSymbol` / `k_lalrStartSymbol` / `k_lr1StartSymbol` / `k_ielrStartSymbol` 定义 |
+| `src/analysis/modes/ll.rs` | LL(1)：左递归消除、FIRST/FOLLOW、SELECT、预测分析表、报告 |
+| `src/analysis/modes/lr0.rs` | LR(0)：规范 LR(0) 项集 + 完整项整行归约、ACTION/GOTO、报告 |
+| `src/analysis/modes/slr.rs` | SLR(1)：LR(0) 项集、FOLLOW、ACTION/GOTO、报告 |
+| `src/analysis/modes/lalr.rs` | LALR(1)：LR(1) 项集 + 同心合并 lookahead、ACTION/GOTO、报告；`lr1_detail` 里的 LR(1) 构造被 IELR 复用 |
+| `src/analysis/modes/lr1.rs` | LR(1)：规范 LR(1) 项集、不合并同心状态、ACTION/GOTO、报告 |
+| `src/analysis/modes/ielr.rs` | IELR(1)：LALR 项集 + 冲突驱动的状态拆分、ACTION/GOTO、报告（`example/modes/ielr_split.gram` 用两处冲突的文法验证拆分是迭代的） |
+| `src/mermaid.rs` | 状态机图示：把 LR 自动机与词法 DFA 画成 Mermaid `flowchart`，并拼成自包含 HTML 页面（由 `%mermaid` / `--mermaid` 独立开关控制，与教学模式无关，见 §5.4） |
+| `src/analysis.rs` | 公开数据模型（`AnalysisResult`、`LrItem`、`Lr1Item`、`LrAction` …）与 `Analysis` 入口声明 |
+| `src/analysis/detail.rs` | 各实现文件共用的内部声明（`namespace analysis_detail` / `lr1_detail`），非公开 API |
 
-共享函数（定义在 `analysis.cpp`）包括：`uniqueInOrder`、`computeFirst`、
+共享函数（定义在 `src/analysis.rs`）包括：`uniqueInOrder`、`computeFirst`、
 `computeFollow`、`slrProductionIds`、`augmentGrammar`、`lr0Closure` / `lr0Goto` /
 `lr0BuildAutomaton` / `lr0ItemText` / `lr0StateText`、`slrActionText`、
 `slrConflictText`、`computeProductionPriority`、`tryResolveShiftReduce`、
@@ -66,7 +66,7 @@ FOLLOW 由下面三条规则松弛到最小不动点（$A\to\alpha B\beta\in P$�
 2. $\bigl(\mathrm{FIRST}(\beta)\setminus\{\varepsilon\}\bigr)\subseteq\mathrm{FOLLOW}(B)$；
 3. 若 $\varepsilon\in\mathrm{FIRST}(\beta)$，则 $\mathrm{FOLLOW}(A)\subseteq\mathrm{FOLLOW}(B)$。
 
-实现：`computeFirst` / `computeFollow`（`source/src/analysis.cpp`）就是上面公式的
+实现：`computeFirst` / `computeFollow`（`src/analysis.rs`）就是上面公式的
 工作列表式迭代，集合用 `std::set<std::string>` 保存；$\varepsilon$ 在内部
 表里是一个可空哨兵，永远不会写进 ACTION/GOTO 表。
 
@@ -269,7 +269,7 @@ $$\mathrm{LR}(0)\subsetneq\mathrm{SLR}(1)\subsetneq\mathrm{LALR}(1)
 | $\mathrm{SELECT}$ | `selectSet` |
 | 直接左递归改写 | `eliminateDirectLeftRecursion` |
 | 左角图 $\mathcal{L}$ 找环 | `checkIndirectLeftRecursion` |
-| LR(0) 闭包 / 转移 | `lr0Closure` / `lr0Goto`（定义在 `analysis.cpp`，SLR 与 LR(0) 共用） |
+| LR(0) 闭包 / 转移 | `lr0Closure` / `lr0Goto`（定义在 `src/analysis.rs`，SLR 与 LR(0) 共用） |
 | LR(0) 项集族 | `lr0BuildAutomaton` |
 | LR(1) 闭包 / 转移 | `lr1Closure` / `lr1Goto` |
 | $\mathrm{FIRST}(\beta a)$ | `lr1FirstOfSequence` |
@@ -323,7 +323,7 @@ ACTION/GOTO、冲突计数）一行都不用改。
 
 ### 2.12 LR(k) / LALR(k)：k 元组展望符与两层 ACTION 表
 
-实现只有一处新增的构造逻辑，其余全部复用 LR(1) 的机器（`source/src/analysis_lrk.cpp`）：
+实现只有一处新增的构造逻辑，其余全部复用 LR(1) 的机器（`src/analysis/modes/lrk.rs`）：
 
 **项的表示。** 项还是 `Lr1Item`，`lookahead` 字段里放的从「一个 Token」变成
 「k 元组键」——k 个终结符名用 `'\x01'` 拼起来（`lookaheadKeyOf`）。k = 1 时键
@@ -386,7 +386,7 @@ $(\text{Token 个数})^k$ 必须放得进 `INT64_MAX`（`lookaheadEncodingMaxK` 
 ### 2.13 SLR(k) 与 LL(k)：同一套 k 的另外两条路线
 
 $\mathrm{FIRST}_k$ / $\mathrm{FOLLOW}_k$ 这两个工具不止 LR(k) 用得上。
-`source/src/analysis_slrk.cpp` 与 `source/src/analysis_llk.cpp` 把它们接到另外两条经典路线上：
+`src/analysis/modes/slr.rs` 与 `src/analysis/modes/ll.rs` 把它们接到另外两条经典路线上：
 
 **SLR(k) = LR(0) 项集 + $\mathrm{FOLLOW}_k$。** 状态机与 SLR(1) 逐个一样
 （`lr0BuildAutomaton` 原样复用）——SLR 相对 LR 的简化本来就是「归约时不看项里
@@ -432,7 +432,7 @@ $\mathrm{LL}(k)$ 与 $\mathrm{LR}(k)$ 之间没有包含关系）
 
 ## 3. 数据模型
 
-`AnalysisResult`（`source/include/HareParse/analysis.hpp`）各模式共用：
+`AnalysisResult`（`src/analysis.rs`）各模式共用：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -453,7 +453,7 @@ $\mathrm{LL}(k)$ 与 $\mathrm{LR}(k)$ 之间没有包含关系）
 | `teach` | 是否教学模式（`%teach` / `--teach`）；为真才输出 `[教学提示]` / `[教学对照]`，并让 `slr` / `lalr` / `ielr` 容忍未消解冲突。与 `mermaid/` 状态机图示无关（那是 `ProjectRequest::mermaid`） |
 | `stateCount()` | LR 模式的状态总数（LR(0) / SLR 数 `slrStates`，其余数 `lalrStates`） |
 
-## 4. LL(1)（`analysis_ll1.cpp`）
+## 4. LL(1)（`src/analysis/modes/ll.rs`）
 
 入口是 `Analysis::prepareGrammar(grammar, tokens)`（LL 没有单独的 `ll1Analyze`
 名字，语义等价于另外两个模式的方法）：
@@ -479,7 +479,7 @@ $\mathrm{LL}(k)$ 与 $\mathrm{LR}(k)$ 之间没有包含关系）
 的 FOLLOW 里 → 放弃这一层」全靠它（见
 [`05-grammar.md` §3.2](05-grammar.md)）。
 
-## 5. LR(0) / LR(1) 规范自动机模式（`analysis_lr0.cpp` / `analysis_lr1.cpp`）
+## 5. LR(0) / LR(1) 规范自动机模式（`src/analysis/modes/lr0.rs` / `src/analysis/modes/lr1.rs`）
 
 `--mode lr0` / `--mode lr1`（`.gram` 里写 `%mode lr0` / `%mode lr1`）把 §2.5 的
 两套项集族原样算出来——LR(0) 不查 FOLLOW、LR(1) 不做同心合并——再填
@@ -504,11 +504,11 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
 
 也就是说：教学模式既不改变 `lr0` / `lr1` 的可用性，也不决定要不要出图。
 
-### 5.1 LR(0)（`analysis_lr0.cpp`）
+### 5.1 LR(0)（`src/analysis/modes/lr0.rs`）
 
 1. `augmentGrammar(grammar, "__lr0_start")` 加虚拟起始符，算 FIRST（只为
    报告，LR(0) 的闭包与填表都不用它），不算 FOLLOW。
-2. `lr0BuildAutomaton`（定义在 `analysis.cpp`，SLR 与 LR(0) 共用同一份
+2. `lr0BuildAutomaton`（定义在 `src/analysis.rs`，SLR 与 LR(0) 共用同一份
    `lr0Closure` / `lr0Goto`）做 BFS，得到 LR(0) 项集族与 `transitions`。
 3. `lr0BuildTables` 与 SLR 的 `slrBuildTables` 只差一处：圆点在末尾的完整项
    **在 `terminals` 的每一个 Token 上**写归约，不查 FOLLOW：
@@ -523,7 +523,7 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
    （`LR(0) 状态数` / `LR(0) 表未消解冲突数`）。LR(0) 既不用 FIRST 也不用
    FOLLOW，报告里刻意不印这两节。
 
-### 5.2 LR(1)（`analysis_lr1.cpp`）
+### 5.2 LR(1)（`src/analysis/modes/lr1.rs`）
 
 1. `augmentGrammar(grammar, "__lr1_start")`，算 FIRST（LR(1) 闭包要用它算
    $\mathrm{FIRST}(\beta a)$）。
@@ -584,7 +584,7 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
 可合并的文法（`ini` / `or_branch` / `lr0` / `lex_demo`）在 `lr1` 与 `lalr` 下
 得到同一张分析表。
 
-### 5.4 状态机图示（`source/src/mermaid.cpp`）
+### 5.4 状态机图示（`src/mermaid.rs`）
 
 `%mermaid` / `--mermaid` 打开后把生成期已经算出来的状态机画成图
 （`Mermaid::projectFiles` 产出）。这个开关与教学模式完全独立：不开 `%teach`
@@ -618,7 +618,7 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
 - 命令行 `--dump-mermaid` 打印同样的源码（Markdown 围栏格式），任何模式下都能
   用；没有可画的图时向 stderr 提示一句、标准输出为空。
 
-## 6. SLR(1)（`analysis_slr.cpp`）
+## 6. SLR(1)（`src/analysis/modes/slr.rs`）
 
 按 [§2.5](#25-lr0--lr1-项集) 建 LR(0) 项集族，再按
 [§2.7](#27-action--goto-表与冲突) 填表。`Analysis::slrAnalyze`：
@@ -635,7 +635,7 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
    - 非终结符转移写 `gotoTable`。
 5. `checkUnresolvedConflicts("SLR(1)", ...)` 按 `%expect` 处理未消解冲突。
 
-## 7. LALR(1)（`analysis_lalr.cpp`）
+## 7. LALR(1)（`src/analysis/modes/lalr.rs`）
 
 按 [§2.5](#25-lr0--lr1-项集) 建 LR(1) 项集族、按
 [§2.6](#26-lalr1同心合并) 合并同心状态，再按
@@ -655,14 +655,14 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
 `lr1StateCount` 记录合并前状态数，报告里会打印
 `LR(1) 状态数 = N，合并后 LALR 状态数 = M`。
 
-## 8. IELR(1)（`analysis_ielr.cpp`）
+## 8. IELR(1)（`src/analysis/modes/ielr.rs`）
 
 IELR 完全复用 LALR 的 LR(1) 构造，只在冲突处拆分。`Analysis::ielrAnalyze`：
 
 1. `prepareLrAnalysis(grammar, tokens, "__ielr_start", "ielr", ...)`：加虚拟起始符、
    算 FIRST、摊平 Token（与 SLR / LALR 同一套共享准备）。
 2. `lr1BuildAutomaton` 建规范 LR(1) 项集族与转移（与 LALR 同一份代码，定义在
-   `analysis_lalr.cpp` 的 `lr1_detail` 命名空间）。
+   `src/analysis/modes/lalr.rs` 的 `lr1_detail` 命名空间）。
 3. `lalrMergeStates` 得到初始划分（LR(1) 状态 → 块），块级 `states` / `transitions`
    即 LALR 状态；`ielrLalrStateCount` 记录拆分前的状态数。
 4. `buildLalrStyleTables` 建一次表；只要 `unresolved` 里还有归约/归约冲突：
@@ -679,7 +679,7 @@ IELR 完全复用 LALR 的 LR(1) 构造，只在冲突处拆分。`Analysis::iel
 SLR / LALR 完全相同。报告由 `formatIelrReport` 输出，比 LALR 多两节：
 `[IELR 自动机]`（LALR 状态数 / 拆分后 IELR 状态数 / 规范 LR(1) 状态数 /
 ACTION 表项数 / GOTO 转移数）与 `[IELR 状态拆分]`；`formatIelrAutomaton` 服务
-`--dump-lr-automaton`。`RESULT.md` 里由 `generatorResultMd`（`source/src/project.cpp`）
+`--dump-lr-automaton`。`RESULT.md` 里由 `generatorResultMd`（`src/project.rs`）
 渲染同样的「IELR(1) 状态拆分」小节。
 
 对纯 LALR(1) 文法（`calc` / `pl0` / `c89_subset`）可以自己核对 IELR 与 LALR 的
@@ -745,32 +745,32 @@ ACTION 表项数 / GOTO 转移数）与 `[IELR 状态拆分]`；`formatIelrAutom
 
 | 函数 | 位置 | 用途 |
 | --- | --- | --- |
-| `formatGrammarReport` | `analysis_ll1.cpp` | LL(1) 分析报告（写进 `RESULT.md` / `--report`） |
-| `formatLr0Report` | `analysis_lr0.cpp` | LR(0) 报告（教学模式含 `[教学对照]` 与 `[教学提示]`） |
-| `formatSlrReport` | `analysis_slr.cpp` | SLR 报告 |
-| `formatLalrReport` | `analysis_lalr.cpp` | LALR 报告 |
-| `formatLr1Report` | `analysis_lr1.cpp` | LR(1) 报告（含规范 LR(1) / LALR 合并后的状态数对照） |
-| `formatIelrReport` | `analysis_ielr.cpp` | IELR 报告（含 `[IELR 自动机]` / `[IELR 状态拆分]`） |
-| `formatLr0Automaton` / `formatSlrAutomaton` | `analysis_lr0.cpp` / `analysis_slr.cpp` | `--dump-lr-automaton`（两者都是 LR(0) 项集族，同一份渲染） |
-| `formatLr1Automaton` | `analysis_lr1.cpp` | `--dump-lr-automaton`（一项一行 `[A -> α . β, a]`） |
+| `formatGrammarReport` | `src/analysis/modes/ll.rs` | LL(1) 分析报告（写进 `RESULT.md` / `--report`） |
+| `formatLr0Report` | `src/analysis/modes/lr0.rs` | LR(0) 报告（教学模式含 `[教学对照]` 与 `[教学提示]`） |
+| `formatSlrReport` | `src/analysis/modes/slr.rs` | SLR 报告 |
+| `formatLalrReport` | `src/analysis/modes/lalr.rs` | LALR 报告 |
+| `formatLr1Report` | `src/analysis/modes/lr1.rs` | LR(1) 报告（含规范 LR(1) / LALR 合并后的状态数对照） |
+| `formatIelrReport` | `src/analysis/modes/ielr.rs` | IELR 报告（含 `[IELR 自动机]` / `[IELR 状态拆分]`） |
+| `formatLr0Automaton` / `formatSlrAutomaton` | `src/analysis/modes/lr0.rs` / `src/analysis/modes/slr.rs` | `--dump-lr-automaton`（两者都是 LR(0) 项集族，同一份渲染） |
+| `formatLr1Automaton` | `src/analysis/modes/lr1.rs` | `--dump-lr-automaton`（一项一行 `[A -> α . β, a]`） |
 | `formatLalrAutomaton` / `formatIelrAutomaton` | 对应模式文件 | `--dump-lr-automaton` |
 | `formatLr0Tables` / `formatSlrTables` / `formatLr1Tables` / `formatLalrTables` / `formatIelrTables` | 对应模式文件 | `--dump-slr-tables`（ACTION / GOTO 矩阵共用同一份渲染） |
-| `[教学对照]` / `[教学提示]` 小节 | `analysis.cpp`（`appendTeachingSection`） | 教学模式特有：状态数与冲突数、LR(1) 与 LALR 的状态数对照、冲突处理说明；五个确定性 LR 模式共用 |
-| `Mermaid::grammarDiagrams` / `lexerDiagrams` | `mermaid.cpp` | 状态机图示：文法自动机与词法 DFA 的 `flowchart` 源码（§5.4） |
-| `Mermaid::htmlPage` / `projectFiles` | `mermaid.cpp` | 状态机图示的 HTML 页面与 `mermaid/*` 产物清单（`enabled=false` 时返回空） |
-| `--dump-mermaid` | `source/src/main.cpp` | 打印状态机图示源码（Markdown 围栏格式），任何模式下都能用 |
-| `resolutionLine` | `analysis.cpp` | 把一条已消解冲突渲染成一行 |
-| `formatIelrReport` 里的拆分小节 | `source/src/project.cpp` | 额外写进 `RESULT.md` 的「IELR(1) 状态拆分」 |
+| `[教学对照]` / `[教学提示]` 小节 | `src/analysis.rs`（`appendTeachingSection`） | 教学模式特有：状态数与冲突数、LR(1) 与 LALR 的状态数对照、冲突处理说明；五个确定性 LR 模式共用 |
+| `Mermaid::grammarDiagrams` / `lexerDiagrams` | `src/mermaid.rs` | 状态机图示：文法自动机与词法 DFA 的 `flowchart` 源码（§5.4） |
+| `Mermaid::htmlPage` / `projectFiles` | `src/mermaid.rs` | 状态机图示的 HTML 页面与 `mermaid/*` 产物清单（`enabled=false` 时返回空） |
+| `--dump-mermaid` | `src/cli.rs` | 打印状态机图示源码（Markdown 围栏格式），任何模式下都能用 |
+| `resolutionLine` | `src/analysis.rs` | 把一条已消解冲突渲染成一行 |
+| `formatIelrReport` 里的拆分小节 | `src/project.rs` | 额外写进 `RESULT.md` 的「IELR(1) 状态拆分」 |
 
 ## 11. 想加一种新分析模式
 
-1. 在 `source/include/HareParse/analysis.hpp` 给 `Analysis` 加一个静态方法。
-2. 新建 `source/src/analysis_<mode>.cpp`，用 `using namespace analysis_detail;`
+1. 在 `src/analysis.rs` 给 `Analysis` 加一个静态方法。
+2. 新建 `src/analysis/modes/<mode>.rs`，用 `using namespace analysis_detail;`
    复用共享函数，把私有辅助放进该文件的匿名命名空间。
-3. 在 `source/src/analysis.cpp` 的 `Analysis::analyze` 里加分支；需要新模式符号就
+3. 在 `src/analysis.rs` 的 `Analysis::analyze` 里加分支；需要新模式符号就
    照 `k_slrStartSymbol` 的样子定义。
-4. 在 `source/include/HareParse/project.hpp` / `source/src/project.cpp` 里接上产物差异，
-   在 `source/src/main.cpp` 的 `--mode` 校验里放行新值。
-5. `source/templates/` 里按需加模板，并重跑 `tools/embed_templates.py`。
-6. 想让新模式的自动机也能画成状态机图示，在 `source/src/mermaid.cpp` 的
+4. 在 `src/project.rs` / `src/project.rs` 里接上产物差异，
+   在 `src/cli.rs` 的 `--mode` 校验里放行新值。
+5. `templates/` 里按需加模板，并重跑 `tools/embed_templates.py`。
+6. 想让新模式的自动机也能画成状态机图示，在 `src/mermaid.rs` 的
    `grammarDiagrams` / `usesLalrStates` 里接上它的项集族即可（§5.4）。

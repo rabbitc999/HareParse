@@ -39,7 +39,7 @@ Where the two sections land in the artifacts:
 ### 1.1 Target Languages: C++17 (default) / C99 / Python / C# / Rust / Go
 
 The default target is C++17, whose artifacts are produced by a **separate backend**
-(`source/src/code_gen_cpp17.cpp` + `source/templates/cpp17_*`) rather than by rewriting the C artifacts as text:
+(`src/code_gen_cpp17.rs` + `templates/cpp17_*`) rather than by rewriting the C artifacts as text:
 
 | File | Contents |
 | --- | --- |
@@ -63,20 +63,20 @@ Add `--lang c` (or write `%lang c` in the grammar) to get the C99 form described
 document. When a grammar depends on C++17-only things you can write `%cpp_only` in the grammar: combining that with
 `--lang c` reports an error immediately.
 
-`--lang python` (or `%lang python`) is the third one: `source/src/code_gen_python.cpp` +
-`source/templates/python_*` generate two files, `parser.py` / `main.py`; nothing is compiled and no
+`--lang python` (or `%lang python`) is the third one: `src/code_gen_python.rs` +
+`templates/python_*` generate two files, `parser.py` / `main.py`; nothing is compiled and no
 `Makefile` is generated, and semantic values are arbitrary Python objects — see §10 for the API. The body of
 `%code ... %endcode` is normalized and inserted after the imports in `parser.py`; the C-only forms
 `%value_type` / `%union` / `%namespace` are **not supported** (writing them reports an error at generation time), and
 the class name is changed with `%class` / `--class`.
 
-`--lang csharp` is the fourth one: `source/src/code_gen_csharp.cpp` + `source/templates/csharp_*` generate
+`--lang csharp` is the fourth one: `src/code_gen_csharp.rs` + `templates/csharp_*` generate
 `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` — see §12 for the API. For this target the
 semantic value is a three-way choice: "`%value_type` copied as-is / `%union` → a `ParserValue` class with member
 fields / neither → `object`"; the three directives `%package` / `%import` / `%class_body`
 take effect for this target. Error locations do not use `#line`; instead there are five paired comment lines (§12.3).
 
-`--lang rust` is the fifth one: `source/src/code_gen_rust.cpp` + `source/templates/rust_*` generate
+`--lang rust` is the fifth one: `src/code_gen_rust.rs` + `templates/rust_*` generate
 a Cargo project (`Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`) — for the API,
 the product file list, and the hard constraint that "the semantic value must satisfy `Copy + Default + Debug`" see
 [`13-languages-and-products.md`](../13-languages-and-products.md#rust-产物--lang-rust).
@@ -86,7 +86,7 @@ generation time); the lexical regexes use Rust's
 **official `regex` crate** (one `regex = "1"` entry in `Cargo.toml`, `use regex::Regex;` at the top of
 `src/parser.rs`), and there is no DFA table in the artifacts — see §14.4.
 
-`--lang go` is the sixth one: `source/src/code_gen_go.cpp` + `source/templates/go_*` generate a
+`--lang go` is the sixth one: `src/code_gen_go.rs` + `templates/go_*` generate a
 Go module (`go.mod` + `parser.go` / `token.go` / `main.go`) — for the API, the product file list, and
 the convention that "`%union` members are written like C declarations" see §15.
 `%package` (module path) / `%import` (import block) / `%class_body` (a set of
@@ -587,7 +587,7 @@ allocators are not supported. Neither do they generate `PARSER_MEMSET` / `PARSER
 In C99 artifacts, only the syntax tree of `%tree` is allocated by the runtime: the nodes and child arrays of
 `ParserTree_T` go through `malloc` / `realloc` / `free`, and `Parser_TreeFree` releases them in bulk. To switch to your
 own memory pool (a static pool / an RTOS heap / an allocator with statistics), change
-`source/templates/c99_custom_tree_helpers.c.tmpl`, `c99_custom_lr_tree_body.c.tmpl`,
+`templates/c99_custom_tree_helpers.c.tmpl`, `c99_custom_lr_tree_body.c.tmpl`,
 and these three call sites, then regenerate.
 
 Memory for semantic values is entirely the user's responsibility: `ParserValue_T` is copied by value, and the runtime
@@ -621,7 +621,7 @@ are allocated by the runtime itself, which knows how to free them.
 
 Every zeroing and copy operation in the generated code is written as a macro call, and the macros themselves live in
 the `#ifndef` fallback section of `parser.h`
-(the `__SEC_DEFINES__` section of `source/templates/c99_parser_prologue.c.tmpl`):
+(the `__SEC_DEFINES__` section of `templates/c99_parser_prologue.c.tmpl`):
 
 ```c
 #ifndef PARSER_MEMSET
@@ -1131,7 +1131,7 @@ engine.tokenize("a + 12", tokens);                // %mode lex 时
 - `%package NAME` generates a file-level `namespace NAME;`, and `%import NAME` generates
   `using NAME;` (`using` is always placed before the namespace, which C# syntax requires);
 - The target framework is `net8.0` (the generated `parser.csproj` can be edited directly; the template-side value is
-  written in `source/templates/csharp_csproj.xml.tmpl`, and the template is purely static with no placeholders), using
+  written in `templates/csharp_csproj.xml.tmpl`, and the template is purely static with no placeholders), using
   only the standard library.
 - `glr` uses `Dictionary<int, int>` to index the graph-structured stack by input position and state; `earley` / `cyk`
   first decide whether the original grammar / its CNF can accept, then rebuild all semantic results or syntax trees of
@@ -1167,7 +1167,7 @@ Two implementation details:
   `05-grammar.md` — "`(A|B)*` plus a negated class never matches" — **does not exist in C# artifacts either**.
 
 Generation-time validation follows the same convention as the Python target (see the last paragraph of §10.4): when the
-grammar is loaded it is checked with `source/src/regex_dfa.cpp`, and **only C99 treats a failure as a hard error**; C#
+grammar is loaded it is checked with `src/regex_dfa.rs`, and **only C99 treats a failure as a hard error**; C#
 artifacts hand the regex as-is to .NET's `Regex`, so when the built-in compiler rejects it only a warning is printed
 and generation proceeds as usual. The DFA produced by validation is no longer written into C# artifacts.
 
@@ -1315,7 +1315,7 @@ Two implementation details:
   `05-grammar.md` **does not exist in Rust artifacts either**.
 
 Generation-time validation follows the same convention as the Python target (see the last paragraph of §10.4): when the
-grammar is loaded it is checked with `source/src/regex_dfa.cpp`, and **only C99 treats a failure as a hard error**; Rust
+grammar is loaded it is checked with `src/regex_dfa.rs`, and **only C99 treats a failure as a hard error**; Rust
 artifacts hand the regex as-is to `regex`, so when the built-in compiler rejects it only a warning is printed and
 generation proceeds as usual.
 
@@ -1327,11 +1327,11 @@ Fragments collected by `%commit` and their location info go through `ParserCommi
 
 ### 14.5 One Hard Rule for the Generator Implementation
 
-`source/src/code_gen_rust.cpp` is the **exemplar of "all artifact text goes into templates"**: there is not a single
+`src/code_gen_rust.rs` is the **exemplar of "all artifact text goes into templates"**: there is not a single
 `replaceAll` in it, and not one `out += "…"` that assembles artifacts; the C++ side only does "compute tables /
 compute flag bits / escape string literals";
 all wording and layout (including the separators and indentation of tables, and the indentation of multi-line bodies)
-are decided by 46 `source/templates/rust_*.tmpl` files.
+are decided by 46 `templates/rust_*.tmpl` files.
 
 ## 15. Go Output Artifacts (`--lang go`)
 
@@ -1459,16 +1459,16 @@ Two implementation details:
   with "no regex written at all" contain neither the regex tables nor the `regexp` line.
 
 Generation-time validation follows the same convention as the Python / Rust targets (see the last paragraph of §10.4):
-when the grammar is loaded it is checked with `source/src/regex_dfa.cpp`, and **only C99 treats a failure as a hard
+when the grammar is loaded it is checked with `src/regex_dfa.rs`, and **only C99 treats a failure as a hard
 error**; Go artifacts hand the regex as-is to `regexp`, so when the built-in compiler rejects it only a warning is
 printed and generation proceeds as usual.
 
 ### 15.6 Generator Implementation
 
-`source/src/code_gen_go.cpp` follows the same approach as the Rust target: there is not a single `replaceAll` and no
+`src/code_gen_go.rs` follows the same approach as the Rust target: there is not a single `replaceAll` and no
 `out += "…"` that assembles artifacts; artifact fragments always go through template rendering (the generator only
 does "compute tables / compute flag bits / escape string literals"); all wording and layout are decided by 53
-`source/templates/go_*.tmpl` files.
+`templates/go_*.tmpl` files.
 
 ### C++17 LR Reduction Line Hook
 

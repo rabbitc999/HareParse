@@ -1,0 +1,9 @@
+%mode slr
+%lang python
+%union {
+  int ival;
+}
+%token <ival> NUM "123"
+%start s
+s := NUM { $$ = $1; }
+  ;

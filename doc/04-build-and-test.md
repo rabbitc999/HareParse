@@ -1,125 +1,87 @@
 # 04 构建、模板与小测
 
 生成目标与模式范围见 [14 支持矩阵](14-language-mode-support.md)。这里的增量构建
-（Make/CMake/Cargo）与生成解析器的增量解析 API 是不同概念。
+（Cargo）与生成解析器的增量解析 API 是不同概念。
+
+> v1.5.0 起生成器本体是 **Rust** 工程（`Cargo.toml` + `src/`），原来的 C++ 实现
+> （`source/`、Makefile、CMakeLists.txt）已从仓库删除。本页的构建命令都换成了
+> cargo；产物测试那一半（生成 → 编译 → 喂输入）与语言后端无关，保持原样。
 
 ## 统一回归入口
 
 ```sh
-sh ci/run.sh                 # C/C++/Python 核心回归及产物/打包检查
-sh ci/run.sh --all-languages # 增加其余五语言及 Rust 增量回归
-sh ci/run.sh --no-python     # 仅更新内嵌资产并构建，不运行 Python 测试
-sh ci/run.sh --skip-vm-tests # 兼容旧选项：仅跳过产物清单与打包检查
+sh ci/run.sh            # cargo build --release + cargo test
+sh ci/run.sh --lint     # 再加 cargo clippy --all-targets
 ```
 
-入口每次都重新生成内嵌模板和离线手册，然后增量构建生成器，避免复用过期二进制。核心检查包括 DFA/标准库一致性、扩展正则、Unicode、正则资源预算与分配失败、自定义错误提示、生成文件保护、Earley/CYK，以及 C++ 的 GLR/Earley/CYK 增量语义复用。`--no-python` 仍需要 Python 来生成构建资产，只跳过测试。
+CI（`.github/workflows/hareparse-ci.yml`）跑的是同一个脚本，push 到 master、PR
+和 `v*` 标签都会触发。测试分两类：
 
-`--all-languages` 要求 C#、Rust、Go、Java、Node.js 工具链齐全，缺少工具退出 2，不静默省略语言；Rust 依赖必须已缓存。其他检查失败后仍运行剩余独立检查，最后返回 1。构建失败直接返回 1，防止后续测试使用旧生成器。每步日志位于 `tmp/ci/logs/`。`--all-languages` 不能与 `--no-python` 同用。
-
-## 增量解析专项回归
-
-先在仓库根目录运行 `tools/lock.sh build`，再按目标后端执行：
-
-```sh
-python tests/glr_semantic_reuse.py
-python tests/glr_semantic_reuse.py --mode earley
-python tests/glr_semantic_reuse.py --mode cyk
-python tests/glr_incremental_rust.py
-python tests/glr_incremental_rust.py --mode earley
-python tests/glr_incremental_rust.py --mode cyk
-```
-
-C++17 / Rust 测试检查副作用策略、token diff、packed forest 的传递失效、稳定 ID、后缀
-重映射、空产生式和完整解析结果对照。每个模式都生成表达式与 nullable 两份产物。
-Rust 使用 `cargo run --offline`，需要本机已有 `regex` 依赖缓存。
-生成器和 Cargo 位于不同环境时，可在生成器环境加 `--generate-only`，再到对应的
-`tmp/glr-incremental-rust-tests/`（Earley/CYK 分别在子目录 `earley/`、`cyk/`）运行
-`cargo run --offline --quiet --bin incremental_check`，并在其 `nullable/` 子目录再运行一次。
-这些专项脚本也已纳入统一入口：C++ 默认执行，Rust 在 `--all-languages` 时执行。
+- **单元测试**（`src/**` 里的 `#[cfg(test)]`）：文法加载、预处理、词表展开、
+  各分析模式、动作翻译、正则 DFA、模板引擎、生成缓存等；
+- **集成测试**（`tests/*.rs`）：每个后端一份（`code_gen_c99.rs` / `code_gen_cpp17.rs`
+  / …）、`project.rs`、`mermaid.rs`、`package.rs`、`manual.rs`，以及 `tests/cli.rs`
+  ——它按 `tests/support/cli_cases.rs` 里的用例逐字比对 stdout / stderr / 退出码。
 
 ## 1. 依赖
 
 | 用途 | 依赖 |
 | --- | --- |
-| 构建生成器 | C++17 编译器（g++ / clang++ / MSVC） |
-| 构建方式 | `make`，或 CMake ≥ 3.15 |
-| 模板内联 | Python 3（只在改模板后需要重新跑） |
+| 构建生成器 | Rust 工具链（`rustup` 装的稳定版；`edition 2021`） |
+| 构建方式 | `cargo`（仓库根的 `Cargo.toml`，依赖只有自带的 `vendor/template_engine`） |
+| 模板内联 | Python 3（只在改 `templates/` 后需要重跑） |
 | 编译生成产物 | C99 产物：C99 编译器 + `libm`；C++17 产物：C++17 编译器 + `libm`（Linux/macOS 直接可用，MinGW 也可） |
 | 运行 Python 产物 | Python 3（只用标准库，不需要编译） |
 
-生成器只用 C++17 标准库，没有任何第三方库；模板在构建期被内联进可执行文件，
-运行时不读 `source/templates/`。
+生成器只用标准库加一个仓库内自带的模板引擎，没有第三方 crate（Windows 上额外用
+`windows-sys` 调控制台 API）。模板在构建期被内联进可执行文件，运行时不读
+`templates/`。
 
 ## 2. 构建
 
 ```sh
-# 方式一：Makefile，产物 build/bin/HareParse（Windows 下是 .exe）
-make
+# 方式一：仓库根的构建入口，产物复制到 build/bin/HareParse（Windows 下是 .exe）
+sh build.sh
 
-# 方式二：CMake，产物 build/HareParse
-cmake -S source -B build && cmake --build build -j
+# 方式二：直接用 cargo，产物在 target/release/
+cargo build --release
 ```
+
+`build.sh` 只做两件事：`cargo build`、把可执行文件复制到 `build/bin/`——VS Code
+扩展（`vscode/tools/embed-compiler.js`）和发布脚本都从那里取二进制。debug 构建用
+`sh build.sh debug`，额外参数按 `sh build.sh release -- <cargo 参数>` 透传。
 
 ### 发布模式
 
-```sh
-# Make：-O3 -DNDEBUG，产物在 build/bin/release/，中间文件在 build/make/release/
-make -C source release -j4
+release 就是 `cargo build --release`：`Cargo.toml` 里 `[profile.release]` 开了
+`strip = true`，产物在 `target/release/`，中间文件在 `target/`。`sh clear.sh` 只清
+`target/`、`build/`、`tmp/` 里被 `.gitignore` 忽略的内容，`rm -rf target` 随时可重来。
 
-# CMake >= 3.21：使用 source/ 下的 release preset
-cd source && cmake --preset release
-cmake --build --preset release --parallel 4
+源码没有清单文件：`src/lib.rs` 里的 `pub mod` 就是全部模块清单，新加一个模块
+（例如再加一种分析模式）只要在 `src/analysis/modes/mod.rs` 里登记，不用改构建脚本。
 
-# Windows 使用 MinGW 时，首次配置显式选择生成器
-cd source && cmake --preset release -G "MinGW Makefiles"
-
-# CMake 3.15–3.20，或不使用 preset 时
-cmake -S source -B build/cmake-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build/cmake-release --config Release --parallel 4
-```
-
-CMake 发布产物位于 `build/cmake-release/HareParse`；Visual Studio 等
-多配置生成器位于 `build/cmake-release/Release/`，Windows 下文件带 `.exe` 后缀。
-Release 使用工具链自带的优化参数并定义 `NDEBUG`。单配置 CMake 原本就默认
-使用 Release；preset 提供独立构建目录，同时为多配置生成器选定 Release。
-Make 的发布产物与普通产物分开保存，`make -C source clean` 会清理这两种 Make 构建。
-自定义 `CXXFLAGS` 仍会覆盖 Make 的默认编译参数。
-
-`source/Makefile` 把源码来源写成 `wildcard src/*.cpp`，`source/CMakeLists.txt` 用
-`file(GLOB ... CONFIGURE_DEPENDS)`，所以新增 `.cpp`（例如再加一种分析模式）
-不需要改构建脚本。
-
-`make -C source` 的中间文件在 `build/make/`、产物在 `build/bin/`，和 CMake 的 `build/`
-互不干扰（CMake 多配置生成器会再分一层 `build/<配置>/`）。`make help` 打印
-可用的目标。Windows 上装了 Git Bash / MSYS2 时 Makefile 会自动用它当 shell
-（`mkdir` / `rm` 两边通吃），没装也能照常编译。
-
-生成器自身不依赖异常：所有会失败的下层函数都是「`bool` 返回 + `Error &` 出参」
-（见 `source/include/HareParse/error.hpp`），所以关掉异常也能构建，适合嵌入式或
-`-fno-exceptions` 的工程：
-
-```sh
-make -C source CXXFLAGS='-std=c++17 -O2 -Wall -Wextra -fno-exceptions'
-```
-
-用户输入错误一律走 `Error` 出参、由 `main` 打印 `错误：...`（带行号时是
+生成器自身不用 panic 做控制流：所有会失败的下层函数都返回 `Result<_, Error>`
+（见 `src/error.rs`），用户输入错误由 `src/cli.rs` 统一打印 `错误：...`（带行号时是
 `错误：第 N 行：...`）并以退出码 1 结束；只有内联模板缺失、分段标记对不上这类
-生成器自身的问题才会走 `fatalInternal()`（打印后立即终止）。
+生成器自身的问题才走 `fatal_internal()`（打印后立即终止），`expect_internal()` 是
+唯一被允许的兜底。
 
 ## 3. 模板内联
 
-产物模板在 `source/templates/*.tmpl`（当前 377 份，C / C++17 / Python / C# / Rust / Go
+产物模板在 `templates/*.tmpl`（当前 412 份，C / C++17 / Python / C# / Rust / Go
 六套以及构建脚本、报告片段），构建期由 `tools/embed_templates.py` 生成为
-`source/src/templates_data.cpp`：
+`src/templates_data.rs`：
 
 ```sh
-python3 tools/embed_templates.py     # 等价于 make -C source templates
+python3 tools/embed_templates.py
 ```
 
-脚本按文件名排序，把每个模板以 `R"PGX(...)PGX"` 原始字符串存进
-`HareParse::embeddedTemplates()`；它还会断言内容里不含 `)PGX"`。
-  改了任何 `.tmpl` 都必须重跑脚本再 `make`，否则二进制里还是旧内容。`.template`
-  仍然支持，仓库自带模板已经全部是 `.tmpl`。
+脚本按文件名排序，每个模板以 `include_str!("../templates/<名字>")` 内联，由
+`embedded_template(name)` 按「不带后缀的名字」查表——编译期直接嵌进可执行文件，
+产物与运行时都不依赖外部文件。Rust 版不再做 lztext 压缩，`.gitattributes` 强制
+`doc/` 与 `templates/` 落盘为 LF，保证 `include_str!` 内联的内容与 C++ 版逐字节
+一致。改了任何 `.tmpl` 都必须重跑脚本再 `cargo build`，否则二进制里还是旧内容。
+`.template` 仍然支持（同名时 `.tmpl` 优先），仓库自带模板已经全部是 `.tmpl`。
 
 开发期想直接读磁盘模板（跳过内联）：
 
@@ -127,56 +89,35 @@ python3 tools/embed_templates.py     # 等价于 make -C source templates
 SCRIPT_ENGINE_TEMPLATES=templates ./build/bin/HareParse --grammar-file example/calculator/calc.gram --out-dir /tmp/calc_out
 ```
 
-`Utils::loadTemplate` 先查内联表，命中就不读磁盘；设置环境变量后会优先用
-磁盘目录（并按名字缓存）。发行时不要依赖它。
+`Utils::load_template` 先查内联表，命中就不读磁盘；设置环境变量后会优先用磁盘
+目录（并按名字缓存）。发行时不要依赖它。
 
-## 4. 小测（`make -C source test-smoke` / `make -C source test-repro`）
+## 4. 小测
 
-> ⚠️ **`tools/smoke.sh` 目前是个「禁止跑冒烟测试」的桩**（文件里只有一句 echo）：下面这些
-> 用法要等它放行后才可用；**当前验收姿势**是 `tools/gen_all.sh` 全量重生成 +
-> `tools/diff.sh` 逐字节比对（循环里 `tools/quick-verify.sh`），再加自己挑几份**手工跑**
-> 「生成 → 目标工具链编译 → 喂 manifest 的输入 → 比对 `.expected`」。
+生成器自己由 `cargo test` 覆盖（见开头「统一回归入口」）。**产物**那一半——「生成 →
+目标工具链编译 → 喂输入 → 比对期望输出」——仍按下面这条链路手工走，挑几份受影响的
+示例就够：
 
-冒烟自检在 `tools/smoke.sh`（POSIX shell），Makefile 里包成两个目标（桩放行后才可用）：
+[`example/manifest.tsv`](../example/manifest.tsv) 是这张「哪份文法、哪几档语言、喂什么
+输入」的清单，每行 `name<TAB>langs<TAB>input`：`langs` 是这份文法**实测支持**的语言档
+（`c` / `cpp17` / `python` / `csharp` / `rust` / `go`，逗号分隔），`input` 是喂给演示
+程序的固定输入（单行，`printf '%b'` 解 `\n` 之类的转义；留空表示只做「生成 + 编译」）。
+比对基线是 `example/<主题>/<名字>.expected`（需要按语言分开时用
+`<名字>.<lang>.expected`），两侧都做 CRLF → LF 归一化（C# 在 Windows 上是平台行尾）。
+`example/` 下每个 `.gram` 都必须在清单里有行。
 
-```sh
-make -C source test-smoke     # 按 example/manifest.tsv：生成 + 编译 + 喂输入 + 比对期望输出
-make -C source test-repro     # 同一份文法生成到两个目录，产物与输出逐字一致
-```
+> Windows 上跑 `cargo test` 如果报一堆「写文件失败 / 拒绝访问」，先看 `TEMP`、`TMP`
+> 指向哪里：测试会往 `std::env::temp_dir()` 下建临时目录，Git Bash 把 `/tmp` 设成
+> 环境变量时 Rust 会把它当成当前盘符下的 `\tmp`，在受限环境里不可写。指到工作区
+> 里的目录即可（如 `TEMP=%CD%\tmp\cargo`）。
 
-`test-smoke` 遍历 [`example/manifest.tsv`](../example/manifest.tsv)，每行是
-`name<TAB>langs<TAB>input`：`langs` 是这份文法**实测支持**的语言档
-（`c` / `cpp17` / `python` / `csharp` / `rust` / `go`，逗号分隔），
-`input` 是喂给演示程序的固定输入（单行，`printf '%b'` 解 `\n` 之类的转义；
-留空表示只做「生成 + 编译」）。脚本对每一档生成到临时目录、按该档编译、把输入
-喂进去，再跟 `example/<name>.expected`（需要按语言分开时优先用
-`example/<name>.<lang>.expected`）逐行比对；两侧都做 CRLF → LF 归一化
-（C# 在 Windows 上是平台行尾）。`example/` 下每个 `.gram` 都必须在
-manifest 里有行，漏写会报 FAIL。
-
-某一档的工具链没装就整档跳过并打印一句（gcc / g++ / python /
-dotnet / cargo / go，可用 `CC` / `CXX` / `PY` / `DOTNET` / `CARGO` / `GO` 覆盖路径），
-跳过不算失败；有 FAIL 时退出码非零，CI 友好。改了
-期望行为后用 `tools/smoke.sh capture` 重录 `example/<name>.expected`（取该行第一个
-可用的语言档，与其它档输出不同时另存 `<name>.<lang>.expected`）。调试用
-`SMOKE_ONLY=名字`（逗号分隔）只跑指定文法，`SMOKE_KEEP=1` 保留临时目录。不带
-make 也能直接跑：`tools/smoke.sh [smoke|repro|capture] [生成器路径]`。Windows 上
-需要 Git Bash / MSYS2（找不到 POSIX shell 时 `make` 会提示一句并以退出码 2 结束）。
-
-`test-repro` 不比对期望文件，而是把同一份文法生成到两个目录、编译、喂同一输入，
-要求两个产物目录与两次输出都逐字一致——只做重构（不改变行为）时用它兜底。
-
-需要人工看一份产物时，链路还是下面这条：
+需要人工看一份产物时，链路就是下面这条：
 
 ```sh
 # 生成 + 编译（不写 --lang 时是 C++17；加 --lang c 换成 C99 产物）
 # 文法文件也可以直接写在命令行上（等价于 --grammar-file 文件）
 ./build/bin/HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_out --lang cpp17
 make -C /tmp/pl0_out
-
-# 喂输入：读到换行（或 EOF）就开始解析，一行一份输入
-printf 'x := 1 + 2 * 3 .' | /tmp/pl0_out/parser_demo
-```
 
 `%tree` 文法打印语法树（C++17 是 `tree->print()`），带语义动作的文法打印解析
 结果（走用户代码里的 `PARSER_USER_DEMO_PRINT_VALUE`）。产物自带的
@@ -187,10 +128,10 @@ cmake -S /tmp/pl0_out -B /tmp/pl0_out/build && cmake --build /tmp/pl0_out/build
 printf 'x := 1 + 2 * 3 .' | /tmp/pl0_out/build/parser_demo
 ```
 
-改了模型 / 模板后建议按同样的方式手工过一遍受影响的示例：`example/` 下 46 份
-文法在清单里分别覆盖 C 37、C++17 43、Python 20、C# 18、Rust 17、Go 16 份
+改了模型 / 模板后建议按同样的方式手工过一遍受影响的示例：`example/` 下 48 份
+文法在清单里分别覆盖 C 37、C++17 45、Python 20、C# 18、Rust 17、Go 16、Java 2、JS 2 份
 （GLR / Earley / CYK 支持 C++17 / Python / C# / Rust / Go；其他限制见
-`example/manifest.tsv` 表头），六个完整后端加 Java / JS 窄后端一共 **155** 个（文法, 语言）组合，
+`example/manifest.tsv` 表头），六个完整后端加 Java / JS 窄后端一共 **157** 个（文法, 语言）组合，
 覆盖 LL(0) / LL(1) / LL(k) / LR(0) / SLR / LALR / LR(1) /
 IELR / LR(k) / GLR / Earley / CYK / `dd`、`%value_type` / `%union` / `%destructor` / `%tree` /
 `%copy` / 正则 Token / 条件编译 / `%epilogue` / `%main` / `%space`（空白当 Token）/ `%mode lex`（只出词法器）/ `%commit` / `%trivia`，
@@ -216,7 +157,7 @@ python3 -m py_compile /tmp/pydemo_out/parser.py /tmp/pydemo_out/main.py
 （或 `python3 -c "import parser; ..."`）拿两三行输出判断文法对不对，比让它把产物、
 日志读进上下文省得多，也不要求它先配好 C 工具链。
 
-手工验收的编译参数建议 `gcc / g++ -Wall -Wextra -O2`；`tools/smoke.sh` 为了跑得
+手工验收的编译参数建议 `gcc / g++ -Wall -Wextra -O2`；生成器的集成测试为了跑得
 快用 `-O1`（不带告警），要看告警 / 做内存检查时按这里手工加一组
 `-fsanitize=address,undefined` 再编一遍。C 产物里几处「按文法不同可能用不到」的静态函数
 / 参数（`Parser_LRDiscardTop`、`Parser_LRDiscardStack`、`%tree` 下
@@ -250,7 +191,7 @@ printf '1+2*3' | python3 /tmp/calc_py/main.py
 printf 'x := 1 + 2 * 3 .' | (cd /tmp/pl0_cs && dotnet run --no-build)
 ```
 
-只做重构（不改变行为）时直接跑 `make -C source test-repro`（同一份文法生成两次，产物与
+只做重构（不改变行为）时把同一份文法生成两次（同一个 `--lang`），产物与
 输出逐字一致），也可以手工用同一份文法 + 同一个 `--lang` 生成到两个目录、
 喂同一批输入对比输出。另外建议对 C++17 产物跑一遍
 `g++ -std=c++17 -fsanitize=address,undefined` 再喂几组输入（含报错输入），
@@ -389,22 +330,23 @@ done
 
 ## 6. 代码从哪里读起
 
-- 想看命令行怎么进：`source/src/main.cpp`
-- 想看文法怎么解析：`source/src/grammar_loader.cpp` + `source/include/HareParse/grammar_types.hpp`
-- 想看十一种分析：`source/src/analysis.cpp` 与
-  `source/src/analysis_{ll1,llk,lr0,slr,slrk,lalr,lrk,lr1,ielr}.cpp`
+- 想看命令行怎么进：`src/cli.rs`
+- 想看文法怎么解析：`src/grammar_loader.rs` + `src/grammar_types.rs`
+- 想看十一种分析：`src/analysis.rs` 与
+  `src/analysis/modes/`（`ll.rs` / `lr0.rs` / `slr.rs` / `lalr.rs` / `lr1.rs` / `lrk.rs` / `ielr.rs` …）
   （见 [`06-analysis.md`](06-analysis.md)）
-- 想看产物怎么拼：`source/src/project.cpp` + `source/src/code_gen_c99.cpp`（C99）/
-  `source/src/code_gen_cpp17.cpp`（C++17）/ `source/src/code_gen_python.cpp`（Python）/
-  `source/src/code_gen_csharp.cpp`（C#）、`source/src/code_gen_rust.cpp`（Rust）、
-  `source/src/code_gen_go.cpp`（Go）
-  + `source/templates/`（见 [`07-codegen.md`](07-codegen.md) §12）
-- 想看动作怎么翻译：`source/src/action_translator.cpp`
-- 想看正则怎么编译：`source/src/regex_dfa.cpp`
+- 想看产物怎么拼：`src/project.rs` + `src/code_gen_c99.rs`（C99）/
+  `src/code_gen_cpp17.rs`（C++17）/ `src/code_gen_python.rs`（Python）/
+  `src/code_gen_csharp.rs`（C#）、`src/code_gen_rust.rs`（Rust）、
+  `src/code_gen_go.rs`（Go）
+  + `templates/`（见 [`07-codegen.md`](07-codegen.md) §12）
+- 想看动作怎么翻译：`src/action_translator.rs`
+- 想看正则怎么编译：`src/regex_dfa.rs`
 
 ## 7. 仓库里不该提交的东西
 
-`.gitignore` 已经忽略生成物与构建物：`out/`、`*_out/`、`build/`、
-`/HareParse`、`src/*.o`、`parser.c` / `parser.h` / `parser_user.h` 等
-产物文件名，以及编辑器/系统临时文件。`source/src/templates_data.cpp` 虽然由脚本
-生成，但**要提交**，这样不装 Python 也能直接 `make`。
+`.gitignore` 已经忽略生成物与构建物：`out/`、`*_out/`、`target/`、`build/`、
+`tmp/`、`parser.c` / `parser.h` / `parser_user.h` 等产物文件名，以及编辑器/系统临时
+文件。`src/templates_data.rs`、`src/i18n_messages.rs`、`src/manual_data.rs`、
+`src/cli_usage.rs`、`src/regex_unicode_data.rs` 虽然由脚本生成，但**要提交**——这样
+不装 Python 也能直接 `cargo build`。

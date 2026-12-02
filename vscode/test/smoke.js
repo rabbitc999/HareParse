@@ -18,6 +18,7 @@
  */
 
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -218,6 +219,13 @@ async function testGenerate(hareParse, lspCommand, checkArgs, pythonGrammar, cpp
   // 3. --check：干净文法没有错误，坏例子能解析出错误。
   //    退出码也要对：干净 0、有错 1（`HareParse lsp` 的子命令分派曾经把 `lsp`
   //    自己当文件读，于是干净文法也返回 1、还多一条"无法读取文件"，这里盯着它）。
+  //    `lspCommand` 为空表示当前二进制没有内嵌语言服务器，这一段整体跳过。
+  if (!lspCommand) {
+    console.log('   校验（--check）：跳过（当前二进制没有内嵌语言服务器）');
+    fs.rmSync(pythonDir, { recursive: true, force: true });
+    fs.rmSync(cppDir, { recursive: true, force: true });
+    return;
+  }
   const clean = await engine.checkGrammar(lspCommand, checkArgs, cppGrammar);
   console.log(`   校验（干净）：退出码 ${clean.code}，诊断 ${clean.diagnostics.length} 条`);
   check('校验：干净文法退出码为 0', clean.code === 0);
@@ -281,7 +289,7 @@ async function main() {
   }
 
   if (process.env.GRAM_SMOKE_PREVIEW_ONLY === '1') {
-    await testPreview(hareParse, path.join(repoRoot, 'example', 'calc.gram'));
+    await testPreview(hareParse, path.join(repoRoot, 'example', 'calculator', 'calc.gram'));
     console.log(`\n共 ${checks} 项检查，失败 ${failures} 项`);
     process.exit(failures === 0 ? 0 : 1);
   }
@@ -291,23 +299,38 @@ async function main() {
   const lspCommand = standalone || hareParse;
   const lspArgs = standalone ? ['--stdio'] : [tools.LSP_SUBCOMMAND, '--stdio'];
   const checkArgs = standalone ? ['--check'] : [tools.LSP_SUBCOMMAND, '--check'];
-  check(standalone ? '找到独立 lsp-server' : '语言服务器内嵌在 HareParse 里', !!lspCommand);
+  check(standalone ? '找到独立 lsp-server' : '语言服务器跟着 HareParse 走', !!lspCommand);
 
   // 3. LSP 全流程：干净示例 + 坏示例。
+  //
+  // v1.5.0 起生成器是 Rust 版，`library/lsp` 是附属模块、**没有编进二进制**：
+  // 这种情况下 `HareParse lsp` 会以退出码 2 明确拒绝。这时把 LSP 那一段标成
+  // SKIP（而不是失败），并提示用 `LSP_SERVER=... lsp-server` 或 `gram.lspServerPath`
+  // 单独接一份语言服务器。
   const sample = path.join(repoRoot, 'library', 'lsp', 'examples', 'sample.gram');
   const broken = path.join(repoRoot, 'library', 'lsp', 'examples', 'sample_broken.gram');
-  await testLsp(lspCommand, lspArgs, sample, false);
-  await testLsp(lspCommand, lspArgs, broken, true);
+  const probe = spawnSync(lspCommand, [...checkArgs, sample], { encoding: 'utf8' });
+  const supported = !(probe.status === 2 && /lsp/.test(probe.stderr || ''));
+  if (supported) {
+    await testLsp(lspCommand, lspArgs, sample, false);
+    await testLsp(lspCommand, lspArgs, broken, true);
+  } else {
+    console.log('\n== LSP：跳过 ==');
+    console.log(
+      `   ${lspCommand} 没有内嵌语言服务器（v1.5.0 起 library/lsp 需单独构建）；` +
+        '用 LSP_SERVER=<lsp-server 路径> 或设置 gram.lspServerPath 再测这一段。',
+    );
+  }
 
   // 4. 生成与校验。
   await testGenerate(
     hareParse,
-    lspCommand,
+    supported ? lspCommand : null,
     checkArgs,
-    path.join(repoRoot, 'example', 'python_demo.gram'),
+    path.join(repoRoot, 'example', 'directives', 'python_demo.gram'),
     sample,
   );
-  await testPreview(hareParse, path.join(repoRoot, 'example', 'calc.gram'));
+  await testPreview(hareParse, path.join(repoRoot, 'example', 'calculator', 'calc.gram'));
 
   console.log(`\n共 ${checks} 项检查，失败 ${failures} 项`);
   process.exit(failures === 0 ? 0 : 1);

@@ -1,91 +1,33 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 `doc/` 文档、`doc/en/` 英文版与示例清单内联成 C++ 源码（仅构建期使用）。
+"""把 `doc/` 文档、`doc/en/` 英文版与示例清单内联成 Rust 源码（仅构建期使用）。
 
-产物是 `source/src/manual_data.cpp`，供 `HareParse man` 子命令在终端离线查询：
+对应 C++ 版 `tools/embed_manual.py`：同一套抽取规则（页面元信息、`%指令` 表、
+模式矩阵、目标语言表、示例清单），产物换成 `src/manual_data.rs`，供
+`HareParse man` 子命令在终端离线查询。
 
-  * **文档页**：`doc/*.md` 的正文（UTF-8），有 `doc/en/<同名>` 时一并内联英文正文；
-    另外记录短编号、文件名、标题与一句摘要。
-  * **文法指令**：从 `doc/11-grammar-usage.md` 的指令表里抽 `%指令` 与说明
-    （中英各抽一遍，按指令名对齐）。
-  * **生成模式**：从 `doc/14-language-mode-support.md` 的矩阵表抽模式名与算法，
-    再用 `doc/12-modes.md` 的行补一句用途。
-  * **目标语言**：同上矩阵表的表头与合计行：`--lang` 取值、显示名与支持的模式数。
-  * **示例**：`example/manifest.tsv` 里登记过的示例文法（语言档与固定输入）。
-
-正文体积大（约 1.3 MB），与 `tools/embed_templates.py` 一样**整体拼接后用
-library/lztext 压缩**，只把压缩字节内联进来，运行时解压一次再按偏移切片——
-压缩/解压算法只有 `library/lztext` 一份 C++ 实现，本脚本通过 `lztext_pack`
-命令行工具调用它，不在 Python 里重复实现。
-
-改 `doc/` 之后重新生成（`make -C source manual` 也会跑）：
+与 C++ 版的差别只在**正文的存放方式**：C++ 把全部正文拼成一段再用
+`library/lztext` 压缩内联；Rust 版没有这个附属库，改成 `include_str!` 直接
+把 Markdown 原文编进可执行文件——同样是「运行时不读仓库文件」，但改文档
+之后重新编译即可，不用再跑压缩工具。元信息（标题 / 摘要 / 表格抽取结果）
+照旧由本脚本生成。
 
     python tools/embed_manual.py
 """
 
 import os
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC_DIR = os.path.join(ROOT, "doc")
 EN_DIR = os.path.join(DOC_DIR, "en")
 MANIFEST = os.path.join(ROOT, "example", "manifest.tsv")
-OUT_CPP = os.path.join(ROOT, "source", "src", "manual_data.cpp")
+OUT_RS = os.path.join(ROOT, "src", "manual_data.rs")
 
-#: 十六种生成模式名，顺序与文档矩阵表一致（`source/src/analysis.cpp` 也认这一组）。
+#: 十六种生成模式名，顺序与文档矩阵表一致（`src/analysis_mode.rs` 也认这一组）。
 MODE_NAMES = ["ll0", "ll1", "llk", "lr0", "slr", "slrk", "lalr", "lalrk",
               "lr1", "lrk", "ielr", "glr", "earley", "cyk", "dd", "lex"]
-
-
-def pack_tool_path():
-    """定位 lztext_pack 命令行工具；找不到就现场编译一个。"""
-    env = os.environ.get("LZTEXT_PACK")
-    if env and os.path.isfile(env):
-        return env
-    for candidate in ("build/lztext/lztext-pack.exe", "build/lztext/lztext-pack"):
-        path = os.path.join(ROOT, candidate)
-        if os.path.isfile(path):
-            return path
-    compiler = shutil.which("g++") or shutil.which("c++") or shutil.which("clang++")
-    if compiler is None:
-        raise RuntimeError("找不到 lztext_pack，也没有可用的 C++ 编译器；"
-                           "先跑 `make -C library/lztext pack`，或设置 LZTEXT_PACK 指向该工具")
-    src_dir = os.path.join(ROOT, "library", "lztext")
-    out_dir = os.path.join(ROOT, "build", "lztext")
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "lztext-pack.exe" if os.name == "nt" else "lztext-pack")
-    subprocess.check_call([compiler, "-std=c++17", "-O2", "-I", src_dir,
-                           os.path.join(src_dir, "lztext_pack.cpp"),
-                           os.path.join(src_dir, "lztext.cpp"),
-                           "-o", out_path])
-    return out_path
-
-
-def compress_bundle(blob):
-    """用 lztext_pack 压缩一段字节；工具自带解压回读比对，产物一定可解。"""
-    tool = pack_tool_path()
-    with tempfile.TemporaryDirectory() as workdir:
-        in_path = os.path.join(workdir, "in.bin")
-        out_path = os.path.join(workdir, "out.bin")
-        with open(in_path, "wb") as handle:
-            handle.write(blob)
-        subprocess.check_call([tool, in_path, out_path])
-        with open(out_path, "rb") as handle:
-            return handle.read()
-
-
-def byte_array(name, data):
-    """把字节数组写成 C++ 初始化列表，每行 24 个。"""
-    lines = ["const unsigned char %s[] = {" % name]
-    for i in range(0, len(data), 24):
-        chunk = data[i:i + 24]
-        lines.append("    " + ", ".join("0x%02x" % b for b in chunk) + ",")
-    lines.append("};")
-    return "\n".join(lines)
 
 
 def read_text(path):
@@ -155,7 +97,7 @@ def pages():
         # 不然正文切了语言、标题还留在中文。
         result.append(dict(stem=stem, file=name, title=title,
                            titleEn=page_title(english, "") if english else "",
-                           summary=page_summary(body, title), body=body, en=english))
+                           summary=page_summary(body, title), en=english))
     # 短编号只发给第一份同号文件（本仓库里 09 有两份），免得 `man 09` 指向不定。
     used = set()
     for page in result:
@@ -228,9 +170,8 @@ def directives():
 def mode_matrix(path):
     r"""读支持矩阵：表头给目标语言，行给模式。
 
-    表头形如 `C99 \`c\``，末行是「合计 / Total」；返回（语言表, 模式名 -> 算法或用途）。
-    表头那一行的数据行（本仓库里是 `ll0`）也要收进模式表，所以见到表头只是记下语言，
-    不跳过这一行。
+    返回（语言表, 模式名 -> 算法或用途）。表头那一行的数据行（`ll0`）也要
+    收进模式表，所以见到表头只是记下语言，不跳过这一行。
     """
     languages = []
     totals = []
@@ -272,7 +213,7 @@ def mode_matrix(path):
 
 
 def modes():
-    """模式名与算法取自支持矩阵；用途一句取自 `doc/12-modes.md`（中英各一遍）。"""
+    """模式名与算法取自支持矩阵；用途一句取自模式文档（中英各一遍）。"""
     _, descriptions = mode_matrix(os.path.join(DOC_DIR, "10-language-mode-support.md"))
     _, descriptions_en = mode_matrix(os.path.join(EN_DIR, "10-language-mode-support.md"))
     purposes, purposes_en = {}, {}
@@ -311,31 +252,80 @@ def examples():
 
 
 def quote(text):
-    """C++ 字符串字面量（转义反斜线与引号，中文按 UTF-8 原样写入）。"""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    """Rust 字符串字面量（转义反斜线、引号与控制字符，中文按 UTF-8 原样写入）。"""
+    out = ['"']
+    for ch in text:
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ord(ch) < 0x20:
+            out.append("\\u{%x}" % ord(ch))
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
 
 
 def pages_array(entries):
-    """把文档页元信息写成 C++ 记录表。"""
-    lines = ["const ManualPage kPages[] = {"]
+    """把文档页元信息写成 Rust 记录表。"""
+    lines = ["/// 全部文档页（索引页排最前，其余按短编号）。",
+             "pub static PAGES: &[ManualPage] = &["]
     for entry in entries:
-        lines.append("    {%s, %s, %s, %s, %s, %s, %s}," % (
-            quote(entry["id"]), quote(entry["stem"]), quote(entry["file"]),
-            quote(entry["title"]), quote(entry["titleEn"]),
-            quote(entry["summary"]),
-            "true" if entry["en"] else "false"))
-    lines.append("};")
+        lines.append("    ManualPage {")
+        lines.append("        id: %s," % quote(entry["id"]))
+        lines.append("        stem: %s," % quote(entry["stem"]))
+        lines.append("        file: %s," % quote(entry["file"]))
+        lines.append("        title: %s," % quote(entry["title"]))
+        lines.append("        title_en: %s," % quote(entry["titleEn"]))
+        lines.append("        summary: %s," % quote(entry["summary"]))
+        lines.append("        has_english: %s," % ("true" if entry["en"] else "false"))
+        lines.append("    },")
+    lines.append("];")
     return "\n".join(lines)
 
 
-def entries_array(name, entries):
-    """把一批「名字 / 用法 / 说明（中英）」条目写成 C++ 记录表。"""
-    lines = ["const ManualEntry %s[] = {" % name]
+def entries_array(name, doc, entries):
+    """把一批「名字 / 用法 / 说明（中英）」条目写成 Rust 记录表。"""
+    lines = ["/// %s" % doc, "pub static %s: &[ManualEntry] = &[" % name]
     for entry in entries:
-        lines.append("    {%s, %s, %s, %s}," % (
-            quote(entry["name"]), quote(entry["usage"]),
-            quote(entry["summary"]), quote(entry.get("summaryEn", ""))))
-    lines.append("};")
+        lines.append("    ManualEntry {")
+        lines.append("        name: %s," % quote(entry["name"]))
+        lines.append("        usage: %s," % quote(entry["usage"]))
+        lines.append("        summary: %s," % quote(entry["summary"]))
+        lines.append("        summary_en: %s," % quote(entry.get("summaryEn", "")))
+        lines.append("    },")
+    lines.append("];")
+    return "\n".join(lines)
+
+
+def body_function(page_list):
+    """生成按文件名取正文的函数（正文用 include_str! 直接编进来）。"""
+    lines = ["/// 取一页正文；`english` 为真且没有英文版时退回中文。",
+             "pub fn page_body(file: &str, english: bool) -> &'static str {"]
+    english_pages = [page for page in page_list if page["en"]]
+    lines.append("    if english {")
+    lines.append("        match file {")
+    for page in english_pages:
+        lines.append('            %s => include_str!("../doc/en/%s"),'
+                     % (quote(page["file"]), page["file"]))
+    lines.append('            _ => "",')
+    lines.append("        }")
+    lines.append("    } else {")
+    lines.append("        match file {")
+    for page in page_list:
+        lines.append('            %s => include_str!("../doc/%s"),'
+                     % (quote(page["file"]), page["file"]))
+    lines.append('            _ => "",')
+    lines.append("        }")
+    lines.append("    }")
+    lines.append("}")
     return "\n".join(lines)
 
 
@@ -347,81 +337,54 @@ def main():
     language_list, _ = mode_matrix(os.path.join(DOC_DIR, "14-language-mode-support.md"))
     example_list = examples()
 
-    # 正文（中英各一遍）拼接后整体压缩：跨页的重复也能被利用。
-    slices = []
-    blob_parts = []
-    cursor = 0
-    for page in page_list:
-        data = page["body"].encode("utf-8")
-        slices.append(("page/" + page["file"], cursor, len(data)))
-        blob_parts.append(data)
-        cursor += len(data)
-        if page["en"]:
-            data = page["en"].encode("utf-8")
-            slices.append(("page-en/" + page["file"], cursor, len(data)))
-            blob_parts.append(data)
-            cursor += len(data)
-    blob = b"".join(blob_parts)
-    packed = compress_bundle(blob)
-
-    with open(OUT_CPP, "w", encoding="utf-8", newline="") as handle:
+    with open(OUT_RS, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("// 本文件由 tools/embed_manual.py 生成，请勿手工修改。\n")
-        handle.write("// 生成命令：python3 tools/embed_manual.py\n")
-        handle.write("// 文档正文以 lztext 压缩形式内联（运行时解压一次再按偏移切片），"
-                     "算法见 library/lztext/README.md。\n\n")
-        handle.write('#include "HareParse/manual_data.hpp"\n\n')
-        handle.write('#include "lztext/lztext.hpp"\n\n')
-        handle.write("#include <cstddef>\n")
-        handle.write("#include <string>\n\n")
-        handle.write("namespace HareParse\n{\nnamespace Manual\n{\n\nnamespace\n{\n\n")
-        handle.write("// 全部文档正文按顺序拼接后压缩的结果（%d 段，原始 %d 字节，压缩后 %d 字节）。\n"
-                     % (len(slices), len(blob), len(packed)))
-        handle.write(byte_array("kPacked", packed))
-        handle.write("\n\nstruct Slice\n{\n    const char *key;   ///< `page/<文件>` 或 `page-en/<文件>`\n"
-                     "    std::size_t offset;  ///< 解压后缓冲区里的起始下标\n"
-                     "    std::size_t length;  ///< 字节数\n};\n\n")
-        handle.write("const Slice kSlices[] = {\n")
-        for key, offset, length in slices:
-            handle.write('    {%s, %d, %d},\n' % (quote(key), offset, length))
-        handle.write("};\n\n")
-        handle.write("} // namespace\n\n")
-
+        handle.write("// 生成命令：python tools/embed_manual.py\n")
+        handle.write("// 文档正文用 include_str! 直接编进可执行文件（Rust 版不做压缩），\n")
+        handle.write("// 元信息（标题 / 摘要 / 表格抽取结果）由脚本在构建期写好。\n\n")
+        handle.write("#![allow(clippy::all)]\n\n")
+        handle.write("/// 一页文档的元信息。\n")
+        handle.write("pub struct ManualPage {\n")
+        handle.write("    /// 短编号（`01`）；只发给第一份同号文件，其余为空串。\n")
+        handle.write("    pub id: &'static str,\n")
+        handle.write("    /// 去后缀的文件名。\n")
+        handle.write("    pub stem: &'static str,\n")
+        handle.write("    /// 文件名（含 `.md`）。\n")
+        handle.write("    pub file: &'static str,\n")
+        handle.write("    /// 中文字标题。\n")
+        handle.write("    pub title: &'static str,\n")
+        handle.write("    /// 英文标题；没有英文版时为空串。\n")
+        handle.write("    pub title_en: &'static str,\n")
+        handle.write("    /// 一句话摘要。\n")
+        handle.write("    pub summary: &'static str,\n")
+        handle.write("    /// 是否有 `doc/en/` 下的英文版。\n")
+        handle.write("    pub has_english: bool,\n")
+        handle.write("}\n\n")
+        handle.write("/// 一条清单条目（文法指令 / 生成模式 / 目标语言 / 示例）。\n")
+        handle.write("pub struct ManualEntry {\n")
+        handle.write("    /// 名字。\n")
+        handle.write("    pub name: &'static str,\n")
+        handle.write("    /// 用法（示例条目的「用法」是验证过的语言档）。\n")
+        handle.write("    pub usage: &'static str,\n")
+        handle.write("    /// 中文说明。\n")
+        handle.write("    pub summary: &'static str,\n")
+        handle.write("    /// 英文说明；没有时为空串。\n")
+        handle.write("    pub summary_en: &'static str,\n")
+        handle.write("}\n\n")
         handle.write(pages_array(page_list) + "\n\n")
-        handle.write(entries_array("kEntries", directive_list) + "\n\n")
-        handle.write(entries_array("kModes", mode_list) + "\n\n")
-        handle.write(entries_array("kLanguages", language_list) + "\n\n")
-        handle.write(entries_array("kExamples", example_list) + "\n")
+        handle.write(entries_array(
+            "ENTRIES", "全部文法指令（按名字排序）。", directive_list) + "\n\n")
+        handle.write(entries_array(
+            "MODES", "十六种生成模式（顺序与支持矩阵一致）。", mode_list) + "\n\n")
+        handle.write(entries_array(
+            "LANGUAGES", "全部目标语言（`--lang` 取值）。", language_list) + "\n\n")
+        handle.write(entries_array(
+            "EXAMPLES", "`example/manifest.tsv` 里登记过的示例文法。", example_list) + "\n\n")
+        handle.write(body_function(page_list) + "\n")
 
-        handle.write("\nconst std::string &text()\n{\n"
-                     "    // 解压一次；失败时是空串，下面的下标检查会跳过全部条目。\n"
-                     "    static const std::string kText =\n"
-                     "        lztext::decompressString(kPacked, sizeof(kPacked));\n"
-                     "    return kText;\n}\n\n")
-        handle.write("std::size_t pageCount() { return sizeof(kPages) / sizeof(kPages[0]); }\n")
-        handle.write("const ManualPage &pageAt(std::size_t index) { return kPages[index]; }\n")
-        handle.write("std::size_t sliceCount() { return sizeof(kSlices) / sizeof(kSlices[0]); }\n")
-        handle.write("std::string sliceAt(std::size_t index)\n{\n"
-                     "    const Slice &slice = kSlices[index];\n"
-                     "    const std::string &body = text();\n"
-                     "    if (slice.offset + slice.length > body.size())\n"
-                     "    {\n        return {};\n    }\n"
-                     "    return body.substr(slice.offset, slice.length);\n}\n")
-        handle.write("const char *sliceKeyAt(std::size_t index) { return kSlices[index].key; }\n\n")
-        handle.write("std::size_t directiveCount() { return sizeof(kEntries) / sizeof(kEntries[0]); }\n")
-        handle.write("const ManualEntry &directiveAt(std::size_t index) { return kEntries[index]; }\n")
-        handle.write("std::size_t modeCount() { return sizeof(kModes) / sizeof(kModes[0]); }\n")
-        handle.write("const ManualEntry &modeAt(std::size_t index) { return kModes[index]; }\n")
-        handle.write("std::size_t languageCount() { return sizeof(kLanguages) / sizeof(kLanguages[0]); }\n")
-        handle.write("const ManualEntry &languageAt(std::size_t index) { return kLanguages[index]; }\n")
-        handle.write("std::size_t exampleCount() { return sizeof(kExamples) / sizeof(kExamples[0]); }\n")
-        handle.write("const ManualEntry &exampleAt(std::size_t index) { return kExamples[index]; }\n\n")
-        handle.write("} // namespace Manual\n} // namespace HareParse\n")
-
-    print("wrote %s (%d pages, %d directives, %d modes, %d languages, %d examples; "
-          "%d -> %d bytes, ratio %.3f)"
-          % (os.path.relpath(OUT_CPP, ROOT), len(page_list), len(directive_list),
-             len(mode_list), len(language_list), len(example_list),
-             len(blob), len(packed), (len(packed) / len(blob)) if blob else 0.0))
+    print("wrote %s (%d pages, %d directives, %d modes, %d languages, %d examples)"
+          % (os.path.relpath(OUT_RS, ROOT), len(page_list), len(directive_list),
+             len(mode_list), len(language_list), len(example_list)))
 
 
 if __name__ == "__main__":

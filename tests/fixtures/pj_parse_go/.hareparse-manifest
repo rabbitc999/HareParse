@@ -1,0 +1,6 @@
+# HareParse generated files v1
+RESULT.md
+go.mod
+main.go
+parser.go
+token.go

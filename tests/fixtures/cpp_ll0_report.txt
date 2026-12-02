@@ -1,0 +1,16 @@
+[生成模式] LL(0)：消除直接左递归 + 不看 lookahead 的预测分析表（每个非终结符只能有一条产生式——这是 LL(0) 的定义：零个展望符推不出任何选择信息）
+
+[最终产生式]
+P0: S -> A B
+
+[FIRST]
+FIRST(S) = { A }
+
+[FIRST_0]
+FIRST_0(S) = { %empty }
+
+[FOLLOW_0]
+FOLLOW_0(S) = { %empty }
+
+[SELECT_0 预测分析表]
+M[S, ε] = P0（S -> A B）

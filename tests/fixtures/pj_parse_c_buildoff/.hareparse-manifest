@@ -1,0 +1,8 @@
+# HareParse generated files v1
+RESULT.md
+main.c
+parser.c
+parser.h
+parser_table.c
+parser_token.c
+parser_token.h

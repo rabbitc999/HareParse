@@ -1,0 +1,23 @@
+%mode ielr
+%lang cpp17
+%namespace demo
+%naming_style snake_case
+%union {
+  long ival;
+}
+%token <ival> NUM "123"
+%token PLUS "+"
+%type <ival> s a
+%destructor <ival> { (void)$$; }
+%code
+#include <iostream>
+%endcode
+%start s
+s := a { $$ = $1; } ;
+a := a PLUS NUM { $$ = $1 + $3; }
+  | NUM { $$ = $1; }
+  ;
+%epilogue
+int demo_helper() { return 7; }
+%main
+  std::cout << demo_helper() << "\n";

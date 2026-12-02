@@ -1,22 +1,42 @@
-# .gitattributes —— 语言统计（GitHub 走 Linguist）与行尾
+# .gitattributes —— 行尾与语言统计（GitHub 走 Linguist）
 #
-# 语言统计这一件事：默认这些后缀**不进**语言统计（识别器不认它们），下面两行
-# 直接按**本项目自己的名字**声明，不再借 `Yacc` / `Jinja` 这类近似名：
+# 行尾：仓库里的文本一律 LF。
+# 这一条对 Rust 版是硬要求——`src/manual_data.rs` 用 `include_str!("../doc/…")`
+# 把文档内联进可执行文件，`src/templates.rs` 用 `include_str!` 内联 `templates/`
+# 下的产物模板；工作区一旦被 autocrlf 转成 CRLF，内联进去的内容就多出 `\r`，
+# 生成的解析器与 fixture 全部对不上（tests/cli.rs 逐字节比较）。所以这里显式
+# 声明 `eol=lf`，不再依赖 `core.autocrlf`。
 #
-#   .gram → HareParse        本仓库的文法文件（`.gram` 是权威语法定义，DSL 见 README）
+# 语言统计：`.gram` / `.tmpl` 这两个后缀默认不进语言统计（识别器不认它们），
+# 下面两行直接按**本项目自己的名字**声明，不再借 `Yacc` / `Jinja` 这类近似名：
+#
+#   .gram → HareParse         本仓库的文法文件（`.gram` 是权威语法定义，DSL 见 README）
 #   .tmpl → HareParseTemplate 生成器的产物模板（`{{ 变量 }}` / `{% for %}` 那套 DSL）
 #
 # 这两个都是**自造语言名**：GitHub 的 Linguist 只认它自带 `languages.yml` 里的名字，
 # 自造名会被静默忽略（那时这些文件就不计入任何语言）。要让它们成为正式语言名，得给
 # Linguist 提 PR 把语言加进 `languages.yml`；在那之前，认 `.gitattributes` 里
 # `linguist-language=` 声明的平台 / 工具（以及本地统计）会按上面的名字显示。
-#
-# 行尾大部分不在这里管：本仓库靠 `core.autocrlf`（源码在 git 里是 LF、Windows 工作区
-# 是 CRLF），`source/templates/*.tmpl` 在磁盘上保持 LF，别加 `* text=auto`。
-# 例外是 shell 脚本：工作区一旦转成 CRLF，非 Git-Bash 的 sh（WSL / Linux / 老
-# MSYS）会把 `\r` 当成命令的一部分，报 `/bin/sh^M: bad interpreter` 或
-# `$'\r': command not found`，脚本直接跑不起来。所以 `*.sh` 钉死 LF。
+
+* text=auto eol=lf
 
 *.gram linguist-language=HareParse
 *.tmpl linguist-language=HareParseTemplate
+
+# shell 脚本钉死 LF：工作区一旦转成 CRLF，非 Git-Bash 的 sh（WSL / Linux / 老 MSYS）
+# 会把 `\r` 当成命令的一部分，报 `/bin/sh^M: bad interpreter` 或
+# `$'\r': command not found`，脚本直接跑不起来。
 *.sh text eol=lf
+
+# 二进制：别让 git 做行尾/文本转换
+*.png binary
+*.ico binary
+*.jpg binary
+*.vsix binary
+*.exe binary
+*.lib binary
+*.o binary
+*.a binary
+
+# 测试 fixture 是逐字节比较的基线，任何转换都会让 tests/cli.rs 失败
+tests/fixtures/** -text

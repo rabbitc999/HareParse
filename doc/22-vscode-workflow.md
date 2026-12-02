@@ -103,13 +103,18 @@ Shift+F12 查找引用、F2 重命名、F12 跳转定义。工作区 `.gram` 文
 ## 验证与后续范围
 
 ```sh
-node vscode/test/smoke.js
+node vscode/test/smoke.js          # 定位 / 生成 / 预览；LSP 段按下面的说明跳过或接独立服务器
 node vscode/test/extension-smoke.js
 node vscode/test/p0.js
-make -C library/lsp check
+make -C library/lsp check          # 语言服务器自己的回归（需要单独构建）
 ```
 
-统一 CI 和 VSIX 打包入口包含三项 Node 测试。
+> **v1.5.0 的语言服务器位置变了**：生成器换成 Rust 之后，`library/lsp` 不再编进
+> `HareParse` 二进制，所以 `HareParse lsp` 会以退出码 2 明确拒绝。有两种跑法：
+> 把 `library/lsp` 单独构建出的 `lsp-server` 填进设置 `gram.lspServerPath`，或者
+> 用 `LSP_SERVER=<lsp-server 路径> node vscode/test/smoke.js` 跑 LSP 那一段。
+> 插件其余能力（生成、预览、`--check` 以外的全部命令）都直接走 Rust 版生成器。
+
 专项验证范围变更、版本乱序、重新打开文档、请求取消后的迟到响应、旧悬停过滤、
 输出目录互斥、进程取消/超时、缓存命中、配置记忆和具名预设；手动校验也覆盖
 Windows 中文路径与信息级诊断显示。引用专项验证包含链、反向入口作用域、优先级

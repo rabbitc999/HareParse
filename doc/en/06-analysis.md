@@ -8,18 +8,18 @@ This chapter explains the analysis algorithms; backend mode support and incremen
 
 | File | Contents |
 | --- | --- |
-| `source/src/analysis.cpp` | Helper functions shared by all modes (FIRST/FOLLOW, LR(0) item-set construction, LR conflict resolution, small report helpers) + the `Analysis::analyze` dispatch; definitions of `k_lr0StartSymbol` / `k_slrStartSymbol` / `k_lalrStartSymbol` / `k_lr1StartSymbol` / `k_ielrStartSymbol` |
-| `source/src/analysis_ll1.cpp` | LL(1): left-recursion elimination, FIRST/FOLLOW, SELECT, predictive parsing table, report |
-| `source/src/analysis_lr0.cpp` | LR(0): canonical LR(0) item sets + whole-row reduce for complete items, ACTION/GOTO, report |
-| `source/src/analysis_slr.cpp` | SLR(1): LR(0) item sets, FOLLOW, ACTION/GOTO, report |
-| `source/src/analysis_lalr.cpp` | LALR(1): LR(1) item sets + merging lookaheads of states with the same core, ACTION/GOTO, report; the LR(1) construction in `lr1_detail` is reused by IELR |
-| `source/src/analysis_lr1.cpp` | LR(1): canonical LR(1) item sets, no merging of states with the same core, ACTION/GOTO, report |
-| `source/src/analysis_ielr.cpp` | IELR(1): LALR item sets + conflict-driven state splitting, ACTION/GOTO, report (`example/modes/ielr_split.gram` uses a grammar with conflicts in two places to verify that splitting is iterative) |
-| `source/src/mermaid.cpp` | State-machine diagrams: draw the LR automaton and the lexical DFA as Mermaid `flowchart`, and assemble them into a self-contained HTML page (controlled by the independent `%mermaid` / `--mermaid` switch, unrelated to teaching mode, see §5.4) |
-| `source/include/HareParse/analysis.hpp` | Public data model (`AnalysisResult`, `LrItem`, `Lr1Item`, `LrAction` …) and the `Analysis` entry-point declarations |
-| `source/include/HareParse/analysis_internal.hpp` | Internal declarations shared by the implementation files (`namespace analysis_detail` / `lr1_detail`), not a public API |
+| `src/analysis.rs` | Helper functions shared by all modes (FIRST/FOLLOW, LR(0) item-set construction, LR conflict resolution, small report helpers) + the `Analysis::analyze` dispatch; definitions of `k_lr0StartSymbol` / `k_slrStartSymbol` / `k_lalrStartSymbol` / `k_lr1StartSymbol` / `k_ielrStartSymbol` |
+| `src/analysis/modes/ll.rs` | LL(1): left-recursion elimination, FIRST/FOLLOW, SELECT, predictive parsing table, report |
+| `src/analysis/modes/lr0.rs` | LR(0): canonical LR(0) item sets + whole-row reduce for complete items, ACTION/GOTO, report |
+| `src/analysis/modes/slr.rs` | SLR(1): LR(0) item sets, FOLLOW, ACTION/GOTO, report |
+| `src/analysis/modes/lalr.rs` | LALR(1): LR(1) item sets + merging lookaheads of states with the same core, ACTION/GOTO, report; the LR(1) construction in `lr1_detail` is reused by IELR |
+| `src/analysis/modes/lr1.rs` | LR(1): canonical LR(1) item sets, no merging of states with the same core, ACTION/GOTO, report |
+| `src/analysis/modes/ielr.rs` | IELR(1): LALR item sets + conflict-driven state splitting, ACTION/GOTO, report (`example/modes/ielr_split.gram` uses a grammar with conflicts in two places to verify that splitting is iterative) |
+| `src/mermaid.rs` | State-machine diagrams: draw the LR automaton and the lexical DFA as Mermaid `flowchart`, and assemble them into a self-contained HTML page (controlled by the independent `%mermaid` / `--mermaid` switch, unrelated to teaching mode, see §5.4) |
+| `src/analysis.rs` | Public data model (`AnalysisResult`, `LrItem`, `Lr1Item`, `LrAction` …) and the `Analysis` entry-point declarations |
+| `src/analysis/detail.rs` | Internal declarations shared by the implementation files (`namespace analysis_detail` / `lr1_detail`), not a public API |
 
-Shared functions (defined in `analysis.cpp`) include: `uniqueInOrder`, `computeFirst`,
+Shared functions (defined in `src/analysis.rs`) include: `uniqueInOrder`, `computeFirst`,
 `computeFollow`, `slrProductionIds`, `augmentGrammar`, `lr0Closure` / `lr0Goto` /
 `lr0BuildAutomaton` / `lr0ItemText` / `lr0StateText`, `slrActionText`,
 `slrConflictText`, `computeProductionPriority`, `tryResolveShiftReduce`,
@@ -68,7 +68,7 @@ FOLLOW is relaxed to the least fixed point by the following three rules ($A\to\a
 2. $\bigl(\mathrm{FIRST}(\beta)\setminus\{\varepsilon\}\bigr)\subseteq\mathrm{FOLLOW}(B)$;
 3. If $\varepsilon\in\mathrm{FIRST}(\beta)$, then $\mathrm{FOLLOW}(A)\subseteq\mathrm{FOLLOW}(B)$.
 
-Implementation: `computeFirst` / `computeFollow` (`source/src/analysis.cpp`) are the
+Implementation: `computeFirst` / `computeFollow` (`src/analysis.rs`) are the
 worklist-style iteration of the formulas above, with sets stored as `std::set<std::string>`; $\varepsilon$ is a nullable sentinel in the internal
 table, and is never written into the ACTION/GOTO table.
 
@@ -268,7 +268,7 @@ $$\mathrm{LR}(0)\subsetneq\mathrm{SLR}(1)\subsetneq\mathrm{LALR}(1)
 | $\mathrm{SELECT}$ | `selectSet` |
 | Direct left-recursion rewriting | `eliminateDirectLeftRecursion` |
 | Cycle finding in the left-corner graph $\mathcal{L}$ | `checkIndirectLeftRecursion` |
-| LR(0) closure / goto | `lr0Closure` / `lr0Goto` (defined in `analysis.cpp`, shared by SLR and LR(0)) |
+| LR(0) closure / goto | `lr0Closure` / `lr0Goto` (defined in `src/analysis.rs`, shared by SLR and LR(0)) |
 | LR(0) item-set family | `lr0BuildAutomaton` |
 | LR(1) closure / goto | `lr1Closure` / `lr1Goto` |
 | $\mathrm{FIRST}(\beta a)$ | `lr1FirstOfSequence` |
@@ -321,7 +321,7 @@ ACTION/GOTO, conflict counting) needs not a single line changed.
 
 ### 2.12 LR(k) / LALR(k): k-tuple lookaheads and a two-level ACTION table
 
-The implementation has only one newly added piece of construction logic; everything else reuses the LR(1) machinery (`source/src/analysis_lrk.cpp`):
+The implementation has only one newly added piece of construction logic; everything else reuses the LR(1) machinery (`src/analysis/modes/lrk.rs`):
 
 **Item representation.** An item is still an `Lr1Item`; what goes in the `lookahead` field changes from "one Token" into
 a "k-tuple key"—the k terminal names are joined with `'\x01'` (`lookaheadKeyOf`). For k = 1 the key
@@ -384,7 +384,7 @@ a table that would look up incorrectly.
 ### 2.13 SLR(k) and LL(k): two other routes on the same k
 
 The two tools $\mathrm{FIRST}_k$ / $\mathrm{FOLLOW}_k$ are not only used by LR(k).
-`source/src/analysis_slrk.cpp` and `source/src/analysis_llk.cpp` wire them into two other classic routes:
+`src/analysis/modes/slr.rs` and `src/analysis/modes/ll.rs` wire them into two other classic routes:
 
 **SLR(k) = LR(0) item sets + $\mathrm{FOLLOW}_k$.** The state machine is identical, item for item, to SLR(1)'s
 (`lr0BuildAutomaton` is reused as-is)—SLR's simplification relative to LR is precisely "when reducing, do not look at the
@@ -430,7 +430,7 @@ there is no inclusion relation between $\mathrm{LL}(k)$ and $\mathrm{LR}(k)$)
 
 ## 3. Data model
 
-`AnalysisResult` (`source/include/HareParse/analysis.hpp`) is shared by all modes:
+`AnalysisResult` (`src/analysis.rs`) is shared by all modes:
 
 | Field | Meaning |
 | --- | --- |
@@ -451,7 +451,7 @@ there is no inclusion relation between $\mathrm{LL}(k)$ and $\mathrm{LR}(k)$)
 | `teach` | Whether teaching mode is on (`%teach` / `--teach`); only when true are `[教学提示]` / `[教学对照]` output, and `slr` / `lalr` / `ielr` tolerate unresolved conflicts. Unrelated to the `mermaid/` state-machine diagrams (those are `ProjectRequest::mermaid`) |
 | `stateCount()` | The total number of states in LR modes (LR(0) / SLR count `slrStates`, the rest count `lalrStates`) |
 
-## 4. LL(1) (`analysis_ll1.cpp`)
+## 4. LL(1) (`src/analysis/modes/ll.rs`)
 
 The entry point is `Analysis::prepareGrammar(grammar, tokens)` (LL has no separate `ll1Analyze`
 name; it is semantically equivalent to the other two modes' methods):
@@ -477,7 +477,7 @@ recovery**—the FOLLOW of a non-nullable non-terminal is not in the prediction 
 top-of-stack item → give up this layer" relies entirely on it (see
 [`05-grammar.md` §3.2](../05-grammar.md).
 
-## 5. LR(0) / LR(1) canonical-automaton modes (`analysis_lr0.cpp` / `analysis_lr1.cpp`)
+## 5. LR(0) / LR(1) canonical-automaton modes (`src/analysis/modes/lr0.rs` / `src/analysis/modes/lr1.rs`)
 
 `--mode lr0` / `--mode lr1` (`%mode lr0` / `%mode lr1` in a `.gram`) compute the
 two item-set families of §2.5 as-is—LR(0) does not consult FOLLOW, LR(1) does not merge states with the same core—then fill in
@@ -502,11 +502,11 @@ conflict strictness of `slr` / `lalr` / `ielr`** (the command line takes priorit
 
 In other words: teaching mode neither changes the usability of `lr0` / `lr1` nor decides whether diagrams are produced.
 
-### 5.1 LR(0) (`analysis_lr0.cpp`)
+### 5.1 LR(0) (`src/analysis/modes/lr0.rs`)
 
 1. `augmentGrammar(grammar, "__lr0_start")` adds a fictitious start symbol and computes FIRST (only for
    the report; LR(0)'s closure and table filling do not use it), and does not compute FOLLOW.
-2. `lr0BuildAutomaton` (defined in `analysis.cpp`, with SLR and LR(0) sharing the same
+2. `lr0BuildAutomaton` (defined in `src/analysis.rs`, with SLR and LR(0) sharing the same
    `lr0Closure` / `lr0Goto`) does a BFS, obtaining the LR(0) item-set family and `transitions`.
 3. `lr0BuildTables` differs from SLR's `slrBuildTables` in exactly one place: a complete item with the dot at the end
    **writes a reduce on every Token in `terminals`**, without consulting FOLLOW:
@@ -521,7 +521,7 @@ In other words: teaching mode neither changes the usability of `lr0` / `lr1` nor
    (`LR(0) 状态数` / `LR(0) 表未消解冲突数`). LR(0) uses neither FIRST nor
    FOLLOW, so the report deliberately does not print these two sections.
 
-### 5.2 LR(1) (`analysis_lr1.cpp`)
+### 5.2 LR(1) (`src/analysis/modes/lr1.rs`)
 
 1. `augmentGrammar(grammar, "__lr1_start")`; computes FIRST (the LR(1) closure uses it to compute
    $\mathrm{FIRST}(\beta a)$).
@@ -581,7 +581,7 @@ is generated as usual and reports conflicts **without turning on any switch**, g
 `ielr_split` generates and parses successfully under `lr1` with a canonical state count strictly greater than after merging; grammars with no states with the same core
 to merge (`ini` / `or_branch` / `lr0` / `lex_demo`) get the same analysis table under `lr1` and `lalr`.
 
-### 5.4 State-machine diagrams (`source/src/mermaid.cpp`)
+### 5.4 State-machine diagrams (`src/mermaid.rs`)
 
 Turning on `%mermaid` / `--mermaid` draws the state machines already computed at generation time as diagrams
 (produced by `Mermaid::projectFiles`). This switch is completely independent of teaching mode: diagrams are produced without `%teach`,
@@ -615,7 +615,7 @@ A few implementation points:
 - The command line `--dump-mermaid` prints the same source (in Markdown fenced format), usable in any mode;
   when there is no diagram to draw, it prints a line to stderr and leaves standard output empty.
 
-## 6. SLR(1) (`analysis_slr.cpp`)
+## 6. SLR(1) (`src/analysis/modes/slr.rs`)
 
 Build the LR(0) item-set family per [§2.5](#25-lr0--lr1-item-sets), then fill the table per
 [§2.7](#27-action--goto-tables-and-conflicts). `Analysis::slrAnalyze`:
@@ -632,7 +632,7 @@ Build the LR(0) item-set family per [§2.5](#25-lr0--lr1-item-sets), then fill t
    - non-terminal transitions write `gotoTable`.
 5. `checkUnresolvedConflicts("SLR(1)", ...)` handles unresolved conflicts per `%expect`.
 
-## 7. LALR(1) (`analysis_lalr.cpp`)
+## 7. LALR(1) (`src/analysis/modes/lalr.rs`)
 
 Build the LR(1) item-set family per [§2.5](#25-lr0--lr1-item-sets), merge states with the same core per
 [§2.6](#26-lalr1-merging-states-with-the-same-core), then fill the table per
@@ -652,14 +652,14 @@ Build the LR(1) item-set family per [§2.5](#25-lr0--lr1-item-sets), merge state
 `lr1StateCount` records the pre-merge state count, and the report prints
 `LR(1) 状态数 = N，合并后 LALR 状态数 = M`.
 
-## 8. IELR(1) (`analysis_ielr.cpp`)
+## 8. IELR(1) (`src/analysis/modes/ielr.rs`)
 
 IELR fully reuses LALR's LR(1) construction, splitting only at conflicts. `Analysis::ielrAnalyze`:
 
 1. `prepareLrAnalysis(grammar, tokens, "__ielr_start", "ielr", ...)`: add a fictitious start symbol,
    compute FIRST, flatten Tokens (the same shared preparation as SLR / LALR).
 2. `lr1BuildAutomaton` builds the canonical LR(1) item-set family and transitions (the same code as LALR, defined in
-   the `lr1_detail` namespace of `analysis_lalr.cpp`).
+   the `lr1_detail` namespace of `src/analysis/modes/lalr.rs`).
 3. `lalrMergeStates` yields the initial partition (LR(1) state → block); the block-level `states` / `transitions`
    are the LALR states; `ielrLalrStateCount` records the state count before splitting.
 4. `buildLalrStyleTables` builds the tables once; as long as there are still reduce/reduce conflicts in `unresolved`:
@@ -676,7 +676,7 @@ Table rendering directly reuses `formatSlrTables`, so IELR's ACTION/GOTO output 
 SLR / LALR's. The report is output by `formatIelrReport`, with two sections more than LALR:
 `[IELR 自动机]` (LALR state count / IELR state count after splitting / canonical LR(1) state count /
 ACTION table entry count / GOTO transition count) and `[IELR 状态拆分]`; `formatIelrAutomaton` serves
-`--dump-lr-automaton`. In `RESULT.md`, `generatorResultMd` (`source/src/project.cpp`)
+`--dump-lr-automaton`. In `RESULT.md`, `generatorResultMd` (`src/project.rs`)
 renders the same "IELR(1) state splitting" section.
 
 For a pure LALR(1) grammar (`calc` / `pl0` / `c89_subset`) you can check for yourself whether IELR's and LALR's
@@ -741,32 +741,32 @@ is that fork point; see §5.3.
 
 | Function | Location | Purpose |
 | --- | --- | --- |
-| `formatGrammarReport` | `analysis_ll1.cpp` | LL(1) analysis report (written into `RESULT.md` / `--report`) |
-| `formatLr0Report` | `analysis_lr0.cpp` | LR(0) report (teaching mode includes `[教学对照]` and `[教学提示]`) |
-| `formatSlrReport` | `analysis_slr.cpp` | SLR report |
-| `formatLalrReport` | `analysis_lalr.cpp` | LALR report |
-| `formatLr1Report` | `analysis_lr1.cpp` | LR(1) report (including the state-count comparison between canonical LR(1) and LALR after merging) |
-| `formatIelrReport` | `analysis_ielr.cpp` | IELR report (including `[IELR 自动机]` / `[IELR 状态拆分]`) |
-| `formatLr0Automaton` / `formatSlrAutomaton` | `analysis_lr0.cpp` / `analysis_slr.cpp` | `--dump-lr-automaton` (both are LR(0) item-set families, the same rendering) |
-| `formatLr1Automaton` | `analysis_lr1.cpp` | `--dump-lr-automaton` (one item per line `[A -> α . β, a]`) |
+| `formatGrammarReport` | `src/analysis/modes/ll.rs` | LL(1) analysis report (written into `RESULT.md` / `--report`) |
+| `formatLr0Report` | `src/analysis/modes/lr0.rs` | LR(0) report (teaching mode includes `[教学对照]` and `[教学提示]`) |
+| `formatSlrReport` | `src/analysis/modes/slr.rs` | SLR report |
+| `formatLalrReport` | `src/analysis/modes/lalr.rs` | LALR report |
+| `formatLr1Report` | `src/analysis/modes/lr1.rs` | LR(1) report (including the state-count comparison between canonical LR(1) and LALR after merging) |
+| `formatIelrReport` | `src/analysis/modes/ielr.rs` | IELR report (including `[IELR 自动机]` / `[IELR 状态拆分]`) |
+| `formatLr0Automaton` / `formatSlrAutomaton` | `src/analysis/modes/lr0.rs` / `src/analysis/modes/slr.rs` | `--dump-lr-automaton` (both are LR(0) item-set families, the same rendering) |
+| `formatLr1Automaton` | `src/analysis/modes/lr1.rs` | `--dump-lr-automaton` (one item per line `[A -> α . β, a]`) |
 | `formatLalrAutomaton` / `formatIelrAutomaton` | The corresponding mode files | `--dump-lr-automaton` |
 | `formatLr0Tables` / `formatSlrTables` / `formatLr1Tables` / `formatLalrTables` / `formatIelrTables` | The corresponding mode files | `--dump-slr-tables` (the ACTION / GOTO matrices share the same rendering) |
-| The `[教学对照]` / `[教学提示]` sections | `analysis.cpp` (`appendTeachingSection`) | Teaching-mode-specific: state and conflict counts, the state-count comparison between LR(1) and LALR, an explanation of conflict handling; shared by the five deterministic LR modes |
-| `Mermaid::grammarDiagrams` / `lexerDiagrams` | `mermaid.cpp` | State-machine diagrams: the `flowchart` source of the grammar automaton and the lexical DFA (§5.4) |
-| `Mermaid::htmlPage` / `projectFiles` | `mermaid.cpp` | The HTML page of the state-machine diagrams and the `mermaid/*` artifact list (returns empty when `enabled=false`) |
-| `--dump-mermaid` | `source/src/main.cpp` | Print the state-machine diagram source (Markdown fenced format), usable in any mode |
-| `resolutionLine` | `analysis.cpp` | Render one resolved conflict as a single line |
-| The split section in `formatIelrReport` | `source/src/project.cpp` | Additionally written into `RESULT.md` as "IELR(1) state splitting" |
+| The `[教学对照]` / `[教学提示]` sections | `src/analysis.rs` (`appendTeachingSection`) | Teaching-mode-specific: state and conflict counts, the state-count comparison between LR(1) and LALR, an explanation of conflict handling; shared by the five deterministic LR modes |
+| `Mermaid::grammarDiagrams` / `lexerDiagrams` | `src/mermaid.rs` | State-machine diagrams: the `flowchart` source of the grammar automaton and the lexical DFA (§5.4) |
+| `Mermaid::htmlPage` / `projectFiles` | `src/mermaid.rs` | The HTML page of the state-machine diagrams and the `mermaid/*` artifact list (returns empty when `enabled=false`) |
+| `--dump-mermaid` | `src/cli.rs` | Print the state-machine diagram source (Markdown fenced format), usable in any mode |
+| `resolutionLine` | `src/analysis.rs` | Render one resolved conflict as a single line |
+| The split section in `formatIelrReport` | `src/project.rs` | Additionally written into `RESULT.md` as "IELR(1) state splitting" |
 
 ## 11. Adding a new analysis mode
 
-1. Add a static method to `Analysis` in `source/include/HareParse/analysis.hpp`.
-2. Create `source/src/analysis_<mode>.cpp`, use `using namespace analysis_detail;`
+1. Add a static method to `Analysis` in `src/analysis.rs`.
+2. Create `src/analysis/modes/<mode>.rs`, use `using namespace analysis_detail;`
    to reuse the shared functions, and put private helpers in the file's anonymous namespace.
-3. Add a branch in `Analysis::analyze` in `source/src/analysis.cpp`; if a new mode symbol is needed, define it
+3. Add a branch in `Analysis::analyze` in `src/analysis.rs`; if a new mode symbol is needed, define it
    following the pattern of `k_slrStartSymbol`.
-4. Wire up the artifact differences in `source/include/HareParse/project.hpp` / `source/src/project.cpp`,
-   and let the new value through in the `--mode` validation in `source/src/main.cpp`.
-5. Add templates in `source/templates/` as needed, and re-run `tools/embed_templates.py`.
+4. Wire up the artifact differences in `src/project.rs` / `src/project.rs`,
+   and let the new value through in the `--mode` validation in `src/cli.rs`.
+5. Add templates in `templates/` as needed, and re-run `tools/embed_templates.py`.
 6. To let the new mode's automaton also be drawn as state-machine diagrams, wire its item-set family into the
-   `grammarDiagrams` / `usesLalrStates` of `source/src/mermaid.cpp` (§5.4).
+   `grammarDiagrams` / `usesLalrStates` of `src/mermaid.rs` (§5.4).

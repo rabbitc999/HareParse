@@ -22,7 +22,7 @@ The C99 artifact can use `%prefix NAME` / `--prefix NAME` (command line takes pr
 
 ### Forms of Each Artifact Profile
 
-The C++17 artifact is **not** the C artifact stuffed into a `.cpp`; it is generated from a different set of templates (`source/templates/cpp17_*`) and a different backend (`source/src/code_gen_cpp17.cpp`): different files and a different API.
+The C++17 artifact is **not** the C artifact stuffed into a `.cpp`; it is generated from a different set of templates (`templates/cpp17_*`) and a different backend (`src/code_gen_cpp17.rs`): different files and a different API.
 
 | | C99 artifacts (`--lang c`) | C++17 artifacts (default) |
 | --- | --- | --- |
@@ -175,7 +175,7 @@ All other directives work: `%mode` (ll1 / lr0 / slr / lalr / lr1 / ielr / lrk / 
 
 ### C# Output (`--lang csharp`)
 
-C# is an artifact profile on a par with C99 / C++17 / Python / Rust / Go, with its own templates (`source/templates/csharp_*`) and backend (`source/src/code_gen_csharp.cpp`). **All generation modes are covered**: the LL family (ll0 / ll1 / llk) goes through one LL runtime, the LR family (lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk) goes through one LR runtime; `dd` goes through backtracking recursive descent, `glr` uses a `Dictionary`-indexed graph-structured stack, `earley` / `cyk` first decide with a chart and then rebuild the result with GLR; `lex` produces only the lexer.
+C# is an artifact profile on a par with C99 / C++17 / Python / Rust / Go, with its own templates (`templates/csharp_*`) and backend (`src/code_gen_csharp.rs`). **All generation modes are covered**: the LL family (ll0 / ll1 / llk) goes through one LL runtime, the LR family (lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk) goes through one LR runtime; `dd` goes through backtracking recursive descent, `glr` uses a `Dictionary`-indexed graph-structured stack, `earley` / `cyk` first decide with a chart and then rebuild the result with GLR; `lex` produces only the lexer.
 
 ```sh
 # C#：dotnet build + dotnet run（目标框架 net8.0，只用标准库）
@@ -197,7 +197,7 @@ Three directives that take effect only for csharp: `%package` (C#'s `namespace N
 
 ### Rust Output (`--lang rust`)
 
-Rust has its own templates (`source/templates/rust_*`) and backend (`source/src/code_gen_rust.cpp`, `CodeGenRust`). **All generation modes are covered**: the LL family (ll0 / ll1 / llk) goes through one LL runtime, the LR family (lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk) goes through one LR runtime; `dd` goes through backtracking recursive descent, `glr` goes through GSS, `earley` / `cyk` decide with a chart and then rebuild the result with GLR; `lex` produces only the lexer.
+Rust has its own templates (`templates/rust_*`) and backend (`src/code_gen_rust.rs`, `CodeGenRust`). **All generation modes are covered**: the LL family (ll0 / ll1 / llk) goes through one LL runtime, the LR family (lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk) goes through one LR runtime; `dd` goes through backtracking recursive descent, `glr` goes through GSS, `earley` / `cyk` decide with a chart and then rebuild the result with GLR; `lex` produces only the lexer.
 
 ```sh
 # Rust：cargo build（标准库 + 官方的 regex crate；依赖进过本地缓存后可以加 --offline）
@@ -236,7 +236,7 @@ To use it only as a parsing library: drop `src/main.rs` and add `src/parser.rs` 
 
 ### Go Output (`--lang go`)
 
-Go has its own templates (`source/templates/go_*`) and backend (`source/src/code_gen_go.cpp`, `CodeGenGo`). **All 16 modes are supported**: the LL family (ll0 / ll1 / llk) goes through one LL runtime, the LR family (lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk) goes through one LR runtime, `dd` goes through backtracking recursive descent, `glr` goes through GSS, `earley` / `cyk` first decide with a chart and then rebuild all result trees against the original grammar via GSS and execute semantic actions, `lex` produces only the lexer; artifacts always go through the `library/template` template engine (the same approach as the Rust profile).
+Go has its own templates (`templates/go_*`) and backend (`src/code_gen_go.rs`, `CodeGenGo`). **All 16 modes are supported**: the LL family (ll0 / ll1 / llk) goes through one LL runtime, the LR family (lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk) goes through one LR runtime, `dd` goes through backtracking recursive descent, `glr` goes through GSS, `earley` / `cyk` first decide with a chart and then rebuild all result trees against the original grammar via GSS and execute semantic actions, `lex` produces only the lexer; artifacts always go through the `library/template` template engine (the same approach as the Rust profile).
 
 ```sh
 # Go：go build（只用标准库，没有第三方依赖）
@@ -374,7 +374,7 @@ The generator emits only split-file projects, written by default to `--out-dir` 
 | `RESULT.md` | generation info, artifact list, build-and-run instructions, conflict resolution and unresolved conflicts (add `--full-report` for the full analysis report, see [`08-generated-code.md`](08-generated-code.md#17-resultmd-brief-by-default)) |
 | `mermaid/*` | state-machine diagrams: `index.html` / `grammar.html` / `lexer.html` and `.mmd` sources; **generated only when `%mermaid` / `--mermaid` is on** (independent of teaching mode), see [State-Machine Diagrams](../12-modes.md#状态机图示mermaid) |
 
-### Templates (`source/templates/`)
+### Templates (`templates/`)
 
 All generated content is split into templates for easy direct editing:
 
@@ -401,7 +401,7 @@ All generated content is split into templates for easy direct editing:
 
 The C99 file names (`c99_*`) and artifact names **may collide** (`lexer.c` / `parser_token.c` / `parser_table.c` are both template names and artifact file names); when renaming, do not rename the artifact names along with them.
 
-Templates **always go through `.tmpl`**: the format of the `library/template` engine (the `{{ variable }}` / `{% if %}` / `{% for %}` / `{% include %}` inside templates are rendered by the generator, and the generator only supplies "name → value" pairs). Editing a template only affects layout and the value names, not the generation logic. At present the **code templates of all six backends (`c99_*` / `cpp17_*` / `python_*` / `csharp_*` / `rust_*` / `go_*`) are all `.tmpl`** (the build scripts and the `RESULT.md` ones too), and `.template` is down to zero; `source/templates/` holds **384 files in total**: `c99_*` 50 / `cpp17_*` 68 / `python_*` 51 / `csharp_*` 49 / `rust_*` 53 / `go_*` 55 / `java_*` 2 / `js_*` 3, with the remaining 53 being build scripts (`Makefile_*` / `CMakeLists_*`), shared `code_gen_*` fragments, `RESULT.md` and `result_*.md` fragments, and `mermaid_*` (graph sources / pages / text of the state-machine diagrams).
+Templates **always go through `.tmpl`**: the format of the `library/template` engine (the `{{ variable }}` / `{% if %}` / `{% for %}` / `{% include %}` inside templates are rendered by the generator, and the generator only supplies "name → value" pairs). Editing a template only affects layout and the value names, not the generation logic. At present the **code templates of all six backends (`c99_*` / `cpp17_*` / `python_*` / `csharp_*` / `rust_*` / `go_*`) are all `.tmpl`** (the build scripts and the `RESULT.md` ones too), and `.template` is down to zero; `templates/` holds **384 files in total**: `c99_*` 50 / `cpp17_*` 68 / `python_*` 51 / `csharp_*` 49 / `rust_*` 53 / `go_*` 55 / `java_*` 2 / `js_*` 3, with the remaining 53 being build scripts (`Makefile_*` / `CMakeLists_*`), shared `code_gen_*` fragments, `RESULT.md` and `result_*.md` fragments, and `mermaid_*` (graph sources / pages / text of the state-machine diagrams).
 
 ## API of the Generated Code
 
@@ -464,7 +464,7 @@ Semantic values are yours to manage: `ParserValue_T` is copied by value, and the
 
 Only the `%tree` syntax tree is allocated by the runtime: the nodes and child arrays of `ParserTree_T` go through `malloc` / `realloc` / `free`, and `Parser_TreeFree(pTree)` frees the whole tree at once; the ownership rules of `Parser_ParseTreeText` are written in the [API of the Generated Code](#api-of-the-generated-code) section.
 
-To replace the tree allocation with a static pool / RTOS heap / an allocator with statistics, just change the `malloc` / `realloc` / `free` in `source/templates/c99_custom_tree_helpers.c.tmpl`, `c99_custom_lr_tree_body.c.tmpl` (all generated content lives in the templates).
+To replace the tree allocation with a static pool / RTOS heap / an allocator with statistics, just change the `malloc` / `realloc` / `free` in `templates/c99_custom_tree_helpers.c.tmpl`, `c99_custom_lr_tree_body.c.tmpl` (all generated content lives in the templates).
 
 **Zeroing and copying** in the generated code also leave hooks: every call of `memset` / `memcpy` goes through `PARSER_MEMSET(pDst, value, size)` / `PARSER_MEMCPY(pDst, pSrc, size)`, and the two macros have `#ifndef` fallbacks in `parser.h` to the `<string.h>` functions of the same name; `#define`-ing macros of the same name first in `%code ... %endcode` (or `-D` at compile time) switches to your own implementation — no-libc environments, versions with statistics / bounds checks, and RTOS-specific moves all work. The C++17 artifact has no such two macros: memory is always managed by the standard library, custom allocators are not supported, and memset / memcpy are not needed.
 

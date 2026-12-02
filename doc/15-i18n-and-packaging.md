@@ -12,11 +12,11 @@ HareParse example/calculator/calc.gram --lang cpp17 --out-dir build/calc --ui-la
 
 帮助、命令行参数检查、生成完成与清理提示、打包结果及已登记的常见诊断使用双语表。专门分析诊断未收录译文时保留完整原文；分析报告、生成源码注释和模板维持原有文本。显示选项不修改文法、标识符、源码片段及生成代码。
 
-权威消息表为 `source/i18n/messages.tsv`，运行 `python tools/embed_hareparse_i18n.py` 生成静态 C++ 表。消息随可执行文件内嵌，运行时不读语言资源文件。Make 和 CMake 在消息或发布脚本变化后同步生成内嵌资产；没有 Python 的构建环境可以使用已入库的生成头文件，但更改资产后须先在有 Python 的环境重新生成。
+权威消息表为 `i18n/messages.tsv`，运行 `python tools/gen_i18n.py` 生成静态表 `src/i18n_messages.rs`。消息随可执行文件内嵌（`cargo build` 编译期就编进去了），运行时不读语言资源文件。生成文件已入库，所以没有 Python 也能直接 `cargo build`；但改了消息表之后必须先在有 Python 的环境重新生成再提交。
 
 ## 内嵌手册（`HareParse man`）
 
-命令行带一份**内嵌手册**：`doc/` 与 `doc/en/` 的正文在构建期被 `tools/embed_manual.py` 压缩内联进 `source/src/manual_data.cpp`，运行时**不读仓库文件**，把可执行文件单独拷到别处也照样能查。
+命令行带一份**内嵌手册**：`doc/` 与 `doc/en/` 的正文在构建期被 `tools/embed_manual.py` 用 `include_str!` 内联进 `src/manual_data.rs`（元信息表由脚本生成），运行时**不读仓库文件**，把可执行文件单独拷到别处也照样能查。
 
 ```sh
 HareParse man                     # 目录：内嵌文档 + 指令 / 模式 / 语言 / 示例清单
@@ -34,7 +34,7 @@ HareParse man --lang en 12        # 正文语言：zh / en / auto（缺省自动
 | --- | --- |
 | 数据来源 | `doc/*.md` + `doc/en/*.md` + `example/manifest.tsv`；**不含** `04-build-and-test.md`（那是仓库自己的构建与测试记录，不该随安装在别处的编译器一起发出去） |
 | 重新内联 | 改完 `doc/` 后跑 `make -C source manual`（等价 `python tools/embed_manual.py`），再编译 |
-| 体积 | 约 1.3 MB Markdown 用 `library/lztext` 压到约 0.4 MB（比率 ≈ 0.29），生成 2 MB 量级的 C++ 字节数组 |
+| 体积 | 约 1.3 MB Markdown 由 C++ 版经 `library/lztext` 压到约 0.4 MB；Rust 版不再压缩，用 `include_str!` 直接嵌原文（可执行文件大一点，省掉解压与压缩工具链） |
 | 中英对照 | 有英文版的页在目录里标 `[en]`，页脚写 `来源：doc/<名字>` / `英文版：doc/en/<名字>`；`--lang en` 或有英文版且区域是英文时取英文正文 |
 | 分页与颜色 | 正文超过一屏且找得到 `less` 时用 `less -R` 分页；重定向或设了 `NO_COLOR` 时不出 ANSI 颜色 |
 | 退出码 | 0 = 命中；1 = 没找到目标 / 搜索无结果；2 = 参数非法（与 `lsp` 的 `--check` 同口径） |
@@ -77,14 +77,16 @@ $OutputEncoding = [Console]::OutputEncoding
 
 ## Python ZIP 发布脚本
 
-ZIP 是发布操作，由 `tools/package_compiler.py` 使用 Python 3.11+ 标准库实现，C++ 工具不包含 ZIP 算法。直接打包两个工具：
+ZIP 是发布操作，由一份 Python 3.11+ 脚本用标准库实现（生成器本身不含 ZIP 算法）。这份脚本以
+`templates/package_compiler.py.tmpl` 的形式内嵌在可执行文件里，`HareParse zip` 会把它释放出来
+再执行：
 
 ```sh
-python tools/package_compiler.py HareParse out dist/HareParse-windows-x64.zip --ui-lang zh
-python tools/package_compiler.py lepus out dist/lepus-windows-x64.zip --ui-lang en
+HareParse zip                                   # 打包 build/bin/HareParse(.exe)
+HareParse zip dist/HareParse-windows-x64.zip    # 指定输出文件名
 ```
 
-脚本默认读取 `build/bin/HareParse(.exe)` 或 `lepus/lepus(.exe)`，可用 `--compiler FILE` 指定其他构建。输出父目录须存在；默认名称含系统和架构，Lepus 在仓库内还读取 VERSION。ZIP 只包含当前平台的编译器可执行文件，不包含宿主 Python、C++ 编译器和动态库。内嵌模板、标准库与消息仍保存在可执行文件中。
+脚本默认读取 `build/bin/HareParse(.exe)`，可用 `--compiler FILE` 指定其他构建。输出父目录须存在；默认名称含系统和架构，Lepus 在仓库内还读取 VERSION。ZIP 只包含当前平台的编译器可执行文件，不包含宿主 Python、C++ 编译器和动态库。内嵌模板、标准库与消息仍保存在可执行文件中。
 
 HareParse 另外提供薄入口，释放内嵌的同一份 Python 脚本后直接传递 argv，不经 shell：
 

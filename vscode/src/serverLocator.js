@@ -5,8 +5,8 @@
  *
  * 查找顺序（先命中先用）：
  *   1. 设置里的显式路径（`gram.hareParsePath`）；
- *   2. 仓库里的 `build/bin/`（**只在真的身处源码仓库里时才查**，开发时刚 `make`
- *      出来的那份最新，不该被旧的打包副本盖住）；
+ *   2. 仓库里的 `build/bin/` 或 `target/release/`（**只在真的身处源码仓库里时才查**，
+ *      开发时刚 `sh build.sh` 出来的那份最新，不该被旧的打包副本盖住）；
  *   3. **插件自带的 `bin/`**——发布出去的 `.vsix` 里就有，装上就能用，
  *      不需要仓库、也不需要另装编译器；
  *   4. `PATH` 里的 `HareParse`。
@@ -34,8 +34,10 @@ const LSP_SUBCOMMAND = 'lsp';
 /**
  * 从某个目录向上找仓库根。
  *
- * 判定标准：同时存在 AGENTS.md、source/templates 与 library/lsp。这组路径与当前
- * 仓库布局一致，也允许从 vscode/ 子目录或显式工具路径向上定位。
+ * 判定标准：同时存在 AGENTS.md、Cargo.toml 与 library/lsp。这组路径与当前
+ * （v1.5.0 起 Rust 版）仓库布局一致，也允许从 vscode/ 子目录或显式工具路径向上定位。
+ * v1.4.x 及更早的 C++ 布局把 `Cargo.toml` 换成 `source/templates`——那个目录已经
+ * 随 C++ 实现一起删掉了，所以这里只认新布局。
  *
  * @param {string} [startDir] 起始目录，默认取当前工作目录。
  * @returns {string|null} 仓库根绝对路径；找不到返回 null。
@@ -47,7 +49,7 @@ function findRepoRoot(startDir) {
   while (true) {
     if (
       fs.existsSync(path.join(dir, 'AGENTS.md')) &&
-      fs.existsSync(path.join(dir, 'source', 'templates')) &&
+      fs.existsSync(path.join(dir, 'Cargo.toml')) &&
       fs.existsSync(path.join(dir, 'library', 'lsp'))
     ) {
       return dir;
@@ -85,7 +87,7 @@ function findBundledCompiler() {
 }
 
 /**
- * 仓库里 `make -C source` 编出来的编译器。
+ * 仓库里 `sh build.sh`（等价于 `cargo build --release`）编出来的编译器。
  *
  * @param {string|null} repoRoot 仓库根。
  * @returns {string|null} 可执行文件路径。
@@ -95,8 +97,10 @@ function findHareParse(repoRoot) {
   return firstExisting([
     path.join(repoRoot, 'build', 'bin', `HareParse${EXE}`),
     path.join(repoRoot, 'build', 'bin', 'HareParse'),
-    path.join(repoRoot, 'build', 'bin', 'release', `HareParse${EXE}`),
-    path.join(repoRoot, 'build', 'bin', 'release', 'HareParse'),
+    path.join(repoRoot, 'target', 'release', `HareParse${EXE}`),
+    path.join(repoRoot, 'target', 'release', 'HareParse'),
+    path.join(repoRoot, 'target', 'debug', `HareParse${EXE}`),
+    path.join(repoRoot, 'target', 'debug', 'HareParse'),
   ]);
 }
 

@@ -1,0 +1,1 @@
+错误：%destructor 只对 C / C++17 产物有效：rust 的语义值按值拷贝、由所有权回收，不需要手工释放（这条边界写在 README 与 doc/07-codegen.md 里）

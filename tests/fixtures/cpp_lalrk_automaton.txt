@@ -1,0 +1,53 @@
+[LALR(2) 项集族]
+I0:
+    (S -> . A X C, {END END})
+    (S -> . A Y D, {END END})
+    (S -> . B Y C, {END END})
+    (S -> . B X D, {END END})
+    (__lalrk_start -> . S, {END END})
+I1:
+    (S -> A . X C, {END END})
+    (S -> A . Y D, {END END})
+    (X -> . E, {C END})
+    (Y -> . E, {D END})
+I2:
+    (S -> B . Y C, {END END})
+    (S -> B . X D, {END END})
+    (X -> . E, {D END})
+    (Y -> . E, {C END})
+I3:
+    (__lalrk_start -> S ., {END END})
+I4:
+    (X -> E ., {C END, D END})
+    (Y -> E ., {C END, D END})
+I5:
+    (S -> A X . C, {END END})
+I6:
+    (S -> A Y . D, {END END})
+I7:
+    (S -> B X . D, {END END})
+I8:
+    (S -> B Y . C, {END END})
+I9:
+    (S -> A X C ., {END END})
+I10:
+    (S -> A Y D ., {END END})
+I11:
+    (S -> B X D ., {END END})
+I12:
+    (S -> B Y C ., {END END})
+
+[GOTO 转移]
+GOTO(I0, A) = I1
+GOTO(I0, B) = I2
+GOTO(I0, S) = I3
+GOTO(I1, E) = I4
+GOTO(I1, X) = I5
+GOTO(I1, Y) = I6
+GOTO(I2, E) = I4
+GOTO(I2, X) = I7
+GOTO(I2, Y) = I8
+GOTO(I5, C) = I9
+GOTO(I6, D) = I10
+GOTO(I7, D) = I11
+GOTO(I8, C) = I12

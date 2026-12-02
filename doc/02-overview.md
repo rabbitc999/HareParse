@@ -10,7 +10,7 @@
 
 | 工程 | 文档 | 内容 |
 | --- | --- | --- |
-| HareParse 解析器生成器 | [使用入口](../source/README.md) · [专题文档索引](README.md) | 文法定义文件（`.gram`）、分析模式、八种目标语言、生成产物和实现 |
+| HareParse 解析器生成器 | [使用入口](../doc/11-grammar-usage.md) · [专题文档索引](README.md) | 文法定义文件（`.gram`）、分析模式、八种目标语言、生成产物和实现 |
 | MetroLang | [工具链入口](https://github.com/rabbitc999/metro-lang/blob/master/README.md) · [语言参考](https://github.com/rabbitc999/metro-lang/blob/master/doc/01-metrolang-reference.md) · [JSON 格式](https://github.com/rabbitc999/metro-lang/blob/master/doc/02-json-format.md) · [交互式查看器](https://github.com/rabbitc999/metro-lang/blob/master/map_view/README.md) | 地铁线网数据语言：文法、编译 / 反编译、SVG 地图与路线查询（**独立仓库**） |
 | RustView | [项目入口](https://github.com/rabbitc999/rust-view/blob/master/README.md) · [效果图与演示页](https://github.com/rabbitc999/rust-view/blob/master/doc/preview.html) · [文法](https://github.com/rabbitc999/rust-view/blob/master/rust_subset.gram) | 极简 Rust 伪代码的借用语义可视化：HareParse 生成前端、作用域栈 + 借用状态表分析、手写 SVG / HTML；**1.0 功能冻结**（**独立仓库**） |
 

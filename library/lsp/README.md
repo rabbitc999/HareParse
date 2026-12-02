@@ -9,9 +9,17 @@
 一个后缀。`.gram` 的 `%mode` 校验、补全和悬停已包含全部 16 种模式
 （含 `earley` / `cyk`）；LSP 只校验模式名，目标语言组合仍由生成器检查。
 
-同一份源码还**内嵌进 HareParse 生成器**（`source/` 的构建把 `json/grammar/lsp.cpp`
-一起编进去）：`HareParse lsp --stdio` / `HareParse lsp --check FILE...` 与独立
-`lsp-server` 的参数、退出码和输出完全一致，VS Code 插件默认就用它（见「用法」）。
+**v1.5.0 起不再内嵌进生成器**：生成器换成了 Rust（`src/`），这个 C++ 模块按
+「附属模块」原样保留，需要单独构建成 `lsp-server`：
+
+```sh
+make -C library/lsp            # 产物在 library/lsp/build/ 下
+make -C library/lsp check      # 自带的回归
+```
+
+VS Code 插件默认先看生成器有没有 `lsp` 子命令，没有就退到设置里的
+`gram.lspServerPath`——把上面那个 `lsp-server` 指过去即可（v1.4.x 的 C++ 版生成器
+自带 `HareParse lsp --stdio`，当时的插件不需要这一步）。
 
 > 设计与实现的完整说明（架构图、协议时序、位置换算公式、实测结果）见
 > [`技术报告.md`](技术报告.md)。

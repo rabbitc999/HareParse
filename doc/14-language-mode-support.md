@@ -132,9 +132,9 @@ Earley/CYK 产物：Go 1.27 编译运行通过，覆盖歧义树、可空/左递
 2026-09-27 另用 `dd_expr` 与 `chart_nullable` 核验 Java/JS 的 DD、Earley 产物：
 Java 22 编译运行通过，Node.js 26 对 `parser.ts` 做语法检查并直接运行通过，输出与既有
 `.expected` 一致；其余模式由生成阶段拒绝。这是生成支持检查，不是全部产物的编译测试。
-语言限制见 [`source/src/project.cpp`](../source/src/project.cpp) 的 `Project::generateParserProject`；
-模式分类见 [`source/src/analysis.cpp`](../source/src/analysis.cpp)。
-增量实现位于 [`source/templates/`](../source/templates/) 的 C++17 与 Rust 运行时模板。
+语言限制见 [`src/project.rs`](../src/project.rs) 的 `Project::generateParserProject`；
+模式分类见 [`src/analysis.rs`](../src/analysis.rs)。
+增量实现位于 [`templates/`](../templates/) 的 C++17 与 Rust 运行时模板。
 专项回归入口见 [04 构建、模板与小测](04-build-and-test.md)。
 
 Lepus 支持全部 16 种生成模式，生成自包含 `parser.lep`，支持原生语义动作与 Token API；指令边界见 [Lepus 后端](23-lepus-backend.md)。

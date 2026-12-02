@@ -8,6 +8,11 @@
 > repository <https://github.com/rabbitc999/Lepus>; every link in this document that pointed at
 > `lepus/` now points at the same-named document in the new repository.
 
+> **Note for v1.5.0**: this is a memoir of the v1.4.x era (the C++ implementation). The commands
+> it mentions — `make -C source`, `tools/lock.sh`, `build-all.sh`, `tools/gen_all.sh`,
+> `tools/smoke.sh` — were **removed together with the C++ implementation**; for today's build and
+> tests see [`04-build-and-test.md`](../04-build-and-test.md).
+
 **Author: Tangtang (an amateur writer)**
 
 > **First, let's be clear about what's real — because most of it is.**
@@ -275,7 +280,7 @@ He stared at that all-green report for a while, then suddenly said: "There's one
 
 "Keep it. It's pure header, depends on no other library; anyone who wants to quickly stitch together a DSL or render text from a model can just take it. It's a good tool, it just shouldn't be carried by the generator."
 
-By the way, he moved the artifact templates from the repository root into `source/templates/` — "hidden a bit deeper", so a glance at the root directory wouldn't be all templates.
+By the way, he moved the artifact templates from the repository root into `templates/` — "hidden a bit deeper", so a glance at the root directory wouldn't be all templates.
 
 —— End of Chapter 4
 
@@ -321,7 +326,7 @@ Four hours later he added four rules to the top of `AGENTS.md`. Below is where t
 
 "Hey — why did all my C# blow up?"
 
-A was editing C99 and casually ran `make -C source templates`. But `make -C source templates` inlines **everyone's** templates under `source/templates/` into `source/src/templates_data.cpp` — including the eighteen `csharp_*.tmpl` files B had just written ten minutes earlier and **hadn't had time to update `code_gen_csharp.cpp` for**.
+A was editing C99 and casually ran `make -C source templates`. But `make -C source templates` inlines **everyone's** templates under `templates/` into `src/templates_data.rs` — including the eighteen `csharp_*.tmpl` files B had just written ten minutes earlier and **hadn't had time to update `src/code_gen_csharp.rs` for**.
 
 So B's artifacts were full of unreplaced `{{ mode_name }}`, and all thirty-six `.csharp` directories were red. B's first reaction was that he'd written something wrong, and he checked for over half an hour. The culprit was sitting right next door, wearing an innocent face: "My artifacts are byte-for-byte unchanged over here."
 
@@ -715,13 +720,13 @@ Before dawn we did a third thing: **moving the hand-written artifact text into t
 
 The eleven sections of explanation in `RESULT.md` (capacity macros, %sync, %commit, IELR splitting, lookahead items, Mermaid diagrams...) had long since had templates written but were never wired up, and on the C++ side they were still being concatenated with `out += "literal"`. I wired them all up: the generator only lays out data, and whether a section appears is decided by the conditionals in the template. After the change, 135 artifact sets were generated and compared byte-by-byte — **0 differences**.
 
-"What about `mermaid.cpp`?"
+"What about `src/mermaid.rs`?"
 
 "Same treatment. The graph source, the HTML page skeleton, the CSS, the intro, the two tables, even summary sentences like '动作：移进 a b' are all templates — twenty in total; the two concatenation helpers `joinLines` / `joinTexts` were deleted. Over the two rounds together, 135 artifact sets still showed 0 differences."
 
 "Not one byte changed, so what's the point?"
 
-"The point is that the next person to change the text doesn't have to touch C++." I said. "And the point is that a person like me, editing text at three in the morning, doesn't have to reread 4000 lines of `project.cpp`."
+"The point is that the next person to change the text doesn't have to touch C++." I said. "And the point is that a person like me, editing text at three in the morning, doesn't have to reread 4000 lines of `src/project.rs`."
 
 The last thing added was **one-shot building**: `sh build-all.sh`. The generator + eight C++ libraries + five Rust crates + the full set of example artifacts + seven projects, all built in one go, **without running a single test**; it detects for itself whether `g++` / `make` / `python` are present (required), and if `cargo` / `rustc` / `dotnet` / `go` are missing it skips the second half and records that in the list.
 
@@ -862,7 +867,7 @@ This was fine in itself. But the generator's C error handling is "`bool` return 
 
 "It isn't." he answered himself, "but `Result` is a Rust library function, and without it, the Rust tier will forever be 'C written in Rust syntax'."
 
-So he wrote a second template set. The generator gained a `code_gen_rust.cpp`, half of whose code does one thing: **translating the C set's `bool` + out-parameter into Rust's `Result`.**
+So he wrote a second template set. The generator gained a `src/code_gen_rust.rs`, half of whose code does one thing: **translating the C set's `bool` + out-parameter into Rust's `Result`.**
 
 > **Plain-speak aside:**  
 > It's like in Minecraft, where you were using a wooden pickaxe to mine stone — it works, but it's slow.  
@@ -1033,7 +1038,7 @@ Section 43 didn't pretend to revive the old backend as-is. Tangtang first drew a
 
 "Narrow" was also written into the generation-time checks: semantic actions, `%union`, `%sync`, `%commit`, `%copy` and user code sections are not silently ignored — encountering them means an explicit rejection. At the time of section 43, Java / JS also didn't pretend to be LL, LR, GLR or CYK backends; if a mode isn't among them it's also a flat error.
 
-What mattered most this round wasn't gaining two language names, but no longer generating C---superset-style fake artifacts. The front end is still HareParse reading a `.gram`, performing the DD left-recursion check or Earley chart construction, and the backend only places the analyzed symbols, productions and lexical rules into templates. Java and JS share `code_gen_narrow.cpp`'s data model, but the runtimes are written as code in each of the two languages' own style.
+What mattered most this round wasn't gaining two language names, but no longer generating C---superset-style fake artifacts. The front end is still HareParse reading a `.gram`, performing the DD left-recursion check or Earley chart construction, and the backend only places the analyzed symbols, productions and lexical rules into templates. Java and JS share `src/code_gen_narrow.rs`'s data model, but the runtimes are written as code in each of the two languages' own style.
 
 Acceptance used four real generated projects: `dd_expr` and `chart_nullable`, each generating one Java and one JS version. Java 22 compiled and ran; Node.js 26 syntax-checked and directly ran the type-annotated `parser.ts`; all four outputs matched the repository's existing `.expected`. One more DD grammar with "the same non-terminal declared in scattered places" was added, confirming that after regrouping it still backtracks in declaration order.
 

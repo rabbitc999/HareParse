@@ -1,0 +1,5 @@
+@hareparse-progress-v1 0 grammar
+@hareparse-progress-v1 25 analysis
+@hareparse-progress-v1 50 generate
+@hareparse-progress-v1 75 write
+@hareparse-progress-v1 100 done

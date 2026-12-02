@@ -1,0 +1,1 @@
+错误：--rust-lexer 只接受 std 或 dfa，实际得到 'weird'

@@ -1,0 +1,89 @@
+/**
+ * main.cpp —— 演示入口：读标准输入一行后解析（C++17，GLR）
+ * 由 HareParse 自动生成，请勿手工修改。
+ *
+ * 文法里写了 %main 时，用户正文整段替换内建 demo main（外壳不变，stdio /
+ * string / parser.hpp 都还在；正文前面自动补一行 `using namespace Parser;`，
+ * 所以生成器自己的名字可以直接写）。
+ */
+
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+
+#include "parser.hpp"
+
+#ifndef PARSER_SKIP_DEMO_MAIN
+namespace ParserMemory = Parser::ParserMemory;
+
+/**
+ * @brief 从标准输入读一行（读到换行或 EOF 为止）。
+ * @return 读到的文本（不含行尾换行）。
+ */
+static ParserMemory::String parserDemoReadLine()
+{
+    ParserMemory::String line;
+    for (;;)
+    {
+        const int ch = std::fgetc(stdin);
+        if ((ch == EOF) || (ch == '\n'))
+        {
+            break;
+        }
+        line.push_back(static_cast<char>(ch));
+    }
+    if (!line.empty() && (line.back() == '\r'))
+    {
+        line.pop_back();
+    }
+    return line;
+}
+
+/**
+ * @brief GLR 演示程序入口：读一行输入后解析，并打印全部结果。
+ * @return 0 表示成功，1 表示解析失败，2 表示读取标准输入失败。
+ */
+int main()
+{
+    using namespace Parser;
+    const ParserMemory::String input = parserDemoReadLine();
+    if (std::ferror(stdin) != 0)
+    {
+        std::printf("读取标准输入失败，已退出。\n");
+        return 2;
+    }
+    std::printf("解析输入: %s\n", input.c_str());
+    Engine engine;
+    const Status status = engine.runGlrTree(input);
+    if (status != Status::Ok)
+    {
+        const Error *error = engine.lastError();
+        if (error != nullptr)
+        {
+            std::printf("解析失败: code=%d line=%u column=%u message=%s\n",
+                        error->code(), error->line(), error->column(),
+                        error->message().c_str());
+        }
+        else
+        {
+            std::printf("解析失败: %s\n", statusName(status));
+        }
+        return 1;
+    }
+    std::printf("解析成功，共 %u 个结果（歧义路径数）\n",
+                static_cast<unsigned>(engine.glrResultCount()));
+    for (std::size_t index = 0u; index < engine.glrResultCount(); ++index)
+    {
+        std::printf("结果[%u] 语法树:\n", static_cast<unsigned>(index));
+        const Tree *tree = engine.glrTree(index);
+        if (tree != nullptr)
+        {
+            tree->print();
+        }
+    }
+    return 0;
+}
+
+#endif /* PARSER_SKIP_DEMO_MAIN */
+

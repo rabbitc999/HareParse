@@ -89,16 +89,17 @@ node vscode/tools/check-manifest.js
 
 从源码跑（开发态）时才需要自己编一份：
 
-```text
-make                     # 生成 build/bin/HareParse
+```sh
+sh build.sh              # cargo build --release，生成 build/bin/HareParse[.exe]
 ```
 
 编译器路径按下面的顺序找，先命中先用：
 
 1. 设置里的 `gram.hareParsePath`；
-2. 仓库里的 `build/bin/HareParse[.exe]`（从工作区目录向上依次找仓库根，判据是
-   同时存在 `AGENTS.md`、`source/templates` 与 `library/lsp`；只在自己身处源码
-   仓库里时才查这一步，免得刚 `make` 出来的新编译器被旧的打包副本盖住）；
+2. 仓库里的 `build/bin/HareParse[.exe]`（没跑过 `build.sh` 时也认 `target/release/`
+   与 `target/debug/`；从工作区目录向上依次找仓库根，判据是同时存在 `AGENTS.md`、
+   `Cargo.toml` 与 `library/lsp`；只在自己身处源码仓库里时才查这一步，免得刚编出来
+   的新编译器被旧的打包副本盖住）；
 3. **插件自带的 `bin/HareParse[.exe]`**（发布包里就有，装到别人机器上走的就是这条）；
 4. `PATH` 里的 `HareParse`。
 
@@ -241,7 +242,7 @@ vscode/
 插件的诊断、补全、悬停、跳转、大纲等能力都来自 `library/lsp` 那份语言服务——
 它现在已经**编进生成器内部**，由 `HareParse lsp --stdio` 暴露；生成与预览则调用
 `HareParse` 的普通命令行。两边同一份代码、同一个二进制，所以编辑器里的诊断与
-生成时的报错天然一致：改 `library/lsp` 或 `source/`，重新 `make` 出来的编译器
+生成时的报错天然一致：改 `library/lsp` 或 `src/`，重新 `sh build.sh` 出来的编译器
 同时更新了插件的行为（发布包记得再跑一次 `npm run package`）。
 
 ## 作者与发布者（清单字段）

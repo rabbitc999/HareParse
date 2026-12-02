@@ -80,12 +80,12 @@ Unicode 模式可以与[扩展正则](16-regex-extensions.md)的捕获、数字�
 显式 Unicode 规则由生成期编译的共享程序执行，可与同一文法中的字节规则并存。
 字符表、折叠表和运行时都写进生成源文件，产物不依赖系统 locale、外部 Unicode 库或磁盘模板。
 
-源数据目录是 `source/unicode/17.0.0/`；生成表带有源文件 SHA-256 和 Unicode 许可全文。
+源数据目录是 `src/regex_unicode_data.rs17.0.0/`；生成表带有源文件 SHA-256 和 Unicode 许可全文。
 更新数据后依次运行：
 
 ```sh
-python tools/embed_unicode_regex.py
-tools/lock.sh build -j4
+python tools/legacy/gen_unicode_data.py    # 需要 HAREPARSE_CPP_ROOT 指向 v1.4.x 检出
+cargo build --release
 python tests/regex_unicode.py
 python tests/regex_extended.py
 python tests/cpp_dfa_std.py

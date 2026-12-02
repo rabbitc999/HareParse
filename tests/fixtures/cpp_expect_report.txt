@@ -1,0 +1,33 @@
+[生成模式] LALR(1)：LR(1) 项集 + 同心项集合并 lookahead
+
+[最终产生式]
+P0: __lalr_start -> e
+P1: e -> e PLUS e
+P2: e -> NUM
+
+[FIRST]
+FIRST(__lalr_start) = { NUM }
+FIRST(e) = { NUM }
+
+[LALR 自动机]
+LR(1) 状态数 = 5，合并后 LALR 状态数 = 5，GOTO 转移数 = 6
+
+[ACTION 表]
+ACTION[0, NUM] = 移进 2
+ACTION[1, PLUS] = 移进 3
+ACTION[1, END] = 接受
+ACTION[2, PLUS] = 归约 P2
+ACTION[2, END] = 归约 P2
+ACTION[3, NUM] = 移进 2
+ACTION[4, PLUS] = 移进 3
+ACTION[4, END] = 归约 P1
+
+[GOTO 表]
+GOTO[0, e] = 1
+GOTO[3, e] = 4
+
+[冲突消解]
+（无）
+
+[未消解冲突]
+LALR 冲突（状态 4，Token PLUS）：移进/归约冲突；已有 移进到状态 3，新增 按产生式 1（e -> e PLUS e）归约；涉及项集 [(e -> e . PLUS e, {END, PLUS}), (e -> e PLUS e ., {END, PLUS})]；没有可用的优先级，默认移进优先（可用 %expect 放行）

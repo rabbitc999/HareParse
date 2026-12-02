@@ -1,0 +1,2784 @@
+//! parser.rs —— GLR 解析器（Rust 产物）
+//!
+//! 由 HareParse 自动生成，请勿手工修改。
+//!
+//! 目标语言是 Rust（计算全用标准库；词法正则用官方的 `regex` crate）：
+//!   - 语义动作按 Rust 表达式翻译：`$$` 写 `result.value`，`$1` 读
+//!     `values[0]`（LR 归约）/ `values[1]`（LL 展开），与 Python / Java / C#
+//!     目标的展开方式一致；
+//!   - 语义值类型由 `%value_type` 决定（原样填进产物）、`%union` 会生成一个
+//!     带成员字段的结构体 `ParserValue`；两者都没写时是 `i64`。语义值**按值
+//!     拷贝**，所以它要满足 `Copy + Default + Debug`；
+//!   - `%code … %endcode` 的正文插在本文件 `use` 之后（文件级）；
+//!   - `%class_body` … `%endbody` 的正文插成一段 `impl Parser { ... }`（放辅助
+//!     方法 / 关联函数）；`%epilogue` 贴到本文件末尾；`%main` 替换 main.rs 的
+//!     演示体；
+//!   - 没有 `%destructor`（Rust 的语义值按值拷贝、由所有权回收）；
+//!   - 词法 / 语法表都是生成期算好的常量，运行时只做查表。
+//!
+//! 典型用法（公开 API 返回 `ParseResult`，失败携带 `ParserFailure`）：
+//!
+//!     let mut engine = Parser::new();
+//!     match engine.run_text("1+2*3") {
+//!         Ok(()) => println!("{:?}", engine.result()),
+//!         Err(failure) => println!("{}", failure),
+//!     }
+//!
+//! ``%tree`` 文法（只做语法分析并生成具体语法树）：
+//!
+//!     if let Ok(tree) = Parser::new().parse_tree("1+2*3") { tree.print(); }
+
+
+#![allow(dead_code, non_snake_case, unused_variables, unused_mut)]
+#![allow(unused_imports, unused_assignments, unused_parens)]
+#![allow(non_upper_case_globals)]
+
+// 词法正则交给 Rust 官方的 `regex`（`%token regex` / `%identifier` / `%commit`）；
+// 正则表是 `OnceLock`，第一次取 Token 时编译一次，之后复用。
+use regex::Regex;
+use std::sync::OnceLock;
+use crate::token::*;
+
+
+
+
+// ============================================================
+// 状态码 / 容量常量（数值与 C / C++17 / Python / Java / C# 产物一致）
+// ============================================================
+
+pub const STATUS_OK: i32 = 0;
+pub const STATUS_ERR_STACK: i32 = -20;
+pub const STATUS_ERR_SYNTAX: i32 = -21;
+pub const STATUS_ERR_LEXER: i32 = -22;
+pub const STATUS_ERR_DUPLICATE: i32 = -23;
+pub const STATUS_ERR_UNDEFINED: i32 = -24;
+pub const STATUS_ERR_SYSTEM: i32 = -25;
+pub const STATUS_ERR_EXPECTED: i32 = -26;
+pub const STATUS_ERR_UNEXPECTED_EOF: i32 = -27;
+pub const STATUS_ERR_LEX_UNTERMINATED: i32 = -28;
+pub const STATUS_ERR_LEX_CHAR: i32 = -29;
+
+/// 分析栈最大深度（`%max_stack_depth`），0 表示不限。
+const MAX_STACK_DEPTH: usize = 0;
+/// 一次解析最多记录多少条错误（`%max_errors`）。
+const MAX_ERRORS: usize = 8;
+/// 恢复成功后要连续移进多少个真实 Token 才退出错误状态。
+const ERROR_RECOVERY_TOKENS: i32 = 3;
+/// 语义动作里 `$1..$n` 的槽位个数。
+const VALUE_SLOTS: usize = 6;
+/// GLR：归约路径最大长度 / 单次解析最多访问多少条路径 / 死路时最多吞几个 Token。
+const _MAX_PATH_DEPTH: usize = 64;
+const _MAX_PATH_VISITS: usize = 200000;
+const _GLR_MAX_RECOVERY_DELETES: i32 = 256;
+
+const MAX_EXPECTED: usize = 8;
+const INVALID_STATE: i32 = 0xFFFF;
+const INVALID_INDEX: i32 = 0xFFFF;
+const ACCEPT_ACTION: i32 = 2147483647;
+
+/// Token 个数（含 END）/ 非终结符个数 / 起始非终结符编号。
+const _TERMINAL_COUNT: usize = 6;
+const _NONTERM_COUNT: usize = 3;
+const _START_ID: i32 = 0;
+/// LR 自动机状态个数（LL 模式没有状态机，这里是 0）。
+const _STATE_COUNT: usize = 6;
+/// LR(k) / LALR(k) 的展望符长度与归约列数。
+const _LOOKAHEAD_K: i32 = 1;
+const _LOOKAHEAD_COLUMN_COUNT: usize = 0;
+/// LL 分析栈上的项目类型（只有 LL 模式用得上）。
+const _ITEM_TERMINAL: i32 = 0;
+const _ITEM_NONTERM: i32 = 1;
+const _ITEM_ACTION: i32 = 2;
+const _ITEM_ACTION_KEEP: i32 = 3;
+const _ITEM_FORWARD: i32 = 4;
+const _ITEM_LEFT_LOOP: i32 = 5;
+const _ITEM_TREE_END: i32 = 6;
+/// 每一行「期望的 Token」：语法错误时用来填 `expected`。
+static _EXPECTED: &[&[i32]] = &[
+    &[3],
+    &[5],
+    &[4, 5],
+    &[4, 5],
+    &[3],
+    &[4, 5],
+];
+/// 期望集为空时的兜底说明（LL 说「产生式」、LR 说「动作」）。
+const _EXPECTED_FALLBACK: &str = "该状态下无可用动作";
+
+
+/// 固定字面量词法规则（按长度降序；第 4 张表说明该字面量以
+/// 空白 / \b 通配开头，跳空白时要先看它能不能命中）。
+static _LEX_RULES_TEXT: &[&str] = &[
+        "a",
+        "+",
+    ];
+static _LEX_RULES_TYPE: &[i32] = &[
+        3,
+        4,
+    ];
+static _LEX_RULES_LENGTH: &[i32] = &[
+        1,
+        1,
+    ];
+static _LEX_RULES_BLANK: &[i32] = &[
+        0,
+        0,
+    ];
+/// 词法声明序（%commit 与 Token 同长度时比较「谁先声明」）。
+static _LEX_RULES_ORDER: &[i32] = &[
+        0,
+        1,
+    ];
+/// 取 Token 前跳过的空白字符（%space；空串表示一个都不跳过）。
+static _LEX_SKIP_CHARS: &str = " \t\n\u{b}\u{c}\r";
+/// `%token regex` 声明的 Token 正则：与固定字面量一起做最长匹配，
+/// 同长度时字面量优先（关键字不会被正则吃掉）。
+static _REGEX_RES: OnceLock<Vec<Option<Regex>>> = OnceLock::new();
+
+/// 取 `%token regex` 的正则表（第一次调用时把模式编译一遍）。
+fn _regex_res() -> &'static Vec<Option<Regex>>
+{
+    _REGEX_RES.get_or_init(|| {
+        vec![
+        ]
+    })
+}
+
+static _REGEX_TYPES: &[i32] = &[
+];
+static _REGEX_ORDERS: &[i32] = &[
+];
+/// `%commit` 声明的片段正则：与 `%token` 一起做最长匹配；
+/// 同长度时按声明序，先声明优先（skip 命中直接丢掉）。
+static _COMMIT_RES: OnceLock<Vec<Option<Regex>>> = OnceLock::new();
+
+/// 取 `%commit` 的正则表（第一次调用时把模式编译一遍）。
+fn _commit_res() -> &'static Vec<Option<Regex>>
+{
+    _COMMIT_RES.get_or_init(|| {
+        vec![
+        ]
+    })
+}
+
+static _COMMIT_TYPES: &[&str] = &[
+];
+/// `%commit`/`%trivia` 类型到显示别名的映射。
+fn commit_alias(kind: &str) -> &str
+{
+    match kind
+    {
+        _ => "",
+    }
+}
+static _COMMIT_SKIPS: &[bool] = &[
+];
+static _COMMIT_ORDERS: &[i32] = &[
+];
+
+// ---------- 分析表 ----------
+/// ACTION：0 出错，>0 移进到 action-1，<0 归约 -action-1；
+/// GOTO：INVALID_STATE 出错。
+static _ACTION: &[&[i32]] = &[
+    &[0, 0, 0, 4, 0, 0],
+    &[0, 0, 0, 0, 0, 2147483647],
+    &[0, 0, 0, 0, 5, -4],
+    &[0, 0, 0, 0, -3, -3],
+    &[0, 0, 0, 4, 0, 0],
+    &[0, 0, 0, 0, 5, -2],
+];
+static _GOTO: &[&[i32]] = &[
+    &[65535, 2, 1],
+    &[65535, 65535, 65535],
+    &[65535, 65535, 65535],
+    &[65535, 65535, 65535],
+    &[65535, 5, 65535],
+    &[65535, 65535, 65535],
+];
+/// k = 1：没有第二层（占位让常量始终存在）。
+static _REDUCE: &[&[i32]] = &[];
+static _LOOKAHEAD_CODE: &[i64] = &[];
+static _LOOKAHEAD_COLUMN: &[i32] = &[];
+static _PRODUCTION_LENGTH: &[i32] = &[1, 3, 1, 1];
+static _PRODUCTION_LHS: &[i32] = &[0, 1, 1, 2];
+/// GLR 额外候选动作：同一个 ACTION 单元里除主动作外的冲突候选。
+const _GLR_START_SYMBOL: i32 = 8;
+static _GLR_EXTRA_START: &[&[i32]] = &[
+    &[65535, 65535, 65535, 65535, 65535, 65535],
+    &[65535, 65535, 65535, 65535, 65535, 65535],
+    &[65535, 65535, 65535, 65535, 65535, 65535],
+    &[65535, 65535, 65535, 65535, 65535, 65535],
+    &[65535, 65535, 65535, 65535, 65535, 65535],
+    &[65535, 65535, 65535, 65535, 0, 65535],
+];
+static _GLR_EXTRA_COUNT: &[&[i32]] = &[
+    &[0, 0, 0, 0, 0, 0],
+    &[0, 0, 0, 0, 0, 0],
+    &[0, 0, 0, 0, 0, 0],
+    &[0, 0, 0, 0, 0, 0],
+    &[0, 0, 0, 0, 0, 0],
+    &[0, 0, 0, 0, 1, 0],
+];
+static _GLR_EXTRA_DATA: &[i32] = &[-2];
+
+/// %sync 声明的同步 Token / error 伪终结符。
+static _SYNC_TOKENS: &[i32] = &[];
+const _HAS_ERROR_TOKEN: bool = false;
+const _ERROR_TOKEN_ID: i32 = 0;
+
+/// 非终结符名表（%tree 建内部分支节点用）。
+static _TREE_NONTERM_NAMES: &[&str] = &[
+    "__glr_start",
+    "e",
+    "s",
+];
+
+
+/// 取状态码的名字（如 `"Ok"` / `"ErrSyntax"`）。
+pub fn status_name(status: i32) -> &'static str
+{
+    match status
+    {
+        STATUS_OK => "Ok",
+        STATUS_ERR_STACK => "ErrStack",
+        STATUS_ERR_SYNTAX => "ErrSyntax",
+        STATUS_ERR_LEXER => "ErrLexer",
+        STATUS_ERR_DUPLICATE => "ErrDuplicate",
+        STATUS_ERR_UNDEFINED => "ErrUndefined",
+        STATUS_ERR_SYSTEM => "ErrSystem",
+        _ => "Unknown",
+    }
+}
+
+// ============================================================
+// 解析错误 / 语法树
+// ============================================================
+
+/// 一条解析错误：一次解析可以累积多条（错误恢复时）。
+#[derive(Clone, Debug)]
+pub struct ParserError
+{
+    /// 错误码（`STATUS_*` 或细分码）。
+    pub code: i32,
+    /// 行号（1 起）。
+    pub line: u32,
+    /// 列号（1 起）。
+    pub column: u32,
+    /// 说明文本。
+    pub message: String,
+    /// 实际看到的 Token 类型（语法错误时有内容）。
+    pub token_kind: i32,
+    /// 实际看到的 Token 词素。
+    pub token_text: String,
+    /// LR 状态号 / LL 栈顶符号编号。
+    pub state: i32,
+    /// 这里期望的 Token 类型列表。
+    pub expected: Vec<i32>,
+}
+
+impl ParserError
+{
+    /// 建一条错误。
+    fn new(code: i32, line: u32, column: u32, message: &str) -> ParserError
+    {
+        ParserError {
+            code,
+            line,
+            column,
+            message: message.to_string(),
+            token_kind: TOKEN_INVALID,
+            token_text: String::new(),
+            state: 0,
+            expected: Vec::new(),
+        }
+    }
+}
+
+impl std::fmt::Display for ParserError
+{
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        write!(
+            out,
+            "第 {} 行第 {} 列：{}",
+            self.line, self.column, self.message
+        )
+    }
+}
+
+/// 一次解析失败：主状态码 + 本次累积的全部错误。
+///
+/// 公开 API 不再返回裸状态码，而是用 `Result<T, ParserFailure>` 承载结果；
+/// `errors` 保留错误恢复期间记录的多条错误，`status` 与从前的 `STATUS_*`
+/// 常量取值一致，方便迁移。
+#[derive(Clone, Debug)]
+pub struct ParserFailure
+{
+    /// 主状态码（`STATUS_ERR_*`）。
+    pub status: i32,
+    /// 本次解析累积的错误（可能多条）。
+    pub errors: Vec<ParserError>,
+}
+
+impl ParserFailure
+{
+    /// 首条错误（通常最有代表性）；没有记录时返回 `None`。
+    pub fn first(&self) -> Option<&ParserError>
+    {
+        self.errors.first()
+    }
+}
+
+impl std::fmt::Display for ParserFailure
+{
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        match self.first()
+        {
+            Some(error) => write!(out, "{}", error),
+            None => write!(out, "解析失败：{}", status_name(self.status)),
+        }
+    }
+}
+
+impl std::error::Error for ParserFailure {}
+
+/// 解析结果类型：成功 `Ok(T)`，失败 `Err(ParserFailure)`。
+pub type ParseResult<T> = Result<T, ParserFailure>;
+
+/// 把内部状态码 + 错误列表转换成 `ParseResult<()>`（公开 API 的统一出口）。
+fn status_result(status: i32, errors: &[ParserError]) -> ParseResult<()>
+{
+    if status == STATUS_OK
+    {
+        Ok(())
+    }
+    else
+    {
+        Err(ParserFailure { status, errors: errors.to_vec() })
+    }
+}
+
+/// `%commit` 收集到的一条片段：行号 + 类型 + 原文。
+///
+/// `kind` 就是 `%commit` 的类型名（`type` 是 Rust 关键字，改名对齐 Token 的
+/// `kind` 习惯）；跳过 `%commit skip` / `%trivia` 的片段不进容器。
+#[derive(Clone, Debug)]
+pub struct ParserCommit
+{
+    /// 片段起始行号（1 起）。
+    pub line: i32,
+    /// `%commit` 的类型名（缺省 `"default"`）。
+    pub kind: String,
+    /// 匹配到的原文（含字面量本身）。
+    pub text: String,
+    /// 片段起始列（1 起）。
+    pub column: u32,
+    /// UTF-8 字节偏移（0 起）。
+    pub offset: u32,
+}
+
+/// 输入里的一个位置：行 / 列（1 起）+ UTF-8 字节偏移（0 起）。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ParserLocation
+{
+    /// 行号（1 起）。
+    pub line: i32,
+    /// 列号（1 起）。
+    pub column: i32,
+    /// UTF-8 字节偏移（0 起）。
+    pub offset: i32,
+}
+
+/// 语法树节点（`%tree` 文法）：名字 + 词素 + 子节点。
+#[derive(Clone, Debug)]
+pub struct Tree
+{
+    /// 符号名（终结符 / 非终结符）。
+    pub name: String,
+    /// 终结符词素；非终结符是空串。
+    pub text: String,
+    /// 节点位置；没有时用 `location()`（会退到第一个有位置的子节点）。
+    pub location: Option<ParserLocation>,
+    /// 子节点。
+    pub children: Vec<Tree>,
+}
+
+impl Tree
+{
+    /// 建一个节点。
+    pub fn new(name: &str, text: &str) -> Tree
+    {
+        Tree {
+            name: name.to_string(),
+            text: text.to_string(),
+            location: None,
+            children: Vec::new(),
+        }
+    }
+
+    /// 设置节点位置（叶节点创建时由词法器位置填入）。
+    pub fn set_location(&mut self, location: ParserLocation)
+    {
+        self.location = Some(location);
+    }
+
+    /// 取节点位置：自己的没有就退到第一个有位置的子节点（覆盖文本的起点）。
+    pub fn location(&self) -> Option<ParserLocation>
+    {
+        if self.location.is_some()
+        {
+            return self.location;
+        }
+        for child in &self.children
+        {
+            if let Some(found) = child.location()
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// 子节点个数。
+    pub fn child_count(&self) -> usize
+    {
+        self.children.len()
+    }
+
+    /// 取第 `index` 个子节点；越界返回 `None`。
+    pub fn child(&self, index: usize) -> Option<&Tree>
+    {
+        self.children.get(index)
+    }
+
+    /// 追加一个子节点。
+    pub fn add_child(&mut self, node: Tree)
+    {
+        self.children.push(node);
+    }
+
+    /// 深拷贝整棵子树（`#[derive(Clone)]` 给的 `clone()` 同义，这里只为对齐）。
+    pub fn clone_tree(&self) -> Tree
+    {
+        self.clone()
+    }
+
+    /// 打印整棵树（写到标准输出）。
+    pub fn print(&self)
+    {
+        print!("{}", self);
+    }
+}
+
+impl std::fmt::Display for Tree
+{
+    /// 缩进文本（每层两个空格）。
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        fn walk(node: &Tree, depth: usize, out: &mut std::fmt::Formatter) -> std::fmt::Result
+        {
+            for _ in 0..depth
+            {
+                write!(out, "  ")?;
+            }
+            write!(out, "{}", node.name)?;
+            if !node.text.is_empty()
+            {
+                write!(out, "({})", node.text)?;
+            }
+            writeln!(out)?;
+            for child in &node.children
+            {
+                walk(child, depth + 1, out)?;
+            }
+            Ok(())
+        }
+        walk(self, 0, out)
+    }
+}
+
+/// 一次归约的语义结果壳：动作里的 `$$` 就是它的 `value`。
+struct Holder
+{
+    value: i64,
+}
+
+/// LL 语义帧：一个非终结符展开期间的全部语义槽。
+/// Pure 是调用方的纯度承诺；引擎不推断或重放副作用。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlrSemanticReusePolicy { Disabled, Pure }
+
+#[derive(Clone, Debug)]
+pub struct GlrTokenSpan
+{
+    pub kind: i32,
+    pub text: String,
+    pub line: u32,
+    pub column: u32,
+    pub offset: u32,
+    pub length: usize,
+}
+
+/// 变更窗口使用半开 token 区间，不包含 EOF。
+#[derive(Clone, Debug, Default)]
+pub struct GlrTokenChange
+{
+    pub changed: bool,
+    pub old_begin: usize,
+    pub old_end: usize,
+    pub new_begin: usize,
+    pub new_end: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct GlrReduceEntry
+{
+    pub production: i32,
+    pub start_token: usize,
+    pub end_token: usize,
+    pub from_node: usize,
+    pub to_node: usize,
+    pub forest_node: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GlrForestAlternative
+{
+    pub production: i32,
+    pub children: Vec<u64>,
+}
+
+/// Packed symbol node；稳定 ID 在 clear() 前不复用，parents 为反向依赖。
+#[derive(Clone, Debug)]
+pub struct GlrForestNode
+{
+    pub id: u64,
+    pub symbol: i32,
+    pub start_token: usize,
+    pub end_token: usize,
+    pub terminal: bool,
+    pub text: String,
+    pub alternatives: Vec<GlrForestAlternative>,
+    pub parents: Vec<u64>,
+}
+
+struct GlrForestWork
+{
+    nodes: Vec<GlrForestNode>,
+    roots: Vec<u64>,
+    by_span: std::collections::HashMap<(i32, usize, usize), usize>,
+    by_id: std::collections::HashMap<u64, usize>,
+    seen: Vec<Vec<bool>>,
+    next_id: u64,
+    first_new_id: u64,
+}
+
+/// GLR 增量缓存：传递失效与 packed forest 局部修补；GSS 仍重新走表。
+#[derive(Clone, Debug)]
+pub struct GlrIncrementalCache
+{
+    pub semantic_reuse: GlrSemanticReusePolicy,
+    pub semantic_revision: u64,
+    pub semantic_results_reusable: bool,
+    pub cached_semantic_revision: u64,
+    pub reused_semantic_results: bool,
+    pub forest: Vec<GlrForestNode>,
+    pub forest_roots: Vec<u64>,
+    pub invalidated_forest_nodes: Vec<u64>,
+    pub next_forest_id: u64,
+    pub reused_forest_node_count: usize,
+    pub rebuilt_forest_node_count: usize,
+    pub valid: bool,
+    pub tree_mode: bool,
+    pub text: String,
+    pub status: i32,
+    pub errors: Vec<ParserError>,
+    pub commits: Vec<ParserCommit>,
+    pub tokens: Vec<GlrTokenSpan>,
+    pub token_change: GlrTokenChange,
+    pub results: Vec<i64>,
+    pub reduce_entries: Vec<GlrReduceEntry>,
+    /// 索引指向上一次解析的 reduce_entries，不是本次刷新后的条目。
+    pub invalidated_reduce_entries: Vec<usize>,
+    pub result_count: usize,
+    pub forest_node_count: usize,
+    /// 兼容旧 API：GSS 边数；packed forest 由 forest 字段持有。
+    pub forest_edge_count: usize,
+    pub invalidated_forest_edge_count: usize,
+    pub reduce_visit_count: usize,
+}
+
+impl Default for GlrIncrementalCache
+{
+    fn default() -> Self
+    {
+        Self {
+            semantic_reuse: GlrSemanticReusePolicy::Disabled,
+            semantic_revision: 0,
+            semantic_results_reusable: false,
+            cached_semantic_revision: 0,
+            reused_semantic_results: false,
+            forest: Vec::new(),
+            forest_roots: Vec::new(),
+            invalidated_forest_nodes: Vec::new(),
+            next_forest_id: 1,
+            reused_forest_node_count: 0,
+            rebuilt_forest_node_count: 0,
+            valid: false,
+            tree_mode: false,
+            text: String::new(),
+            status: STATUS_ERR_SYSTEM,
+            errors: Vec::new(),
+            commits: Vec::new(),
+            tokens: Vec::new(),
+            token_change: GlrTokenChange::default(),
+            results: Vec::new(),
+            reduce_entries: Vec::new(),
+            invalidated_reduce_entries: Vec::new(),
+            result_count: 0,
+            forest_node_count: 0,
+            forest_edge_count: 0,
+            invalidated_forest_edge_count: 0,
+            reduce_visit_count: 0,
+        }
+    }
+}
+
+impl GlrIncrementalCache
+{
+    pub fn new() -> Self { Self::default() }
+
+    /// 清空缓存，保留策略与调用方的语义环境版本。
+    pub fn clear(&mut self)
+    {
+        *self = Self {
+            semantic_reuse: self.semantic_reuse,
+            semantic_revision: self.semantic_revision,
+            ..Self::default()
+        };
+    }
+}
+
+/// GSS 的一条边：从 from_node 指向本边所属节点。
+struct GlrEdge
+{
+    from_node: usize,
+    symbol: i32,
+    production: i32,
+    name_slot: i32,
+    value: i64,
+    node_tree: Option<Tree>,
+    forest_node: u64,
+    start_token: usize,
+    end_token: usize,
+}
+
+/// GSS 的一个节点：状态 + 入边表。
+struct GlrNode
+{
+    state: i32,
+    edges: Vec<usize>,
+}
+
+struct LlFrame
+{
+    parent_frame: i32,
+    parent_value: i32,
+    values: Vec<i64>,
+    names: Vec<String>,
+    result_value: i64,
+    discarded: bool,
+}
+
+// ============================================================
+// 解析器
+// ============================================================
+
+/// 自定义错误提示：参数为错误码、行号、列号、默认文案，返回替换文案。
+pub type ErrorFormatter = Box<dyn FnMut(i32, u32, u32, &str) -> String>;
+
+/// GLR 解析器：一次解析的全部状态都在这里。
+///
+/// 同一个解析器实例可以连续解析多次：每次 `run_text` / `run` / `parse_tree`
+/// 都会先清空上一次的错误表与结果。
+pub struct Parser
+{
+    errors: Vec<ParserError>,
+    error_formatter: Option<ErrorFormatter>,
+    result_value: i64,
+
+    input: Vec<char>,
+    /// 原始输入文本：词法正则走官方的 `regex`（以**字节**定位），
+    /// 表里存的是字符，所以这里再留一份原文给 `lex_regex_match` 用。
+    text: String,
+    text_pos: usize,
+    text_mode: bool,
+    tokens: Vec<Token>,
+    token_pos: usize,
+    current: Token,
+    lookahead: Vec<Token>,
+    line: u32,
+    column: u32,
+    byte_pos: usize,
+    lexeme: String,
+    commits: Vec<ParserCommit>,
+    error_status: i32,
+
+    // LR 分析栈：状态 / 符号 / 语义值 / 变量名 / 语法树节点
+    states: Vec<i32>,
+    symbols: Vec<i32>,
+    values: Vec<i64>,
+    names: Vec<String>,
+    nodes: Vec<Option<Tree>>,
+    top: usize,
+    action_values: Vec<i64>,
+
+    // LL：分析栈 / 语义帧栈 / 根语义值 / 建树路径
+    ll_stack: Vec<[i32; 5]>,
+    ll_frames: Vec<LlFrame>,
+    root_result: i64,
+    tree_root: Option<Tree>,
+    tree_path: Vec<Tree>,
+    // GLR：GSS 节点 / 边 / 两个输入位置的活跃节点集 / 工作表与结果
+    glr_nodes: Vec<GlrNode>,
+    glr_edges: Vec<GlrEdge>,
+    glr_node_ids: [Vec<usize>; 2],
+    glr_node_of: [std::collections::HashMap<i32, usize>; 2],
+    glr_work: Vec<usize>,
+    glr_queued: Vec<bool>,
+    glr_names: Vec<String>,
+    glr_results: Vec<i64>,
+    glr_trees: Vec<Tree>,
+    glr_result_count: usize,
+    glr_resolver: Option<Box<dyn FnMut(&i64, &i64) -> bool>>,
+    glr_path_edges: Vec<usize>,
+    glr_path_visits: usize,
+    glr_token_index: usize,
+    glr_reduce_entries: Vec<GlrReduceEntry>,
+    glr_forest: Option<GlrForestWork>,
+
+}
+
+impl Parser
+{
+    /// 建一个解析器（状态在每次解析开始时复位）。
+    pub fn new() -> Parser
+    {
+        Parser {
+            errors: Vec::new(),
+            error_formatter: None,
+            result_value: Default::default(),
+            input: Vec::new(),
+            text: String::new(),
+            text_pos: 0,
+            text_mode: true,
+            tokens: Vec::new(),
+            token_pos: 0,
+            current: Token::new(),
+            lookahead: Vec::new(),
+            line: 1,
+            column: 1,
+            byte_pos: 0,
+            lexeme: String::new(),
+            commits: Vec::new(),
+            error_status: 0,
+            states: Vec::new(),
+            symbols: Vec::new(),
+            values: Vec::new(),
+            names: Vec::new(),
+            nodes: Vec::new(),
+            top: 0,
+            action_values: vec![Default::default(); VALUE_SLOTS + 1],
+            ll_stack: Vec::new(),
+            ll_frames: Vec::new(),
+            root_result: Default::default(),
+            tree_root: None,
+            tree_path: Vec::new(),
+            glr_nodes: Vec::new(),
+            glr_edges: Vec::new(),
+            glr_node_ids: [Vec::new(), Vec::new()],
+            glr_node_of: [
+                std::collections::HashMap::new(),
+                std::collections::HashMap::new(),
+            ],
+            glr_work: Vec::new(),
+            glr_queued: Vec::new(),
+            glr_names: Vec::new(),
+            glr_results: Vec::new(),
+            glr_trees: Vec::new(),
+            glr_result_count: 0,
+            glr_resolver: None,
+            glr_path_edges: vec![0; _MAX_PATH_DEPTH],
+            glr_path_visits: 0,
+            glr_token_index: 0,
+            glr_reduce_entries: Vec::new(),
+            glr_forest: None,
+        }
+    }
+
+    // ---------- 只读查询 ----------
+
+    /// 本次解析累积的错误。
+    pub fn errors(&self) -> &Vec<ParserError>
+    {
+        &self.errors
+    }
+
+    /// 最近一条错误；没有错误时返回 `None`。
+    pub fn last_error(&self) -> Option<&ParserError>
+    {
+        self.errors.last()
+    }
+
+    /// `%commit` 收集到的片段（按出现顺序；没写 `%commit` 时恒为空）。
+    pub fn commits(&self) -> &Vec<ParserCommit>
+    {
+        &self.commits
+    }
+
+    /// 当前 lookahead 的位置（行 / 列 1 起，`offset` 是 UTF-8 字节偏移）。
+    ///
+    /// 语义动作里的 `$line` / `$column` 读的就是这里的值。
+    pub fn current_location(&self) -> ParserLocation
+    {
+        ParserLocation {
+            line: self.current.line as i32,
+            column: self.current.column as i32,
+            offset: self.current.offset as i32,
+        }
+    }
+
+    /// 最近一次解析的语义结果（语义值是 `Copy` 的，直接返回值）。
+    pub fn result(&self) -> i64
+    {
+        self.result_value
+    }
+
+    /// `$line` 用的当前行号。
+    fn current_line(&self) -> u32
+    {
+        self.current_location().line as u32
+    }
+
+    /// `$column` 用的当前列号。
+    fn current_column(&self) -> u32
+    {
+        self.current_location().column as u32
+    }
+
+    /// `$token` 用的当前词素。
+    fn current_token_text(&self) -> String
+    {
+        self.current.text.clone()
+    }
+
+    /// `$code` 用的最近一条错误码。
+    fn last_error_code(&self) -> i32
+    {
+        match self.errors.last()
+        {
+            Some(item) => item.code,
+            None => 0,
+        }
+    }
+
+    /// `$message` 用的最近一条错误说明。
+    fn last_error_message(&self) -> String
+    {
+        match self.errors.last()
+        {
+            Some(item) => item.message.clone(),
+            None => String::new(),
+        }
+    }
+
+    /// `yyerrok`：清掉「正在恢复」状态。
+    fn yy_err_ok(&mut self)
+    {
+        self.error_status = 0;
+    }
+
+    /// `yyclearin`：丢掉当前 lookahead。
+    fn yy_clearin(&mut self)
+    {
+        if self.current.kind != TOKEN_END
+        {
+            self.advance();
+        }
+    }
+
+    // ---------- 错误记录 ----------
+
+    /// 设置错误提示函数；None 恢复默认，配置跨解析保留。
+    ///
+    /// 参数 formatter 可捕获应用上下文；不得重入当前解析器。
+    pub fn set_error_formatter(&mut self, formatter: Option<ErrorFormatter>)
+    {
+        self.error_formatter = formatter;
+    }
+
+    fn append_error(&mut self, mut item: ParserError)
+    {
+        if let Some(formatter) = self.error_formatter.as_mut() {
+            item.message = formatter(item.code, item.line, item.column, &item.message);
+        }
+        self.errors.push(item);
+    }
+
+    fn set_error(&mut self, code: i32, line: u32, column: u32, message: &str)
+    {
+        if self.errors.len() >= MAX_ERRORS
+        {
+            return;
+        }
+        self.append_error(ParserError::new(code, line, column, message));
+    }
+
+    fn set_expected_one_error(&mut self, expected_kind: i32)
+    {
+        if self.errors.len() >= MAX_ERRORS
+        {
+            return;
+        }
+        let message = format!(
+            "语法错误：期望 {}，实际是 {}",
+            Token::token_name(expected_kind),
+            Token::token_name(self.current.kind)
+        );
+        let mut item = ParserError::new(
+            STATUS_ERR_EXPECTED,
+            self.current.line,
+            self.current.column,
+            &message,
+        );
+        item.token_kind = self.current.kind;
+        item.token_text = self.current.text.clone();
+        item.expected = vec![expected_kind];
+        self.append_error(item);
+    }
+
+    fn set_syntax_error(&mut self, row: i32, expected_kinds: &[i32])
+    {
+        if self.errors.len() >= MAX_ERRORS
+        {
+            return;
+        }
+        let total = expected_kinds.len();
+        let count = std::cmp::min(total, MAX_EXPECTED);
+        let expected: Vec<i32> = expected_kinds[..count].to_vec();
+        let listed = std::cmp::min(count, 4);
+        let mut names = String::new();
+        for index in 0..listed
+        {
+            if index != 0
+            {
+                names.push_str(" / ");
+            }
+            names.push_str(Token::token_name(expected[index]));
+        }
+        let actual = Token::token_name(self.current.kind);
+        let message = if total == 0
+        {
+            format!("语法错误：{}", _EXPECTED_FALLBACK)
+        }
+        else if total == 1
+        {
+            format!("语法错误：期望 {}，实际是 {}", names, actual)
+        }
+        else
+        {
+            let mut text = format!("语法错误：期望 {}", names);
+            if total > listed
+            {
+                text.push_str(&format!(" 等 {} 个之一", total));
+            }
+            else
+            {
+                text.push_str(" 之一");
+            }
+            text.push_str(&format!("，实际是 {}", actual));
+            text
+        };
+        let code = if total == 0
+        {
+            STATUS_ERR_SYNTAX
+        }
+        else if self.current.kind == TOKEN_END
+        {
+            STATUS_ERR_UNEXPECTED_EOF
+        }
+        else
+        {
+            STATUS_ERR_EXPECTED
+        };
+        let mut item =
+            ParserError::new(code, self.current.line, self.current.column, &message);
+        item.token_kind = self.current.kind;
+        item.token_text = self.current.text.clone();
+        item.state = row;
+        item.expected = expected;
+        self.append_error(item);
+    }
+
+    // ---------- 解析入口 ----------
+
+    fn prepare_text(&mut self, text: &str) -> i32
+    {
+        self.input = text.chars().collect();
+        self.text = text.to_string();
+        self.text_pos = 0;
+        self.text_mode = true;
+        self.prepare_common()
+    }
+
+    fn prepare_tokens(&mut self, tokens: Vec<Token>) -> i32
+    {
+        self.tokens = tokens;
+        self.token_pos = 0;
+        self.text_mode = false;
+        self.input.clear();
+        self.text.clear();
+        self.text_pos = 0;
+        self.prepare_common()
+    }
+
+    fn prepare_common(&mut self) -> i32
+    {
+        self.errors.clear();
+        self.commits.clear();
+        self.lexeme.clear();
+        self.error_status = 0;
+        self.line = 1;
+        self.column = 1;
+        self.byte_pos = 0;
+        self.current = Token::new();
+        self.result_value = Default::default();
+        if self.advance() != STATUS_OK
+        {
+            return STATUS_ERR_LEXER;
+        }
+        self.fill_lookahead_window()
+    }
+
+    fn fill_lookahead_window(&mut self) -> i32
+    {
+        self.lookahead.clear();
+        if _LOOKAHEAD_K <= 1
+        {
+            return STATUS_OK;
+        }
+        let head = self.current.clone();
+        for _ in 1.._LOOKAHEAD_K
+        {
+            let status = self.advance();
+            if status != STATUS_OK
+            {
+                return status;
+            }
+            self.lookahead.push(self.current.clone());
+        }
+        self.current = head;
+        STATUS_OK
+    }
+
+    fn advance_window(&mut self) -> i32
+    {
+        if _LOOKAHEAD_K <= 1
+        {
+            return self.advance();
+        }
+        let status = self.advance();
+        if status != STATUS_OK
+        {
+            return status;
+        }
+        let fresh = self.current.clone();
+        self.current = self.lookahead[0].clone();
+        for index in 0..self.lookahead.len() - 1
+        {
+            self.lookahead[index] = self.lookahead[index + 1].clone();
+        }
+        let last = self.lookahead.len() - 1;
+        self.lookahead[last] = fresh;
+        STATUS_OK
+    }
+
+    fn peek(&self, offset: usize) -> Option<char>
+    {
+        let index = self.text_pos.checked_add(offset)?;
+        self.input.get(index).copied()
+    }
+
+    fn read_char(&mut self) -> char
+    {
+        let ch = self.input[self.text_pos];
+        self.text_pos += 1;
+        // UTF-8 字节偏移（与 C99 / 其它四档对齐）
+        self.byte_pos += ch.len_utf8();
+        if ch == '\n'
+        {
+            self.line += 1;
+            self.column = 1;
+        }
+        else
+        {
+            self.column += 1;
+        }
+        ch
+    }
+
+    fn advance(&mut self) -> i32
+    {
+        if !self.text_mode
+        {
+            if self.token_pos < self.tokens.len()
+            {
+                self.current = self.tokens[self.token_pos].clone();
+                self.token_pos += 1;
+            }
+            else
+            {
+                self.current = Token::with_kind(TOKEN_END);
+            }
+            return STATUS_OK;
+        }
+        let mut item = Token::at(TOKEN_INVALID, "", self.line, self.column);
+        let status = self.lex_next(&mut item);
+        if status != STATUS_OK
+        {
+            let why = if status == STATUS_ERR_LEX_UNTERMINATED
+            {
+                "字符串没有闭合"
+            }
+            else if status == STATUS_ERR_LEX_CHAR
+            {
+                "认不出来的字符"
+            }
+            else
+            {
+                "词法解析失败"
+            };
+            let code = if (status == STATUS_ERR_LEX_UNTERMINATED)
+                || (status == STATUS_ERR_LEX_CHAR)
+            {
+                status
+            }
+            else
+            {
+                STATUS_ERR_LEXER
+            };
+            let (line, column) = (item.line, item.column);
+            self.set_error(code, line, column, why);
+            item.kind = TOKEN_INVALID;
+            self.current = item;
+            return status;
+        }
+        self.current = item;
+        STATUS_OK
+    }
+
+    /// 解析一段文本，成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`。
+    /// 语义结果读 `result()`；完整错误列表可用 `errors()` 查询。
+    pub fn run_text(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_text_status(text);
+        status_result(status, &self.errors)
+    }
+
+    /// 内部状态码版解析入口（供增量等复用）。
+    fn run_text_status(&mut self, text: &str) -> i32
+    {
+        if self.prepare_text(text) != STATUS_OK
+        {
+            return STATUS_ERR_LEXER;
+        }
+        self.run_loop(false)
+    }
+
+
+    /// 解析已经切好的 Token 序列，成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`。
+    pub fn run(&mut self, tokens: Vec<Token>) -> ParseResult<()>
+    {
+        if self.prepare_tokens(tokens) != STATUS_OK
+        {
+            return Err(ParserFailure {
+                status: STATUS_ERR_LEXER,
+                errors: self.errors.clone(),
+            });
+        }
+        let status = self.run_loop(false);
+        status_result(status, &self.errors)
+    }
+
+    /// 解析文本并构建语法树（只建树，不跑语义动作）。
+    /// 成功返回 `Ok(Tree)`，失败返回 `Err(ParserFailure)`。
+    pub fn parse_tree(&mut self, text: &str) -> ParseResult<Tree>
+    {
+        self.tree_root = None;
+        let status = if self.prepare_text(text) != STATUS_OK
+        {
+            STATUS_ERR_LEXER
+        }
+        else
+        {
+            self.run_loop(true)
+        };
+        match status_result(status, &self.errors)
+        {
+            Ok(()) => match self.tree_root.take()
+            {
+                Some(tree) => Ok(tree),
+                None => Err(ParserFailure {
+                    status: STATUS_ERR_SYSTEM,
+                    errors: self.errors.clone(),
+                }),
+            },
+            Err(failure) => Err(failure),
+        }
+    }
+
+    /// 本模式的解析主循环（`%tree` 时只建树）。
+    fn run_loop(&mut self, tree_mode: bool) -> i32
+    {
+        self.run_glr_loop(tree_mode)
+    }
+
+
+    fn reset_states(&mut self)
+    {
+        self.states.clear();
+        self.symbols.clear();
+        self.values.clear();
+        self.names.clear();
+        self.nodes.clear();
+        self.states.push(0);
+        self.symbols.push(INVALID_INDEX);
+        self.values.push(Default::default());
+        self.names.push(String::new());
+        self.nodes.push(None);
+        self.top = 1;
+    }
+
+    /// 取下一个词法单元。
+    ///
+    /// 顺序与 C 目标一致：跳过空白（`%space`）→ 双引号字符串 → `%token regex`
+    /// 与固定字面量一起做最长匹配（字面量优先）→ 数字 → 标识符。
+    fn lex_next(&mut self, item: &mut Token) -> i32
+    {
+        // %commit 命中时是「吃掉这段原文（收进容器或丢掉）再继续取 Token」，
+        // 不是 Token，所以整段套一个循环。
+        loop
+        {
+        while lex_is_skip_char(self.peek(0))
+        {
+            // 空白也可能是 Token（%token NL "\n" / %token SP "\b"）：
+            // 命中以空白开头的字面量就停手，交给词法匹配
+            if lex_blank_rule_hit(&self.input, self.text_pos)
+            {
+                break;
+            }
+            self.read_char();
+        }
+        // 位置在跳完空白之后再定（与其它目标的列号一致）
+        item.line = self.line;
+        item.column = self.column;
+        item.offset = self.byte_pos as u32;
+        if self.peek(0).is_none()
+        {
+            item.kind = TOKEN_END;
+            return STATUS_OK;
+        }
+
+        // 内建双引号字符串：词法阶段完成反转义，结果就是语义值。
+        if self.peek(0) == Some('"')
+        {
+            self.lexeme.clear();
+            self.read_char();
+            while (self.peek(0).is_some()) && (self.peek(0) != Some('"'))
+            {
+                let mut ch = self.read_char();
+                if ch == '\\'
+                {
+                    let escaped = self.read_char();
+                    ch = match escaped
+                    {
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        '\\' => '\\',
+                        '"' => '"',
+                        _ => return STATUS_ERR_LEXER,
+                    };
+                }
+                self.lexeme.push(ch);
+            }
+            if self.peek(0) != Some('"')
+            {
+                return STATUS_ERR_LEX_UNTERMINATED;
+            }
+            self.read_char();
+            item.kind = TOKEN_STRING;
+            item.text = self.lexeme.clone();
+            item.value = value_from_text(TOKEN_STRING, &self.lexeme);
+            return STATUS_OK;
+        }
+
+
+        // 固定字面量与 %token regex 一起做最长匹配，字面量优先。
+        let mut best_length = 0usize;
+        let mut best_kind = TOKEN_INVALID;
+        let mut best_from_regex = false;
+        let mut best_wildcard = false;
+        let mut best_text = String::new();
+        let mut best_order = 0i32;
+        let match_start = self.text_pos;
+        for (rule_index, rule_text) in _LEX_RULES_TEXT.iter().enumerate()
+        {
+            let rule_length = _LEX_RULES_LENGTH[rule_index] as usize;
+            if !lex_rule_hit(rule_text, &self.input, match_start)
+            {
+                continue;
+            }
+            let last = rule_text.chars().last();
+            let next = self.peek(rule_length);
+            if is_word(last) && is_word(next)
+            {
+                continue;
+            }
+            if rule_length > best_length
+            {
+                best_length = rule_length;
+                best_kind = _LEX_RULES_TYPE[rule_index];
+                best_from_regex = false;
+                best_wildcard = rule_text.contains(BLANK_WILDCARD);
+                best_text = rule_text.to_string();
+                best_order = _LEX_RULES_ORDER[rule_index];
+            }
+        }
+
+
+        if best_kind != TOKEN_INVALID
+        {
+            for _ in 0..best_length
+            {
+                self.read_char();
+            }
+            item.kind = best_kind;
+            if best_from_regex || best_wildcard
+            {
+                self.lexeme = self.input[match_start..match_start + best_length]
+                    .iter()
+                    .collect();
+                item.text = self.lexeme.clone();
+            }
+            else
+            {
+                item.text = best_text;
+            }
+            item.value = value_from_text(item.kind, &item.text);
+            return STATUS_OK;
+        }
+
+
+        // 小数点和指数决定浮点，后缀 d 决定 double；后缀 u 只用于整数。
+        if is_digit(self.peek(0))
+            || ((self.peek(0) == Some('.')) && is_digit(self.peek(1)))
+        {
+            let number_start = self.text_pos;
+            let mut has_dot = false;
+            let mut has_exponent = false;
+            let mut suffix = '\0';
+            while is_digit(self.peek(0))
+            {
+                self.read_char();
+            }
+            if self.peek(0) == Some('.')
+            {
+                has_dot = true;
+                self.read_char();
+                while is_digit(self.peek(0))
+                {
+                    self.read_char();
+                }
+            }
+            if matches!(self.peek(0), Some('e') | Some('E'))
+            {
+                has_exponent = true;
+                self.read_char();
+                if matches!(self.peek(0), Some('+') | Some('-'))
+                {
+                    self.read_char();
+                }
+                if !is_digit(self.peek(0))
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                while is_digit(self.peek(0))
+                {
+                    self.read_char();
+                }
+            }
+            if is_alpha(self.peek(0))
+            {
+                suffix = self.read_char();
+            }
+            if is_alpha(self.peek(0))
+            {
+                return STATUS_ERR_LEXER;
+            }
+            let mut lexeme: String = self.input[number_start..self.text_pos].iter().collect();
+            if suffix != '\0'
+            {
+                lexeme.pop();
+            }
+            let mut number_long: i64 = 0;
+            let mut number_double: f64 = 0.0;
+            let mut is_float = false;
+            let mut ok = false;
+            if (suffix == 'u') || (suffix == 'U')
+            {
+                if has_dot || has_exponent
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                if let Ok(value) = lexeme.parse::<i64>()
+                {
+                    if (value >= 0) && (value <= 0xFFFF_FFFF)
+                    {
+                        number_long = value;
+                        ok = true;
+                    }
+                }
+            }
+            else if (suffix == 'd') || (suffix == 'D')
+            {
+                if !has_dot && !has_exponent
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                if let Ok(value) = lexeme.parse::<f64>()
+                {
+                    number_double = value;
+                    is_float = true;
+                    ok = true;
+                }
+            }
+            else if suffix != '\0'
+            {
+                return STATUS_ERR_LEXER;
+            }
+            else if has_dot || has_exponent
+            {
+                if let Ok(value) = lexeme.parse::<f64>()
+                {
+                    number_double = value;
+                    is_float = true;
+                    ok = true;
+                }
+            }
+            else if let Ok(value) = lexeme.parse::<i64>()
+            {
+                if (value >= -2147483648) && (value <= 2147483647)
+                {
+                    number_long = value;
+                    ok = true;
+                }
+            }
+            if !ok
+            {
+                return STATUS_ERR_LEXER;
+            }
+            self.lexeme = lexeme.clone();
+            item.kind = TOKEN_NUMBER;
+            item.text = lexeme;
+            item.value = value_from_number(
+                if is_float
+                {
+                    number_double
+                }
+                else
+                {
+                    number_long as f64
+                },
+                is_float,
+            );
+            return STATUS_OK;
+        }
+
+
+        // 标识符：没有 %identifier 时的内建 C 风格规则。
+        if is_alpha(self.peek(0)) || (self.peek(0) == Some('_'))
+        {
+            let ident_start = self.text_pos;
+            while is_word(self.peek(0))
+            {
+                self.read_char();
+            }
+            self.lexeme = self.input[ident_start..self.text_pos].iter().collect();
+            item.kind = TOKEN_VARIABLE;
+            item.text = self.lexeme.clone();
+            item.value = value_from_text(TOKEN_VARIABLE, &self.lexeme);
+            return STATUS_OK;
+        }
+
+
+        // 一条规则都没命中：认不出来的字符（细分码，与其它目标一致）
+        return STATUS_ERR_LEX_CHAR;
+        }
+    }
+
+    /// 执行一个产生式的语义动作。
+    ///
+    /// - `values`：右部语义值切片（`$1` 就是 `values[0]`）；
+    /// - `result`：语义结果（动作写它的 `value`）。
+    fn apply_action(
+        &mut self,
+        production: i32,
+        values: &[i64],
+        result: &mut Holder,
+    ) -> i32
+    {
+        if production == 0
+        {
+            return STATUS_OK;
+        }
+        else if production == 1
+        {
+        // 在 g_lepus_glr.gram 的第 6 行
+            result.value = values[0];
+            // 继续 parser.rs 的正文
+            return STATUS_OK;
+        }
+        else if production == 2
+        {
+        // 在 g_lepus_glr.gram 的第 7 行
+            result.value = values[0];
+            // 继续 parser.rs 的正文
+            return STATUS_OK;
+        }
+        else if production == 3
+        {
+        // 在 g_lepus_glr.gram 的第 5 行
+            result.value = values[0];
+            // 继续 parser.rs 的正文
+            return STATUS_OK;
+        }
+
+        STATUS_ERR_SYNTAX
+    }
+    // ---------- GLR（图结构栈）分析驱动 ----------
+
+    /// 注册歧义解决闭包；使用 clear_ambiguity_resolver 恢复默认策略。
+    pub fn set_ambiguity_resolver(
+        &mut self,
+        resolver: Box<dyn FnMut(&i64, &i64) -> bool>,
+    )
+    {
+        self.glr_resolver = Some(resolver);
+    }
+
+    pub fn clear_ambiguity_resolver(&mut self)
+    {
+        self.glr_resolver = None;
+    }
+
+    fn glr_clear_results(&mut self)
+    {
+        self.glr_result_count = 0;
+        self.glr_results.clear();
+        self.glr_trees.clear();
+        if let Some(forest) = self.glr_forest.as_mut() { forest.roots.clear(); }
+    }
+
+    /// 清掉上一次解析留下的图与结果。
+    fn glr_clear(&mut self)
+    {
+        self.glr_clear_results();
+        self.glr_nodes.clear();
+        self.glr_edges.clear();
+        for pos in 0..2
+        {
+            self.glr_node_ids[pos] = Vec::new();
+            self.glr_node_of[pos] = std::collections::HashMap::new();
+        }
+        self.glr_work.clear();
+        self.glr_queued.clear();
+        self.glr_names.clear();
+        self.glr_path_visits = 0;
+        self.glr_token_index = 0;
+        self.glr_reduce_entries.clear();
+        for index in 0..self.glr_path_edges.len()
+        {
+            self.glr_path_edges[index] = 0;
+        }
+    }
+
+    /// 在指定输入位置取（或新建）状态对应的节点。
+    fn glr_node_for(&mut self, pos: usize, state: i32) -> i32
+    {
+        if let Some(found) = self.glr_node_of[pos].get(&state)
+        {
+            return *found as i32;
+        }
+        let index = self.glr_nodes.len();
+        if index >= INVALID_INDEX as usize
+        {
+            return INVALID_INDEX;
+        }
+        self.glr_nodes.push(GlrNode {
+            state,
+            edges: Vec::new(),
+        });
+        self.glr_queued.push(false);
+        self.glr_node_of[pos].insert(state, index);
+        self.glr_node_ids[pos].push(index);
+        index as i32
+    }
+
+    /// 目标节点上是否已经有这条归约边（路径合并的判定）。
+    fn glr_tree_equal(left: Option<&Tree>, right: Option<&Tree>) -> bool
+    {
+        match (left, right)
+        {
+            (None, None) => true,
+            (Some(left_tree), Some(right_tree)) => left_tree.to_string() == right_tree.to_string(),
+            _ => false,
+        }
+    }
+
+    fn glr_edge_exists(
+        &self,
+        target: usize,
+        from_node: usize,
+        symbol: i32,
+        production: i32,
+        node_tree: Option<&Tree>,
+        compare_tree: bool,
+    ) -> bool
+    {
+        for edge_id in &self.glr_nodes[target].edges
+        {
+            let edge = &self.glr_edges[*edge_id];
+            if (edge.from_node == from_node)
+                && (edge.symbol == symbol)
+                && (edge.production == production)
+                && (!compare_tree
+                    || Self::glr_tree_equal(edge.node_tree.as_ref(), node_tree))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 往目标节点加一条边；相同 `(from_node, symbol, production)` 不重复加。
+    fn glr_add_edge(
+        &mut self,
+        target: usize,
+        from_node: usize,
+        symbol: i32,
+        production: i32,
+        name_slot: i32,
+        value: i64,
+        node_tree: Option<Tree>,
+        merge_existing: bool,
+        compare_tree: bool,
+    ) -> i32
+    {
+        if merge_existing
+            && self.glr_edge_exists(
+                target,
+                from_node,
+                symbol,
+                production,
+                node_tree.as_ref(),
+                compare_tree,
+            )
+        {
+            return 0;
+        }
+        if self.glr_edges.len() >= INVALID_INDEX as usize
+        {
+            return -1;
+        }
+        let forest_node = if production == INVALID_INDEX && self.glr_forest.is_some() {
+            self.glr_forest_node(symbol, self.glr_token_index, self.glr_token_index + 1,
+                                 true, self.current.text.clone())
+        } else { 0 };
+        self.glr_edges.push(GlrEdge {
+            from_node,
+            symbol,
+            production,
+            name_slot,
+            value,
+            node_tree,
+            forest_node,
+            start_token: self.glr_token_index,
+            end_token: self.glr_token_index + 1,
+        });
+        let edge_id = self.glr_edges.len() - 1;
+        self.glr_nodes[target].edges.push(edge_id);
+        1
+    }
+
+    fn glr_queue(&mut self, node: usize)
+    {
+        if self.glr_queued[node]
+        {
+            return;
+        }
+        self.glr_queued[node] = true;
+        self.glr_work.push(node);
+    }
+
+    fn glr_dequeue(&mut self) -> usize
+    {
+        if self.glr_work.is_empty()
+        {
+            return 0;
+        }
+        let node = self.glr_work.remove(0);
+        self.glr_queued[node] = false;
+        node
+    }
+
+    fn glr_store_name(&mut self, name: &str) -> i32
+    {
+        if name.is_empty() || (self.glr_names.len() >= INVALID_INDEX as usize)
+        {
+            return INVALID_INDEX;
+        }
+        self.glr_names.push(name.to_string());
+        (self.glr_names.len() - 1) as i32
+    }
+
+    /// 记录一条被接受的路径（有歧义解决闭包时按闭包取舍）。
+    fn glr_record_result(&mut self, value: i64, node_tree: Option<&Tree>, forest_node: u64)
+    {
+        if let Some(mut resolver) = self.glr_resolver.take()
+        {
+            if self.glr_result_count > 0
+            {
+                let existing = self.glr_results[0];
+                let keep_new = resolver(&existing, &value);
+                self.glr_resolver = Some(resolver);
+                if !keep_new
+                {
+                    return;
+                }
+                self.glr_clear_results();
+            }
+            else
+            {
+                self.glr_resolver = Some(resolver);
+            }
+        }
+        self.glr_results.push(value);
+        if let Some(forest) = self.glr_forest.as_mut() { forest.roots.push(forest_node); }
+        match node_tree
+        {
+            Some(tree) => self.glr_trees.push(tree.clone()),
+            None => self.glr_trees.push(Tree::new("", "")),
+        }
+        self.glr_result_count += 1;
+    }
+
+    /// 用一条路径上的语义值执行一次归约，并按 GOTO 建一条边。
+    fn glr_reduce_apply(
+        &mut self,
+        pos: usize,
+        start_node: usize,
+        production: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        let length = _PRODUCTION_LENGTH[production as usize] as usize;
+        let lhs = _PRODUCTION_LHS[production as usize];
+        let target = _GOTO[self.glr_nodes[start_node].state as usize][lhs as usize];
+        if target == INVALID_STATE
+        {
+            return STATUS_OK;
+        }
+        let node = self.glr_node_for(pos, target);
+        if node == INVALID_INDEX
+        {
+            return STATUS_ERR_STACK;
+        }
+        let node = node as usize;
+        let symbol = _TERMINAL_COUNT as i32 + lhs;
+        let forest_node = self.glr_forest_reduce(symbol, production, length);
+        if !tree_mode
+            && self.glr_edge_exists(node, start_node, symbol, production, None, false)
+        {
+            return STATUS_OK;
+        }
+        let mut node_tree: Option<Tree> = None;
+        let mut result_value: i64 = Default::default();
+        if tree_mode
+        {
+            let mut branch = Tree::new(tree_name(lhs), "");
+            for index in 0..length
+            {
+                let edge_id = self.glr_path_edges[index];
+                match &self.glr_edges[edge_id].node_tree
+                {
+                    Some(tree) => branch.add_child(tree.clone()),
+                    None => {}
+                }
+            }
+            node_tree = Some(branch);
+        }
+        else
+        {
+            for index in 0..length
+            {
+                let edge_id = self.glr_path_edges[index];
+                self.action_values[index] = self.glr_edges[edge_id].value;
+            }
+            let values = std::mem::take(&mut self.action_values);
+            let mut result = Holder {
+                value: Default::default(),
+            };
+            let status = self.apply_action(production, &values, &mut result);
+            self.action_values = values;
+            if status != STATUS_OK
+            {
+                return STATUS_ERR_SYNTAX;
+            }
+            result_value = result.value;
+        }
+        let added = self.glr_add_edge(
+            node,
+            start_node,
+            symbol,
+            production,
+            INVALID_INDEX,
+            result_value,
+            node_tree,
+            true,
+            tree_mode,
+        );
+        if added < 0
+        {
+            return STATUS_ERR_STACK;
+        }
+        if added > 0
+        {
+            let (start_token, end_token) = if length == 0 {
+                (self.glr_token_index, self.glr_token_index)
+            } else {
+                (self.glr_edges[self.glr_path_edges[0]].start_token,
+                 self.glr_edges[self.glr_path_edges[length - 1]].end_token)
+            };
+            if let Some(edge) = self.glr_edges.last_mut()
+            {
+                edge.start_token = start_token;
+                edge.end_token = end_token;
+                edge.forest_node = forest_node;
+            }
+            self.glr_reduce_entries.push(GlrReduceEntry {
+                production, start_token, end_token,
+                from_node: start_node, to_node: node, forest_node,
+            });
+            self.glr_queue(node);
+        }
+        STATUS_OK
+    }
+
+    /// 深度优先枚举长度为 `length` 的归约路径。
+    fn glr_reduce_walk(
+        &mut self,
+        pos: usize,
+        node: usize,
+        depth: usize,
+        length: usize,
+        production: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        if depth == length
+        {
+            return self.glr_reduce_apply(pos, node, production, tree_mode);
+        }
+        self.glr_path_visits += 1;
+        if self.glr_path_visits > _MAX_PATH_VISITS
+        {
+            return STATUS_ERR_STACK;
+        }
+        if (length - 1 - depth) >= _MAX_PATH_DEPTH
+        {
+            return STATUS_ERR_STACK;
+        }
+        let edge_count = self.glr_nodes[node].edges.len();
+        for offset in 0..edge_count
+        {
+            let edge_id = self.glr_nodes[node].edges[edge_count - 1 - offset];
+            self.glr_path_edges[length - 1 - depth] = edge_id;
+            let from_node = self.glr_edges[edge_id].from_node;
+            let status = self.glr_reduce_walk(
+                pos,
+                from_node,
+                depth + 1,
+                length,
+                production,
+                tree_mode,
+            );
+            if status != STATUS_OK
+            {
+                return status;
+            }
+        }
+        STATUS_OK
+    }
+
+    /// 在一个节点上执行一个候选动作（只处理归约）。
+    fn glr_apply_action(
+        &mut self,
+        pos: usize,
+        node: usize,
+        action: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        if action >= 0
+        {
+            return STATUS_OK;
+        }
+        let production = -action - 1;
+        let length = _PRODUCTION_LENGTH[production as usize] as usize;
+        if length > _MAX_PATH_DEPTH
+        {
+            return STATUS_ERR_STACK;
+        }
+        self.glr_reduce_walk(pos, node, 0, length, production, tree_mode)
+    }
+
+    /// 执行一个节点在当前 Token 上的全部归约动作（主动作 + 冲突候选）。
+    fn glr_reduce_node(
+        &mut self,
+        pos: usize,
+        node: usize,
+        token_kind: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        let state = self.glr_nodes[node].state;
+        if ((state as usize) >= _STATE_COUNT)
+            || ((token_kind as usize) >= _TERMINAL_COUNT)
+        {
+            return STATUS_ERR_SYNTAX;
+        }
+        let action = _ACTION[state as usize][token_kind as usize];
+        let status = self.glr_apply_action(pos, node, action, tree_mode);
+        if status != STATUS_OK
+        {
+            return status;
+        }
+        let count = _GLR_EXTRA_COUNT[state as usize][token_kind as usize];
+        if count == 0
+        {
+            return STATUS_OK;
+        }
+        let start = _GLR_EXTRA_START[state as usize][token_kind as usize] as usize;
+        for index in 0..(count as usize)
+        {
+            let extra = _GLR_EXTRA_DATA[start + index];
+            let status = self.glr_apply_action(pos, node, extra, tree_mode);
+            if status != STATUS_OK
+            {
+                return status;
+            }
+        }
+        STATUS_OK
+    }
+
+    /// 把本轮所有活跃节点在 Token 上移进，生成下一轮节点。
+    fn glr_shift_round(
+        &mut self,
+        cur: usize,
+        nxt: usize,
+        token_kind: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        let node_ids = self.glr_node_ids[cur].clone();
+        for node in node_ids
+        {
+            let state = self.glr_nodes[node].state;
+            if (state as usize) >= _STATE_COUNT
+            {
+                continue;
+            }
+            let count = _GLR_EXTRA_COUNT[state as usize][token_kind as usize];
+            for slot in 0..=(count as usize)
+            {
+                let action = if slot == 0
+                {
+                    _ACTION[state as usize][token_kind as usize]
+                }
+                else
+                {
+                    _GLR_EXTRA_DATA
+                        [_GLR_EXTRA_START[state as usize][token_kind as usize] as usize
+                            + slot
+                            - 1]
+                };
+                if action <= 0
+                {
+                    continue;
+                }
+                let target = action - 1;
+                let value = self.current.value;
+                let text = self.current.text.clone();
+                let name_slot = self.glr_store_name(&text);
+                let leaf = if tree_mode
+                {
+                    Some(make_leaf(&self.current))
+                }
+                else
+                {
+                    None
+                };
+                let created = self.glr_node_for(nxt, target);
+                if created == INVALID_INDEX
+                {
+                    return STATUS_ERR_STACK;
+                }
+                if self.glr_add_edge(
+                    created as usize,
+                    node,
+                    token_kind,
+                    INVALID_INDEX,
+                    name_slot,
+                    value,
+                    leaf,
+                    true,
+                    false,
+                ) < 0
+                {
+                    return STATUS_ERR_STACK;
+                }
+            }
+        }
+        STATUS_OK
+    }
+
+    /// 在指定节点上检查接受动作，收集所有被接受路径的结果。
+    fn glr_accept_node(&mut self, node: usize) -> i32
+    {
+        let state = self.glr_nodes[node].state;
+        if (state as usize) >= _STATE_COUNT
+        {
+            return STATUS_OK;
+        }
+        if _ACTION[state as usize][TOKEN_END as usize] != ACCEPT_ACTION
+        {
+            return STATUS_OK;
+        }
+        let edge_count = self.glr_nodes[node].edges.len();
+        for offset in 0..edge_count
+        {
+            let edge_id = self.glr_nodes[node].edges[edge_count - 1 - offset];
+            if self.glr_edges[edge_id].symbol != _GLR_START_SYMBOL
+            {
+                continue;
+            }
+            let value = self.glr_edges[edge_id].value;
+            let tree = self.glr_edges[edge_id].node_tree.clone();
+            self.glr_record_result(value, tree.as_ref(), self.glr_edges[edge_id].forest_node);
+        }
+        STATUS_OK
+    }
+
+    /// 拼一句「这个位置期望哪些 Token」的说明（最多列 4 个）。
+    fn glr_expected_tokens(&self, pos: usize) -> String
+    {
+        let mut listed: Vec<&str> = Vec::new();
+        for node in &self.glr_node_ids[pos]
+        {
+            if listed.len() >= 4
+            {
+                break;
+            }
+            let state = self.glr_nodes[*node].state;
+            if (state as usize) >= _STATE_COUNT
+            {
+                continue;
+            }
+            for kind in 0.._TERMINAL_COUNT
+            {
+                if listed.len() >= 4
+                {
+                    break;
+                }
+                if _ACTION[state as usize][kind] == 0
+                {
+                    continue;
+                }
+                let name = Token::token_name(kind as i32);
+                if listed.contains(&name)
+                {
+                    continue;
+                }
+                listed.push(name);
+            }
+        }
+        if listed.is_empty()
+        {
+            "（未知）".to_string()
+        }
+        else
+        {
+            listed.join(" / ")
+        }
+    }
+
+    /// GLR 主循环：按输入位置逐轮并行推进所有可能路径。
+    fn run_glr_loop(&mut self, tree_mode: bool) -> i32
+    {
+        let mut cur = 0usize;
+        let mut nxt = 1usize;
+        let mut deleted = 0i32;
+        let mut recovering = false;
+        self.glr_clear();
+        let start_node = self.glr_node_for(cur, 0);
+        if start_node == INVALID_INDEX
+        {
+            let (line, column) = (self.current.line, self.current.column);
+            self.set_error(STATUS_ERR_STACK, line, column, "GSS 图容量不足");
+            return STATUS_ERR_STACK;
+        }
+        self.glr_queue(start_node as usize);
+        loop
+        {
+            let token_kind = self.current.kind;
+            while !self.glr_work.is_empty()
+            {
+                let node = self.glr_dequeue();
+                let status = self.glr_reduce_node(cur, node, token_kind, tree_mode);
+                if status != STATUS_OK
+                {
+                    let (line, column) = (self.current.line, self.current.column);
+                    self.set_error(status, line, column, "GLR 归约失败");
+                    self.glr_clear_results();
+                    return status;
+                }
+            }
+            if self.current.kind == TOKEN_END
+            {
+                let node_ids = self.glr_node_ids[cur].clone();
+                for node in node_ids
+                {
+                    let status = self.glr_accept_node(node);
+                    if status != STATUS_OK
+                    {
+                        let (line, column) = (self.current.line, self.current.column);
+                        self.set_error(status, line, column, "GLR 接受阶段失败");
+                        self.glr_clear_results();
+                        return status;
+                    }
+                }
+                break;
+            }
+            self.glr_node_ids[nxt] = Vec::new();
+            self.glr_node_of[nxt] = std::collections::HashMap::new();
+            let status = self.glr_shift_round(cur, nxt, token_kind, tree_mode);
+            if status != STATUS_OK
+            {
+                let (line, column) = (self.current.line, self.current.column);
+                self.set_error(status, line, column, "GLR 移进失败");
+                self.glr_clear_results();
+                return status;
+            }
+            if self.glr_node_ids[nxt].is_empty()
+            {
+                if !recovering
+                {
+                    let message = format!(
+                        "语法错误：遇到 {}，{} 条活跃路径都没有匹配动作（期望 {}）",
+                        Token::token_name(self.current.kind),
+                        self.glr_node_ids[cur].len(),
+                        self.glr_expected_tokens(cur)
+                    );
+                    let (line, column) = (self.current.line, self.current.column);
+                    self.set_error(STATUS_ERR_SYNTAX, line, column, &message);
+                    if self.errors.len() >= MAX_ERRORS
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_SYNTAX;
+                    }
+                    recovering = true;
+                    deleted = 0;
+                }
+                if self.current.kind == TOKEN_END
+                {
+                    self.glr_clear_results();
+                    return STATUS_ERR_SYNTAX;
+                }
+                if !_SYNC_TOKENS.is_empty() && is_sync_token(self.current.kind)
+                {
+                    if self.advance() != STATUS_OK
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_LEXER;
+                    }
+                    recovering = false;
+                    deleted = 0;
+                    self.glr_token_index += 1;
+                }
+                else
+                {
+                    if self.advance() != STATUS_OK
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_LEXER;
+                    }
+                    deleted += 1;
+                    self.glr_token_index += 1;
+                    if deleted > _GLR_MAX_RECOVERY_DELETES
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_SYNTAX;
+                    }
+                }
+                let node_ids = self.glr_node_ids[cur].clone();
+                for node in node_ids
+                {
+                    self.glr_queue(node);
+                }
+                continue;
+            }
+            std::mem::swap(&mut cur, &mut nxt);
+            recovering = false;
+            deleted = 0;
+            let node_ids = self.glr_node_ids[cur].clone();
+            for node in node_ids
+            {
+                self.glr_queue(node);
+            }
+            if self.advance() != STATUS_OK
+            {
+                self.glr_clear_results();
+                return STATUS_ERR_LEXER;
+            }
+            self.glr_token_index += 1;
+        }
+        if self.glr_result_count == 0
+        {
+            let (line, column) = (self.current.line, self.current.column);
+            self.set_error(STATUS_ERR_SYNTAX, line, column, "没有可接受的解析路径");
+            return STATUS_ERR_SYNTAX;
+        }
+        // 把第 0 个结果写进公开字段（与 LR / LL 的收尾一致）。
+        if !self.glr_results.is_empty()
+        {
+            self.result_value = self.glr_results[0];
+            if tree_mode && !self.glr_trees.is_empty()
+            {
+                self.tree_root = Some(self.glr_trees[0].clone());
+            }
+        }
+        STATUS_OK
+    }
+
+    /// GLR 解析的状态码版（内部用）；公开入口见 `run_glr`。
+    fn run_glr_status(&mut self, text: &str) -> i32
+    {
+        if self.prepare_text(text) != STATUS_OK
+        {
+            return STATUS_ERR_LEXER;
+        }
+        self.run_glr_loop(false)
+    }
+
+    /// GLR 解析（文本入口）：按输入位置并行推进所有候选路径。
+    /// 成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`。
+    pub fn run_glr(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_glr_status(text);
+        status_result(status, &self.errors)
+    }
+
+    /// GLR 建树的状态码版（内部用）。
+    fn run_glr_tree_loop_only(&mut self, text: &str) -> i32
+    {
+        if self.prepare_text(text) != STATUS_OK
+        {
+            return STATUS_ERR_LEXER;
+        }
+        self.run_glr_loop(true)
+    }
+
+    /// GLR 解析并构建语法树（`%tree` 文法）。
+    pub fn run_glr_tree(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_glr_tree_loop_only(text);
+        status_result(status, &self.errors)
+    }
+
+    /// 默认每次执行动作；Pure 仅允许同文本、同语义环境的成功结果复用。
+    /// 外部环境变化时递增 semantic_revision 或 clear()；有歧义回调时禁用复用。
+    pub fn run_glr_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> ParseResult<()>
+    {
+        let status = self.run_glr_incremental_mode(text, cache, false);
+        status_result(status, &self.errors)
+    }
+
+    /// 局部修补共享 forest；GSS 重新走表，Tree 结果重新物化。
+    pub fn run_glr_tree_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> ParseResult<()>
+    {
+        let status = self.run_glr_incremental_mode(text, cache, true);
+        status_result(status, &self.errors)
+    }
+
+    fn collect_glr_token_spans(&mut self, text: &str) -> (i32, Vec<GlrTokenSpan>)
+    {
+        self.input = text.chars().collect();
+        self.text = text.to_string();
+        self.text_pos = 0;
+        self.text_mode = true;
+        self.tokens.clear();
+        self.token_pos = 0;
+        self.errors.clear();
+        self.commits.clear();
+        self.lexeme.clear();
+        self.error_status = 0;
+        self.line = 1;
+        self.column = 1;
+        self.byte_pos = 0;
+        self.current = Token::new();
+        self.lookahead.clear();
+        let mut tokens = Vec::new();
+        loop {
+            let status = self.advance();
+            if status != STATUS_OK { return (status, tokens); }
+            if self.current.kind == TOKEN_END { return (STATUS_OK, tokens); }
+            tokens.push(GlrTokenSpan {
+                kind: self.current.kind,
+                text: self.current.text.clone(),
+                line: self.current.line,
+                column: self.current.column,
+                offset: self.current.offset,
+                length: self.current.text.len(),
+            });
+        }
+    }
+
+    fn diff_glr_token_spans(old: &[GlrTokenSpan], new: &[GlrTokenSpan]) -> GlrTokenChange
+    {
+        let same = |a: &GlrTokenSpan, b: &GlrTokenSpan| a.kind == b.kind && a.text == b.text;
+        let mut begin = 0;
+        while begin < old.len().min(new.len()) && same(&old[begin], &new[begin]) {
+            begin += 1;
+        }
+        let (mut old_end, mut new_end) = (old.len(), new.len());
+        while old_end > begin && new_end > begin && same(&old[old_end - 1], &new[new_end - 1]) {
+            old_end -= 1;
+            new_end -= 1;
+        }
+        GlrTokenChange {
+            changed: begin != old_end || begin != new_end,
+            old_begin: begin, old_end, new_begin: begin, new_end,
+        }
+    }
+
+    fn glr_forest_node(&mut self, symbol: i32, start: usize, end: usize,
+                       terminal: bool, text: String) -> u64
+    {
+        let forest = match self.glr_forest.as_mut()
+        {
+            Some(value) => value,
+            None => return 0,
+        };
+        let key = (symbol, start, end);
+        if let Some(index) = forest.by_span.get(&key) { return forest.nodes[*index].id; }
+        let id = forest.next_id;
+        forest.next_id += 1;
+        let index = forest.nodes.len();
+        forest.nodes.push(GlrForestNode {
+            id, symbol, start_token: start, end_token: end, terminal, text,
+            alternatives: Vec::new(), parents: Vec::new(),
+        });
+        forest.by_span.insert(key, index);
+        forest.by_id.insert(id, index);
+        forest.seen.push(Vec::new());
+        id
+    }
+
+    fn glr_forest_reduce(&mut self, symbol: i32, production: i32, length: usize) -> u64
+    {
+        if self.glr_forest.is_none() { return 0; }
+        let children = self.glr_path_edges[..length].iter()
+            .map(|edge| self.glr_edges[*edge].forest_node).collect();
+        let (start, end) = if length == 0 { (self.glr_token_index, self.glr_token_index) }
+            else { (self.glr_edges[self.glr_path_edges[0]].start_token,
+                    self.glr_edges[self.glr_path_edges[length - 1]].end_token) };
+        let id = self.glr_forest_node(symbol, start, end, false, String::new());
+        let forest = match self.glr_forest.as_mut()
+        {
+            Some(value) => value,
+            None => return id,
+        };
+        let index = forest.by_id[&id];
+        let alternative = GlrForestAlternative { production, children };
+        if let Some(slot) = forest.nodes[index].alternatives.iter().position(|item| *item == alternative) {
+            forest.seen[index][slot] = true;
+        } else {
+            forest.nodes[index].alternatives.push(alternative);
+            forest.seen[index].push(true);
+        }
+        id
+    }
+
+    fn prepare_glr_forest(&mut self, cache: &mut GlrIncrementalCache,
+                          change: &GlrTokenChange, tree_mode: bool)
+    {
+        cache.invalidated_forest_nodes.clear();
+        cache.invalidated_forest_edge_count = 0;
+        cache.reused_forest_node_count = 0;
+        cache.rebuilt_forest_node_count = 0;
+        let by_id: std::collections::HashMap<u64, usize> = cache.forest.iter().enumerate()
+            .map(|(index, node)| (node.id, index)).collect();
+        let reset = !cache.valid || cache.status != STATUS_OK || !cache.errors.is_empty()
+            || cache.tree_mode != tree_mode || cache.cached_semantic_revision != cache.semantic_revision
+            || self.glr_resolver.is_some();
+        cache.valid = false;
+        let mut dirty = vec![false; cache.forest.len()];
+        let mut work = Vec::new();
+        for (index, node) in cache.forest.iter().enumerate() {
+            let empty = node.start_token == node.end_token;
+            let touched = change.changed &&
+                ((empty && node.start_token >= change.old_begin && node.start_token <= change.old_end)
+                 || (node.terminal && node.start_token < change.old_end && node.end_token > change.old_begin)
+                 || (change.old_begin == change.old_end && node.start_token < change.old_begin
+                     && node.end_token > change.old_begin));
+            if reset || touched { dirty[index] = true; work.push(index); }
+        }
+        let mut cursor = 0;
+        while cursor < work.len() {
+            for parent in &cache.forest[work[cursor]].parents {
+                if let Some(index) = by_id.get(parent) {
+                    if !dirty[*index] { dirty[*index] = true; work.push(*index); }
+                }
+            }
+            cursor += 1;
+        }
+        let mut forest = GlrForestWork {
+            nodes: Vec::new(), roots: Vec::new(),
+            by_span: std::collections::HashMap::new(),
+            by_id: std::collections::HashMap::new(), seen: Vec::new(),
+            next_id: cache.next_forest_id, first_new_id: cache.next_forest_id,
+        };
+        for (index, mut node) in std::mem::take(&mut cache.forest).into_iter().enumerate() {
+            if dirty[index] {
+                cache.invalidated_forest_nodes.push(node.id);
+                cache.invalidated_forest_edge_count += node.alternatives.iter()
+                    .map(|alternative| alternative.children.len()).sum::<usize>();
+                continue;
+            }
+            if change.changed && node.start_token >= change.old_end {
+                node.start_token = node.start_token - change.old_end + change.new_end;
+                node.end_token = node.end_token - change.old_end + change.new_end;
+            }
+            let index = forest.nodes.len();
+            forest.by_span.insert((node.symbol, node.start_token, node.end_token), index);
+            forest.by_id.insert(node.id, index);
+            forest.seen.push(vec![false; node.alternatives.len()]);
+            forest.nodes.push(node);
+        }
+        cache.forest_roots.clear();
+        self.glr_forest = Some(forest);
+    }
+
+    fn finish_glr_forest(&mut self, cache: &mut GlrIncrementalCache, status: i32)
+    {
+        let mut forest = match self.glr_forest.take()
+        {
+            Some(value) => value,
+            None => return,
+        };
+        if status != STATUS_OK { forest.roots.clear(); }
+        for (index, node) in forest.nodes.iter_mut().enumerate() {
+            node.alternatives = std::mem::take(&mut node.alternatives).into_iter().enumerate()
+                .filter(|(slot, _)| forest.seen[index][*slot]).map(|(_, item)| item).collect();
+            node.parents.clear();
+        }
+        let mut live = vec![false; forest.nodes.len()];
+        let mut work = forest.roots.clone();
+        let mut cursor = 0;
+        while cursor < work.len() {
+            let id = work[cursor];
+            cursor += 1;
+            let index = forest.by_id[&id];
+            if live[index] { continue; }
+            live[index] = true;
+            let children: Vec<u64> = forest.nodes[index].alternatives.iter()
+                .flat_map(|item| item.children.iter().copied()).collect();
+            for child in children {
+                let parents = &mut forest.nodes[forest.by_id[&child]].parents;
+                if !parents.contains(&id) { parents.push(id); }
+                work.push(child);
+            }
+        }
+        for (index, node) in forest.nodes.into_iter().enumerate() {
+            if live[index] {
+                if node.id < forest.first_new_id { cache.reused_forest_node_count += 1; }
+                else { cache.rebuilt_forest_node_count += 1; }
+                cache.forest.push(node);
+            }
+        }
+        cache.forest_roots = forest.roots;
+        cache.next_forest_id = forest.next_id;
+    }
+
+    fn run_glr_incremental_mode(&mut self, text: &str, cache: &mut GlrIncrementalCache,
+                                tree_mode: bool) -> i32
+    {
+        cache.reused_semantic_results = false;
+        if cache.semantic_reuse == GlrSemanticReusePolicy::Pure
+            && cache.semantic_results_reusable
+            && cache.cached_semantic_revision == cache.semantic_revision
+            && self.glr_resolver.is_none() && !tree_mode && cache.valid && !cache.tree_mode
+            && cache.status == STATUS_OK && cache.text == text
+        {
+            self.glr_clear();
+            self.errors = cache.errors.clone();
+            self.commits = cache.commits.clone();
+            self.glr_results = cache.results.clone();
+            self.glr_result_count = self.glr_results.len();
+            self.result_value = match self.glr_results.first()
+            {
+                Some(value) => *value,
+                None => Default::default(),
+            };
+            self.tree_root = None;
+            cache.reused_semantic_results = true;
+            cache.token_change = GlrTokenChange::default();
+            cache.invalidated_reduce_entries.clear();
+            cache.invalidated_forest_edge_count = 0;
+            cache.invalidated_forest_nodes.clear();
+            cache.reused_forest_node_count = cache.forest.len();
+            cache.rebuilt_forest_node_count = 0;
+            return cache.status;
+        }
+        let (lex_status, tokens) = self.collect_glr_token_spans(text);
+        let change = if cache.valid {
+            Self::diff_glr_token_spans(&cache.tokens, &tokens)
+        } else { GlrTokenChange::default() };
+        let mut invalidated: Vec<usize> = cache.reduce_entries.iter().enumerate()
+            .filter(|(_, entry)| change.changed && if change.old_begin == change.old_end {
+                entry.start_token <= change.old_begin && change.old_begin <= entry.end_token
+            } else {
+                entry.start_token < change.old_end && entry.end_token > change.old_begin
+            }).map(|(index, _)| index).collect();
+        self.prepare_glr_forest(cache, &change, tree_mode);
+        let invalid_ids: std::collections::HashSet<u64> = cache.invalidated_forest_nodes.iter().copied().collect();
+        let mut invalid_entries = vec![false; cache.reduce_entries.len()];
+        for index in &invalidated { invalid_entries[*index] = true; }
+        for (index, entry) in cache.reduce_entries.iter().enumerate() {
+            if invalid_ids.contains(&entry.forest_node) && !invalid_entries[index] {
+                invalidated.push(index);
+            }
+        }
+        self.glr_clear();
+        self.result_value = Default::default();
+        self.tree_root = None;
+        let status = if lex_status != STATUS_OK { lex_status }
+            else if tree_mode { self.run_glr_tree_loop_only(text) }
+            else { self.run_glr_status(text) };
+        self.finish_glr_forest(cache, status);
+        cache.valid = true;
+        cache.tree_mode = tree_mode;
+        cache.text = text.to_string();
+        cache.status = status;
+        cache.errors = self.errors.clone();
+        cache.commits = self.commits.clone();
+        cache.tokens = tokens;
+        cache.token_change = change;
+        cache.semantic_results_reusable = cache.semantic_reuse == GlrSemanticReusePolicy::Pure
+            && !tree_mode && self.glr_resolver.is_none() && status == STATUS_OK;
+        cache.cached_semantic_revision = cache.semantic_revision;
+        cache.results = if cache.semantic_results_reusable { self.glr_results.clone() }
+            else { Vec::new() };
+        cache.reduce_entries = self.glr_reduce_entries.clone();
+        cache.invalidated_reduce_entries = invalidated;
+        cache.result_count = self.glr_result_count;
+        cache.forest_node_count = self.glr_nodes.len();
+        cache.forest_edge_count = self.glr_edges.len();
+        cache.reduce_visit_count = self.glr_path_visits;
+        status
+    }
+
+    /// 本次 GLR 解析保留的结果个数。
+    pub fn glr_result_count(&self) -> usize
+    {
+        self.glr_result_count
+    }
+
+    /// 取第 `index` 个结果；越界返回 `None`。
+    pub fn glr_result(&self, index: usize) -> Option<i64>
+    {
+        self.glr_results.get(index).copied()
+    }
+
+    /// 取第 `index` 棵语法树；越界返回 `None`。
+    pub fn glr_tree(&self, index: usize) -> Option<&Tree>
+    {
+        self.glr_trees.get(index)
+    }
+
+
+}
+
+// ============================================================
+// 模块级辅助函数（词法 DFA / 语义值转换 / 关键字表）
+// ============================================================
+
+/// 非终结符编号 -> 名字（`%tree` 建内部分支节点用）。
+fn tree_name(symbol_id: i32) -> &'static str
+{
+    if (symbol_id >= 0) && ((symbol_id as usize) < _TREE_NONTERM_NAMES.len())
+    {
+        return _TREE_NONTERM_NAMES[symbol_id as usize];
+    }
+    "?"
+}
+
+/// 建一个终结符叶子节点。
+fn make_leaf(item: &Token) -> Tree
+{
+    let mut node = Tree::new(Token::token_name(item.kind), &item.text);
+    node.set_location(ParserLocation {
+        line: item.line as i32,
+        column: item.column as i32,
+        offset: item.offset as i32,
+    });
+    node
+}
+
+/// 这个 Token 是不是同步锚点（`%sync`）。
+fn is_sync_token(kind: i32) -> bool
+{
+    _SYNC_TOKENS.contains(&kind)
+}
+
+/// 编译一条词法正则（`%token regex` / `%identifier` / `%commit`）。
+///
+/// 文法里的正则生成期已经校验过一遍（没通过时是生成期警告），这里是**目标语言
+/// 自己**的判断：编译失败返回 `None`（该规则视为永不匹配），绝不 panic。
+fn lex_compile_regex(pattern: &str) -> Option<Regex>
+{
+    Regex::new(pattern).ok()
+}
+
+/// 用官方的 `regex` 从 `start`（**UTF-8 字节偏移**）起匹配，返回匹配到的
+/// **字符数**（0 = 当前位置匹配不上或正则编译失败）。
+///
+/// `Regex::find_at` 是从 `start` 往后找、不锚定，所以要确认命中真的从 `start`
+/// 开始；最长前缀的语义靠表达式自己的贪婪量词，与 C99 的 DFA 表、C++17 的
+/// `std::regex` / Python 的 `re` / C# 的 `Regex` 是同一套口径。
+fn lex_regex_match(pattern: &Option<Regex>, text: &str, start: usize) -> usize
+{
+    match pattern
+    {
+        Some(regex) => match regex.find_at(text, start)
+        {
+            Some(found) if found.start() == start => found.as_str().chars().count(),
+            _ => 0,
+        },
+        None => 0,
+    }
+}
+/// 字面量里的 `\b` 占位符（生成期写成 0x1F）：命中任意一个空白字符。
+const BLANK_WILDCARD: char = '\u{1f}';
+
+fn is_digit(ch: Option<char>) -> bool
+{
+    matches!(ch, Some('0'..='9'))
+}
+
+fn is_alpha(ch: Option<char>) -> bool
+{
+    matches!(ch, Some('a'..='z') | Some('A'..='Z'))
+}
+
+fn is_alnum(ch: Option<char>) -> bool
+{
+    is_alpha(ch) || is_digit(ch)
+}
+
+fn is_word(ch: Option<char>) -> bool
+{
+    is_alnum(ch) || matches!(ch, Some('_'))
+}
+
+fn is_space(ch: Option<char>) -> bool
+{
+    matches!(
+        ch,
+        Some(' ') | Some('\t') | Some('\n') | Some('\u{b}') | Some('\u{c}') | Some('\r')
+    )
+}
+
+/// 固定字面量命中判断（规则里的 0x1F 是 `\b`）。
+fn lex_rule_hit(rule: &str, text: &[char], start: usize) -> bool
+{
+    for (offset, ch) in rule.chars().enumerate()
+    {
+        let probe = text.get(start + offset).copied();
+        if ch == BLANK_WILDCARD
+        {
+            if !is_space(probe)
+            {
+                return false;
+            }
+        }
+        else if probe != Some(ch)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// 当前位置能不能开始一个以空白 / `\b` 通配开头的固定字面量。
+fn lex_blank_rule_hit(text: &[char], start: usize) -> bool
+{
+    for index in 0.._LEX_RULES_TEXT.len()
+    {
+        if (_LEX_RULES_BLANK[index] == 1)
+            && lex_rule_hit(_LEX_RULES_TEXT[index], text, start)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 这个字符在取 Token 前要不要跳过（`%space` 决定的空白集合）。
+fn lex_is_skip_char(ch: Option<char>) -> bool
+{
+    matches!(ch, Some(value) if _LEX_SKIP_CHARS.contains(value))
+}
+
+
+
+/// 把 Token 词素转成语义值（按 %value_type / %union 生成）。
+fn value_from_text(kind: i32, text: &str) -> i64
+{
+    let _ = text;
+    Default::default()
+}
+
+/// 把数字词素转成语义值（按 %value_type / %union 生成）。
+fn value_from_number(number: f64, is_float: bool) -> i64
+{
+    let _ = is_float;
+    number as i64
+}
+
+
+
+
+

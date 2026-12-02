@@ -28,8 +28,8 @@ C99 产物可用 `%prefix NAME` / `--prefix NAME`（命令行优先）替换公�
 
 ### 各档产物的形态
 
-C++17 产物**不是**把 C 产物塞进 `.cpp`，而是另一套模板（`source/templates/cpp17_*`）与
-另一个后端（`source/src/code_gen_cpp17.cpp`）生成的：文件不同、API 也不同。
+C++17 产物**不是**把 C 产物塞进 `.cpp`，而是另一套模板（`templates/cpp17_*`）与
+另一个后端（`src/code_gen_cpp17.rs`）生成的：文件不同、API 也不同。
 
 | | C99 产物（`--lang c`） | C++17 产物（缺省） |
 | --- | --- | --- |
@@ -260,7 +260,7 @@ expr := expr PLUS term { $$ = $1 + $3; }     # $1 -> values[0]，$$ -> result.va
 ### C# 产物（`--lang csharp`）
 
 C# 是和 C99 / C++17 / Python / Rust / Go 并列的一档产物，有自己的模板
-（`source/templates/csharp_*`）与后端（`source/src/code_gen_csharp.cpp`）。**所有生成模式都覆盖**：LL 家族（ll0 / ll1 / llk）
+（`templates/csharp_*`）与后端（`src/code_gen_csharp.rs`）。**所有生成模式都覆盖**：LL 家族（ll0 / ll1 / llk）
 走同一套 LL 运行时、LR 家族（lr0 / slr / lalr / lr1 / ielr / lrk / lalrk /
 slrk）走同一套 LR 运行时；`dd` 走回溯递归下降，`glr` 用 `Dictionary` 索引
 图结构栈，`earley` / `cyk` 先做图表判定再由 GLR 重建结果；`lex` 只出词法器。
@@ -289,8 +289,8 @@ cd /tmp/cs && dotnet build && printf '{"a": [1, 2]}' | dotnet run
 
 ### Rust 产物（`--lang rust`）
 
-Rust 有自己的模板（`source/templates/rust_*`）与后端
-（`source/src/code_gen_rust.cpp`，`CodeGenRust`）。**所有生成模式都覆盖**：LL 家族
+Rust 有自己的模板（`templates/rust_*`）与后端
+（`src/code_gen_rust.rs`，`CodeGenRust`）。**所有生成模式都覆盖**：LL 家族
 （ll0 / ll1 / llk）走同一套 LL 运行时、LR 家族（lr0 / slr / lalr / lr1 / ielr /
 lrk / lalrk / slrk）走同一套 LR 运行时；`dd` 走回溯递归下降，`glr` 走 GSS，
 `earley` / `cyk` 做图表判定后由 GLR 重建结果；`lex` 只出词法器。
@@ -346,7 +346,7 @@ cd /tmp/rs-dfa && cargo build --offline
 
 ### Go 产物（`--lang go`）
 
-Go 有自己的模板（`source/templates/go_*`）与后端（`source/src/code_gen_go.cpp`，
+Go 有自己的模板（`templates/go_*`）与后端（`src/code_gen_go.rs`，
 `CodeGenGo`）。**支持全部 16 种模式**：LL 家族（ll0 / ll1 / llk）走同一套 LL 运行时、
 LR 家族（lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk）走同一套 LR 运行时、
 `dd` 走回溯递归下降，`glr` 走 GSS，`earley` / `cyk` 先做图表判定再由 GSS
@@ -515,7 +515,7 @@ head -n 30 out/pl0.analysis.md  # 冲突消解 / 未消解冲突 / 分析报告
 | `RESULT.md` | 生成信息、产物清单、编译运行说明、冲突消解与未消解冲突（分析报告全文要加 `--full-report`，见 [`08-generated-code.md`](08-generated-code.md#17-resultmd默认简化版)） |
 | `mermaid/*` | 状态机图示：`index.html` / `grammar.html` / `lexer.html` 与 `.mmd` 源码；**只在开了 `%mermaid` / `--mermaid` 时生成**（与教学模式无关），见[状态机图示](12-modes.md#状态机图示mermaid) |
 
-### 模板（`source/templates/`）
+### 模板（`templates/`）
 
 生成内容全部拆成模板，便于直接编辑：
 
@@ -547,7 +547,7 @@ C99 那批的文件名（`c99_*`）与产物名**可能同名**（`lexer.c` / `p
 `{% if %}` / `{% for %}` / `{% include %}` 由生成器渲染，生成器只摆「名字 → 值」）。
 改模板只影响排版与取值名，不动生成逻辑。目前**六档后端的代码模板
 （`c99_*` / `cpp17_*` / `python_*` / `csharp_*` / `rust_*` / `go_*`）全都是 `.tmpl`**
-（构建脚本、`RESULT.md` 那几份也是），`.template` 已清零；`source/templates/`
+（构建脚本、`RESULT.md` 那几份也是），`.template` 已清零；`templates/`
 **一共 384 份**，`c99_*` 50 / `cpp17_*` 68 / `python_*` 51 / `csharp_*` 49 / `rust_*` 53 /
 `go_*` 55 / `java_*` 2 / `js_*` 3，其余 53 份是构建脚本（`Makefile_*` / `CMakeLists_*`）、`code_gen_*` 共用片段、
 `RESULT.md` 与 `result_*.md` 片段、`mermaid_*`（状态机图示的图源码 / 页面 / 文案）。
@@ -628,7 +628,7 @@ C99 与 C++17 两份；上面「C# 产物」一节是速查表）。
 [生成代码的 API](#生成代码的-api) 一节。
 
 想把树的分配换成静态池 / RTOS 堆 / 带统计的分配器，直接改
-`source/templates/c99_custom_tree_helpers.c.tmpl`、`c99_custom_lr_tree_body.c.tmpl`
+`templates/c99_custom_tree_helpers.c.tmpl`、`c99_custom_lr_tree_body.c.tmpl`
 里的 `malloc` / `realloc` / `free` 即可
 （生成内容全在模板里）。
 

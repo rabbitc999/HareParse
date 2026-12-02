@@ -1,0 +1,1 @@
+错误：未知的生成模式 nope（支持 lex / ll0 / ll1 / llk / lr0 / slr / slrk / lalr / lalrk / lr1 / lrk / ielr / glr / earley / cyk / dd，也接受 LL(1) / LL(2) / LALR(k) 这种带 k 的写法）

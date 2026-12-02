@@ -1,0 +1,5 @@
+%mode slr
+%lang gram
+%token NUM "123"
+%start s
+s := NUM { $$ = $1; } ;

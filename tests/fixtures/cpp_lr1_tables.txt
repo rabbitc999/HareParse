@@ -1,0 +1,15 @@
+[ACTION 表]
+状态  STRING  NUMBER  VARIABLE  PLUS  NUM  END
+0     .  .  .  .  s1  .
+1     .  .  .  r2  .  r2
+2     .  .  .  s3  .  acc
+3     .  .  .  .  s1  .
+4     .  .  .  r1  .  r1
+
+[GOTO 表]
+状态  __lr1_start  e
+0     .  2
+1     .  .
+2     .  .
+3     .  4
+4     .  .

@@ -1,0 +1,22 @@
+%mode slr
+%lang c
+%prefix my
+%union {
+  int ival;
+}
+%token <ival> NUM "123"
+%token PLUS "+"
+%type <ival> s a
+%destructor <ival> { (void)$$; }
+%code
+#include <stdio.h>
+%endcode
+%start s
+s := a { $$ = $1; } ;
+a := a PLUS NUM { $$ = $1 + $3; }
+  | NUM { $$ = $1; }
+  ;
+%epilogue
+int my_helper(void) { return 7; }
+%main
+  printf("%d\n", 0);

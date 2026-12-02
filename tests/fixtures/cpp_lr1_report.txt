@@ -1,0 +1,33 @@
+[生成模式] LR(1)：规范 LR(1) 项集 + 按项自带展望符归约（不合并同心状态）
+
+[最终产生式]
+P0: __lr1_start -> e
+P1: e -> e PLUS e
+P2: e -> NUM
+
+[FIRST]
+FIRST(__lr1_start) = { NUM }
+FIRST(e) = { NUM }
+
+[LR(1) 自动机]
+状态数 = 5（未合并），GOTO 转移数 = 6
+
+[ACTION 表]
+ACTION[0, NUM] = 移进 1
+ACTION[1, PLUS] = 归约 P2
+ACTION[1, END] = 归约 P2
+ACTION[2, PLUS] = 移进 3
+ACTION[2, END] = 接受
+ACTION[3, NUM] = 移进 1
+ACTION[4, PLUS] = 归约 P1
+ACTION[4, END] = 归约 P1
+
+[GOTO 表]
+GOTO[0, e] = 2
+GOTO[3, e] = 4
+
+[冲突消解]
+状态 4，Token PLUS：移进/归约冲突，按%left 结合性（PLUS）选择归约
+
+[未消解冲突]
+（无）

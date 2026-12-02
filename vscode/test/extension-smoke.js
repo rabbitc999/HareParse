@@ -377,7 +377,7 @@ async function main() {
     const modeSettings = manifest.contributes.configuration.properties['gram.defaultMode'].enum;
     check('设置允许 Earley / CYK', ['earley', 'cyk'].every((mode) => modeSettings.includes(mode)));
     api.window.activeTextEditor = {
-      document: { languageId: 'gram', uri: api.Uri.file(path.join(repoRoot, 'example', 'calc.gram')), isDirty: false },
+      document: { languageId: 'gram', uri: api.Uri.file(path.join(repoRoot, 'example', 'calculator', 'calc.gram')), isDirty: false },
     };
     state.selections.push('cpp17');
     await state.commands.get('gram.generate')();

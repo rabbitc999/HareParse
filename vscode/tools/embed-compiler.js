@@ -8,11 +8,11 @@
  * 不需要用户先构建工具链。`tools/package.js` 在打包前会自动跑本脚本。
  *
  * 用法（在 vscode/ 里或任意目录都行）：
- *   node tools/embed-compiler.js              # 自动找：--from → HAREPARSE_BIN → 仓库 build/bin → PATH
+ *   node tools/embed-compiler.js              # 自动找：--from → HAREPARSE_BIN → build/bin + target/release → PATH
  *   node tools/embed-compiler.js --from build/bin/HareParse.exe
  *   node tools/embed-compiler.js --check      # 只看 bin/ 里有没有，不复制
  *
- * 找不到就退出 2，并说明怎么构建（在仓库根跑 build.sh / make -C source）。
+ * 找不到就退出 2，并说明怎么构建（在仓库根跑 sh build.sh，也就是 cargo build --release）。
  */
 
 const fs = require('node:fs');
@@ -76,10 +76,11 @@ function findSource() {
 
   const candidates = [
     path.join(EXT_ROOT, '..', 'build', 'bin', `HareParse${locator.EXE}`),
-    path.join(EXT_ROOT, '..', 'build', 'bin', 'release', `HareParse${locator.EXE}`),
+    path.join(EXT_ROOT, '..', 'target', 'release', `HareParse${locator.EXE}`),
+    path.join(EXT_ROOT, '..', 'target', 'debug', `HareParse${locator.EXE}`),
   ];
   for (const candidate of candidates) {
-    if (isFile(candidate)) return { file: candidate, from: '仓库 build/bin' };
+    if (isFile(candidate)) return { file: candidate, from: '仓库构建产物' };
   }
 
   const onPath = locator.findOnPath();
@@ -106,7 +107,7 @@ function main() {
   // 2. 找源编译器。
   const source = findSource();
   if (!source.file) {
-    console.error('找不到 HareParse 编译器：先在仓库根跑 build.sh 或 make -C source，');
+    console.error('找不到 HareParse 编译器：先在仓库根跑 sh build.sh，');
     console.error('或用 `--from <路径>` / 环境变量 HAREPARSE_BIN 指定。');
     process.exit(2);
   }

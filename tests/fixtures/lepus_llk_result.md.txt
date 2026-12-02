@@ -1,0 +1,20 @@
+# Lepus 解析器
+
+模式：LL(k)。自包含源码：`parser.lep`。
+
+运行：`lepus run parser.lep`，默认入口从标准输入读取一行。
+构建：`lepus build parser.lep --out parser`。
+
+API：`Parser::runText(String)` 返回 `ParserResult`（ok / value / tree / message / offset）；`Parser::runTokens(List<ParserToken>)` 接受以 END 结尾的 Token 序列。Token 含 kind / text / offset / value。offset 为字节偏移。
+
+默认语义值 float64；NUMBER 自动转换。自定义 %value_type 时由 runTokens 调用者提供 Token 值。支持 $$ / $n、%code、%main、%epilogue、%tree、%space、%trivia、原生 ECMAScript 正则。无错误恢复或增量 API。
+
+展望符窗口：2 个 Token。
+
+## 正则兼容性与执行引擎
+
+目标：<code>lepus</code>；全部显式规则可配置共享预算：否。
+
+仅分析显式 token/identifier/commit/trivia 正则，不替代目标编译器或原生库的语法检查。
+
+未声明显式正则规则。

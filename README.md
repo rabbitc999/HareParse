@@ -9,12 +9,12 @@ HareParse 从一份**文法定义文件**（`.gram`）生成词法器、解析�
 
 ![HareParse 解析器生成器总览](tools/overview/HareParse-overview.png)
 
-[查看可缩放的总览图](tools/overview/HareParse-overview.svg) · [生成器完整手册](source/README.md) · [文档导航](doc/README.md) · [English](README.en.md) / [English docs](doc/en/README.md)
+[查看可缩放的总览图](tools/overview/HareParse-overview.svg) · [生成器完整手册](doc/11-grammar-usage.md) · [文档导航](doc/README.md) · [English](README.en.md) / [English docs](doc/en/README.md)
 
 ## 快速开始
 
 ```sh
-make -C source
+sh build.sh    # cargo build --release，产物复制到 build/bin/HareParse（Windows 下 .exe）
 ./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
 make -C build/examples/calc-parser
 ```
@@ -61,8 +61,8 @@ LL(1) 示例见 [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram)。
 
 | 位置 | 内容 |
 | --- | --- |
-| [`source/`](source/README.md) | 生成器本体：文法读取、各模式前端、代码发射、诊断与报告 |
-| [`source/templates/`](source/templates/) | 各目标语言的产物模板（生成工程时填进去） |
+| [`src/`](src/) | 生成器本体（Rust）：文法读取、各模式前端、代码发射、诊断与报告 |
+| [`templates/`](templates/) | 各目标语言的产物模板（构建期由 `include_str!` 内联） |
 | [`example/`](example/) | 示例文法与预期产物 |
 | [`vscode/`](vscode/README.md) | 文法定义文件（`.gram`）的编辑器支持（高亮、补全、诊断） |
 | `library/` | 与生成器并列的通用库（各库各有 README）；`library/transfer` 可把四元式降为目标机代码 |
@@ -71,37 +71,38 @@ LL(1) 示例见 [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram)。
 
 ## 构建
 
-<!-- docgen:build-summary:start -->
-构建入口是 `build.sh`，实际步骤由 `build-all.sh` 维护。Windows 下使用 Git Bash；Linux/macOS 使用 POSIX Shell。脚本构建 HareParse、库和示例工程（Lepus、MetroLang、RustView 已拆分为独立仓库），不运行测试；上述独立仓库不在统一构建清单中。
+生成器本体是一个 Rust 工程（`Cargo.toml` + `src/`，`edition 2021`），唯一的外部依赖是
+仓库内自带的模板引擎 `vendor/template_engine`。
 
 ```sh
-sh build.sh                  # 全量构建
-sh build.sh --list           # 检测环境并显示清单，不执行构建
-sh build.sh -q               # 安静模式，完整输出仍写入日志
-sh clear.sh --dry-run        # 预览清理范围
-sh clear.sh                 # 清理构建产物
+sh build.sh            # cargo build --release，产物复制到 build/bin/HareParse(.exe)
+sh build.sh debug      # debug 构建，一样复制到 build/bin/
+cargo test             # 单元 + 集成测试（含命令行的逐字对拍用例）
+sh ci/run.sh           # 门禁：build --release + test（CI 跑的是同一个脚本）
+sh ci/run.sh --lint    # 再加 cargo clippy --all-targets
+sh clear.sh --dry-run  # 预览要清理的 target/、build/、tmp/
+sh clear.sh            # 清理构建产物与缓存
 ```
 
-构建入口产生的文件统一位于仓库根目录 `build/`。生成器在 `build/bin/`（release 在 `build/bin/release/`），Rust 在 `build/rust/<库名>/`，示例工程在 `build/project/<工程名>/`，日志在 `build/build-all/logs/`，全量示例产物在 `build/build-all/examples/`。Lepus、MetroLang 与 RustView 已拆分为独立仓库，构建产物在各自仓库里。
+Windows 下用 Git Bash，Linux/macOS 用 POSIX shell。构建入口只做两件事：调 cargo、
+把可执行文件复制到 `build/bin/`——VS Code 扩展与发布脚本都从那里取二进制。
+模板、中英消息表、离线手册与 Unicode 数据表都已作为**受版本控制的生成文件**提交，
+不装 Python 也能直接 `cargo build`；改了 `templates/`、`i18n/messages.tsv` 或
+`doc/` 之后再跑对应的 `tools/embed_*.py` / `tools/gen_i18n.py` 重新生成。
 
-构建入口实际运行 `python3`、`python`，选择可用的 Python 3 解释器，跳过不可用的占位程序和 Python 2；检测结果传给生成器，也可用 `PYTHON` 覆盖选择结果。C/C++ 编译器、make 和 Python 3 为必需工具；Rust、.NET 和 Go 工具链缺失时跳过对应部分。
-
-清理仅限根目录 `build/` 内被 Git 忽略的产物，保留受版本控制文件、未被忽略的未跟踪文件和嵌套 Git 仓库。检测到 `tmp/build.lock` 时拒绝清理；旧版本留在其他目录的产物不在清理范围内。
-
-上述路径适用于仓库统一构建入口。直接运行子工程的 Makefile、生成脚本或测试工具时，以该工程文档中的路径为准。
-
-维护这段说明时修改 [统一配置](project/document/documentation.json) 或 [构建说明模板](project/document/templates/build-summary.md.tmpl)，再运行文档生成器。模板使用方法见 [文档维护规范](project/document/README.md)。
-<!-- docgen:build-summary:end -->
+新增模块不需要动构建脚本：`src/lib.rs` 里的 `pub mod` 就是全部清单。
 
 ## 门禁与打包
 
-本地与 CI 用同一个入口，不需要 root：
+本地与 CI 用同一个入口：
 
 ```sh
-sh ci/run.sh                                   # 构建生成器 + 跑 HareParse 自己的检查与回归
-sh ci/run.sh --skip-vm-tests                   # 跳过较慢的那部分，快一点
-python tools/package_compiler.py HareParse   # 打成 HareParse-<平台>.zip
+sh ci/run.sh        # 构建生成器 + 全套测试
+sh ci/run.sh --lint # 再加 clippy
 ```
+
+发布产物由 `vscode/tools/embed-compiler.js` 把 `build/bin/HareParse(.exe)` 内嵌进
+VS Code 扩展后再打包发布，见 [`doc/22-vscode-workflow.md`](doc/22-vscode-workflow.md)。
 
 ## 文档与许可
 
@@ -112,11 +113,11 @@ python tools/package_compiler.py HareParse   # 打成 HareParse-<平台>.zip
 
 上面讲的是本仓库的主体 HareParse；下面这些工程与它并列，各自独立演进——其中几个的前端**就是
 HareParse 生成的**（它们既是用户，也是最好的用例）。各工程的总览图在 [`tools/overview/`](tools/overview/)，
-生成脚本是 `tools/make_*_overview.py`。
+由各自的仓库生成与维护。
 
 | 工程 | 是什么 | 入口 |
 | --- | --- | --- |
-| **Lepus** | 静态类型语言，提供值语义、显式借用与移动、生命周期检查；`source/lepus.gram` 经 HareParse 生成 C++17 前端，再从已检查的 AST 生成 LLVM 原生代码。它也是 HareParse 新增的 Lepus 代码生成目标所使用的编译器 | <https://github.com/rabbitc999/Lepus> |
+| **Lepus** | 静态类型语言，提供值语义、显式借用与移动、生命周期检查；`example/lepus/lepus_lr1.gram` 经 HareParse 生成 C++17 前端，再从已检查的 AST 生成 LLVM 原生代码。它也是 HareParse 新增的 Lepus 代码生成目标所使用的编译器 | <https://github.com/rabbitc999/Lepus> |
 | **MetroLang** | 地铁线网数据语言工具链：编译器、模板化反编译器、自包含 HTML/SVG 地图、Dijkstra 路线查询与交互式查看器；前端由 `metrolang.gram` 生成（169 个关键字各占一条产生式，842 状态 · 0 冲突）——**已拆分为独立仓库** | <https://github.com/rabbitc999/metro-lang> |
 | **RustView** | 极简 Rust 伪代码的**借用语义可视化**（教学用）：Move / 借用 / 冲突 / 悬垂画成零依赖 SVG + HTML；前端由 `rust_subset.gram` 生成，1.0 功能已冻结——**已拆分为独立仓库** | <https://github.com/rabbitc999/rust-view> |
 

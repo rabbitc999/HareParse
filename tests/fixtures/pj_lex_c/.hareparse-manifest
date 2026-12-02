@@ -1,0 +1,9 @@
+# HareParse generated files v1
+CMakeLists.txt
+Makefile
+RESULT.md
+lexer.c
+lexer.h
+main.c
+parser_token.c
+parser_token.h

@@ -1,0 +1,8 @@
+# HareParse generated files v1
+CMakeLists.txt
+Makefile
+RESULT.md
+demo_main.cpp
+demo_parser.cpp
+demo_parser.hpp
+demo_parser_user.h

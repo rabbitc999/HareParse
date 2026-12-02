@@ -15,12 +15,12 @@ Display language precedence is an explicit `--ui-lang`, then `HAREPARSE_LANG`, `
 
 Help, command-line argument checking, generation-complete and cleanup messages, packaging results and registered common diagnostics use the trilingual tables. Analysis-specific diagnostics that have no translation entry keep their full original text; analysis reports, generated source comments and templates keep their original text. Display options do not modify the grammar, identifiers, source snippets or generated code.
 
-The authoritative message table is `source/i18n/messages.tsv`; run `python tools/embed_hareparse_i18n.py` to generate the static C++ table. Messages are embedded in the executable, and no language resource file is read at runtime. Make and CMake regenerate the embedded assets after messages or release scripts change; a build environment without Python can use the checked-in generated header, but after changing the assets you must first regenerate in an environment that has Python.
+The authoritative message table is `i18n/messages.tsv`; run `python tools/gen_i18n.py` to generate the static table `src/i18n_messages.rs`. Messages are embedded in the executable at compile time, and no language resource file is read at runtime. The generated file is checked in, so `cargo build` works without Python; after changing the table you must regenerate it in an environment that has Python and commit the result.
 
 ## Embedded Manual (`HareParse man`)
 
 The command line carries an **embedded manual**: the bodies of `doc/` and `doc/en/` are compressed at
-build time by `tools/embed_manual.py` into `source/src/manual_data.cpp`, and **no repository file is read
+build time by `tools/embed_manual.py` into `src/manual.rs`, and **no repository file is read
 at runtime** — the executable can be copied anywhere on its own and still be queried.
 
 ```sh
@@ -39,7 +39,7 @@ HareParse man --lang en 12        # body language: zh / en / ja / auto (auto-det
 | --- | --- |
 | Data source | `doc/*.md` + `doc/en/*.md` + `example/manifest.tsv`; `04-build-and-test.md` is **excluded** (it is this repository's own build and test log and should not ship with a compiler installed elsewhere) |
 | Re-embedding | after editing `doc/`, run `make -C source manual` (equivalent to `python tools/embed_manual.py`) and rebuild |
-| Size | about 1.3 MB of Markdown compressed by `library/lztext` to about 0.4 MB (ratio ≈ 0.29), producing a C++ byte array of roughly 2 MB |
+| Size | about 1.3 MB of Markdown; the C++ version compressed it with `library/lztext` to about 0.4 MB, while the Rust version embeds the raw text via `include_str!` (a slightly bigger binary, but no decompression path or compression toolchain) |
 | Bilingual pages | pages that have an English edition are marked `[en]` in the index, and the footer shows `来源：doc/<name>` / `英文版：doc/en/<name>`; the English body is used with `--lang en` or when the display language resolves to English |
 | Paging and colour | bodies longer than one screen page through `less -R` when `less` is available; no ANSI colour when output is redirected or `NO_COLOR` is set |
 | Exit codes | 0 = hit; 1 = target not found / search found nothing; 2 = bad arguments (same convention as `lsp --check`) |
@@ -86,14 +86,16 @@ Reading redirected UTF-8 text should explicitly use `Get-Content -Encoding UTF8 
 
 ## Python ZIP Release Script
 
-ZIP is a release operation, implemented by `tools/package_compiler.py` using the Python 3.11+ standard library; the C++ tools do not include ZIP algorithms. Package the two tools directly:
+ZIP is a release operation implemented by a Python 3.11+ script using the standard library only (the
+generator itself contains no ZIP algorithm). That script is embedded in the executable as
+`templates/package_compiler.py.tmpl`; `HareParse zip` releases it and runs it:
 
 ```sh
-python tools/package_compiler.py HareParse out dist/HareParse-windows-x64.zip --ui-lang zh
-python tools/package_compiler.py lepus out dist/lepus-windows-x64.zip --ui-lang ja
+HareParse zip                                   # package build/bin/HareParse(.exe)
+HareParse zip dist/HareParse-windows-x64.zip    # explicit output name
 ```
 
-The script reads `build/bin/HareParse(.exe)` or `lepus/lepus(.exe)` by default, and `--compiler FILE` can point to a different build. The output parent directory must exist; the default name includes the OS and architecture, and inside the repository Lepus also reads VERSION. The ZIP contains only the compiler executable for the current platform, not the host Python, C++ compiler or dynamic libraries. The embedded templates, standard library and messages remain stored in the executable.
+The script reads `build/bin/HareParse(.exe)` by default; use `--compiler FILE` to point at another build. The output parent directory must exist; the default name includes the OS and architecture, and inside the repository Lepus also reads VERSION. The ZIP contains only the compiler executable for the current platform, not the host Python, C++ compiler or dynamic libraries. The embedded templates, standard library and messages remain stored in the executable.
 
 HareParse additionally provides a thin entry point that extracts the same embedded Python script and passes argv through directly, without going through a shell:
 

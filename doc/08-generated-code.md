@@ -34,8 +34,8 @@ C99 产物（`--lang c`）默认 10 个文件（C++17 产物的清单见 §1.1�
 
 ### 1.1 目标语言：C++17（缺省）/ C99 / Python / C# / Rust / Go
 
-缺省目标是 C++17，产物是**另一套后端**（`source/src/code_gen_cpp17.cpp` +
-`source/templates/cpp17_*`）生成的，不是对 C 产物做文本改写：
+缺省目标是 C++17，产物是**另一套后端**（`src/code_gen_cpp17.rs` +
+`templates/cpp17_*`）生成的，不是对 C 产物做文本改写：
 
 | 文件 | 内容 |
 | --- | --- |
@@ -57,20 +57,20 @@ C++17 产物与 C99 产物的关系不是「一对一改名」，API 完全不�
 加 `--lang c`（或文法里写 `%lang c`）得到本文档其余小节描述的 C99 形态。文法依赖
 C++17 专有的东西时可以在文法里写 `%cpp_only`：再配 `--lang c` 会直接报错。
 
-`--lang python`（或 `%lang python`）是第三种：`source/src/code_gen_python.cpp` +
-`source/templates/python_*` 生成 `parser.py` / `main.py` 两个文件，不编译、不生成
+`--lang python`（或 `%lang python`）是第三种：`src/code_gen_python.rs` +
+`templates/python_*` 生成 `parser.py` / `main.py` 两个文件，不编译、不生成
 `Makefile`，语义值是任意 Python 对象——API 见 §10。`%code ... %endcode`
 的正文归一化后插在 `parser.py` 的 import 之后；`%value_type` / `%union` /
 `%namespace` 这些 C 专属写法**不支持**（写了在生成期直接报错），类名用
 `%class` / `--class` 改。
 
-`--lang csharp` 是第四种：`source/src/code_gen_csharp.cpp` + `source/templates/csharp_*` 生成
+`--lang csharp` 是第四种：`src/code_gen_csharp.rs` + `templates/csharp_*` 生成
 `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`——API 见 §12。这一档的
 语义值是「`%value_type` 原样填 / `%union` → 带成员字段的 `ParserValue` 类 /
 都不写 → `object`」三态；`%package` / `%import` / `%class_body` 三个指令
 对这一档生效。报错定位不用 `#line`，改成五处成对的注释行（§12.3）。
 
-`--lang rust` 是第五种：`source/src/code_gen_rust.cpp` + `source/templates/rust_*` 生成
+`--lang rust` 是第五种：`src/code_gen_rust.rs` + `templates/rust_*` 生成
 Cargo 工程（`Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`）——API、
 产物清单与「语义值必须满足 `Copy + Default + Debug`」这条硬约束见
 [`13-languages-and-products.md`](13-languages-and-products.md#rust-产物--lang-rust)。
@@ -82,7 +82,7 @@ Cargo 工程（`Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`�
 `--rust-lexer dfa` 时改用生成期 DFA 表、去掉 `regex` 依赖（不兼容的正则整份回退）——
 见 §14.4。
 
-`--lang go` 是第六种：`source/src/code_gen_go.cpp` + `source/templates/go_*` 生成一个
+`--lang go` 是第六种：`src/code_gen_go.rs` + `templates/go_*` 生成一个
 Go 模块（`go.mod` + `parser.go` / `token.go` / `main.go`）——API、产物清单与
 「`%union` 成员照 C 的声明写」这条口径见 §15。
 `%package`（module path）/ `%import`（import 块）/ `%class_body`（一组
@@ -572,7 +572,7 @@ C++17 产物没有这一段：内存全部由标准库管（见 §1.3），也�
 C99 产物里只有 `%tree` 的语法树由运行时分配：`ParserTree_T` 的节点与子数组走
 `malloc` / `realloc` / `free`，用 `Parser_TreeFree` 批量释放。想换成自己的
 内存池（静态池 / RTOS 堆 / 带统计的分配器），改
-`source/templates/c99_custom_tree_helpers.c.tmpl`、`c99_custom_lr_tree_body.c.tmpl`、
+`templates/c99_custom_tree_helpers.c.tmpl`、`c99_custom_lr_tree_body.c.tmpl`、
 里的这三处调用再重新生成即可。
 
 语义值的内存完全由用户负责：`ParserValue_T` 按值拷贝，运行时只把它在分析栈上
@@ -603,7 +603,7 @@ C99 产物里只有 `%tree` 的语法树由运行时分配：`ParserTree_T` 的�
 ### 6.1 `PARSER_MEMSET` / `PARSER_MEMCPY`：换掉生成代码里的 memset / memcpy
 
 生成代码里所有清零与拷贝都写成宏调用，宏本身在 `parser.h` 的 `#ifndef` 兜底段里
-（`source/templates/c99_parser_prologue.c.tmpl` 的 `__SEC_DEFINES__` 段）：
+（`templates/c99_parser_prologue.c.tmpl` 的 `__SEC_DEFINES__` 段）：
 
 ```c
 #ifndef PARSER_MEMSET
@@ -1097,7 +1097,7 @@ engine.tokenize("a + 12", tokens);                // %mode lex 时
 - `%package NAME` 生成文件级 `namespace NAME;`，`%import NAME` 生成
   `using NAME;`（`using` 一律排在 namespace 之前，这是 C# 的语法要求）；
 - 目标框架是 `net8.0`（生成目录里的 `parser.csproj` 可直接改；模板侧的值写在
-  `source/templates/csharp_csproj.xml.tmpl`，模板是纯静态的，没有占位符），只用标准库。
+  `templates/csharp_csproj.xml.tmpl`，模板是纯静态的，没有占位符），只用标准库。
 - `glr` 使用 `Dictionary<int, int>` 按输入位置与状态索引图结构栈；`earley` / `cyk`
   先判定原文法 / CNF 能否接受，再重建原产生式的所有语义结果或语法树。
   `runGlr` / `runGlrTree` 返回状态码，`glrResultCount` 与 `glrResult(i)` / `glrTree(i)`
@@ -1128,7 +1128,7 @@ C# 产物的词法器**不使用生成器自带的 DFA**，而是把正则原样
   「`(A|B)*` + 否定类永不匹配」的 DFA 构造坑**在 C# 产物上也不存在**。
 
 生成期校验与 Python 档同一套口径（见 §10.4 末段）：文法加载时用
-`source/src/regex_dfa.cpp` 验一遍，**只有 C99 把不通过当硬错误**；C# 产物把正则原样交给
+`src/regex_dfa.rs` 验一遍，**只有 C99 把不通过当硬错误**；C# 产物把正则原样交给
 .NET 的 `Regex`，自带编译器认不下时只打警告就照常生成。校验出来的 DFA 不再写进
 C# 产物。
 
@@ -1271,7 +1271,7 @@ Rust 产物的词法器**不使用生成器自带的 DFA**，而是把正则原�
   「`\b` 的含义不同」「分支长度不同的正则按分支顺序取匹配」对 Rust 同样适用，
   `05-grammar.md` 里记的那个 DFA 构造坑**在 Rust 产物上也不存在**。
 
-生成期校验与 Python 档同一套口径（见 §10.4 末段）：文法加载时用 `source/src/regex_dfa.cpp`
+生成期校验与 Python 档同一套口径（见 §10.4 末段）：文法加载时用 `src/regex_dfa.rs`
 验一遍，**只有 C99 把不通过当硬错误**；Rust 产物把正则原样交给 `regex`，自带编译器
 认不下时只打警告就照常生成。
 
@@ -1283,10 +1283,10 @@ Rust 产物的词法器**不使用生成器自带的 DFA**，而是把正则原�
 
 ### 14.5 生成器实现上的一条硬规矩
 
-`source/src/code_gen_rust.cpp` 是**「产物文本一律进模板」的样板**：全文没有 `replaceAll`，
+`src/code_gen_rust.rs` 是**「产物文本一律进模板」的样板**：全文没有 `replaceAll`，
 也没有一处 `out += "…"` 拼产物，C++ 侧只做「算表 / 算标志位 / 转义字符串字面量」；
 文案与排版（含表格的分隔符与缩进、多行正文的缩进）全部由 46 份
-`source/templates/rust_*.tmpl` 说了算。
+`templates/rust_*.tmpl` 说了算。
 
 ## 15. Go 产物（`--lang go`）
 
@@ -1408,14 +1408,14 @@ Go 产物的词法器**不使用生成器自带的 DFA**，而是把正则原样
   「没写任何正则」的产物里既没有正则表、也没有 `regexp` 这一行。
 
 生成期校验与 Python / Rust 档同一套口径（见 §10.4 末段）：文法加载时用
-`source/src/regex_dfa.cpp` 验一遍，**只有 C99 把不通过当硬错误**；Go 产物把正则原样交给
+`src/regex_dfa.rs` 验一遍，**只有 C99 把不通过当硬错误**；Go 产物把正则原样交给
 `regexp`，自带编译器认不下时只打警告就照常生成。
 
 ### 15.6 生成器实现
 
-`source/src/code_gen_go.cpp` 与 Rust 档同一套做法：全文没有 `replaceAll`、没有 `out += "…"`
+`src/code_gen_go.rs` 与 Rust 档同一套做法：全文没有 `replaceAll`、没有 `out += "…"`
 拼产物，产物片段一律走模板渲染（生成器只做「算表 / 算标志位 / 转义字符串字面量」）；
-文案与排版全部由 53 份 `source/templates/go_*.tmpl` 说了算。
+文案与排版全部由 53 份 `templates/go_*.tmpl` 说了算。
 
 ### C++17 LR 归约行号钩子
 

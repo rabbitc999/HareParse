@@ -18,11 +18,27 @@
    的流程用 `%code` / `%epilogue include` 内嵌进生成产物，`src/` 里不再手写解析驱动。
 4. **引用到的库各自拷一份进工程**（跟 Lepus、metro-lang 的做法一致）：工程要能单独
    克隆、单独构建，不依赖 `library/`；改副本时想清楚要不要一起改外面的原件（反之亦然）。
-5. **固化模板代码**：模板在构建期**内嵌成 C++ 源**（生成 `*_templates.cpp/.hpp`），
-   运行时不读磁盘模板，保证单文件可用。
-6. **完整文档注释**：头文件与 `.cpp` 的公开类型/函数都要中文 doc comment
-  （`@brief` / `@param` / `@return`），沿用仓库风格。
-7. 根 `doc/README.md` 挂索引；最后 `git add -A` → commit → `git push origin master`。
+5. **固化模板代码**：模板在构建期由 `include_str!` **内联进可执行文件**
+   （`tools/embed_templates.py` 生成 `src/templates_data.rs`），运行时不读磁盘模板，
+   保证单文件可用。
+6. **完整文档注释**：`src/` 里的公开类型/函数都要中文 doc comment（`///`，必要时
+   带 `# Errors` / `# Panics` 段），沿用仓库风格。
+7. **不 panic**：`src/` 里禁止 `unwrap()` / `expect()` / `panic!()`；出错一律返回
+   `Result<_, Error>`（`src/error.rs`），只有「生成器自身组装错了」才允许用
+   `expect_internal()` / `fatal_internal()` 兜底。
+8. 根 `doc/README.md` 挂索引；最后 `git add -A` → commit → `git push origin master`。
+
+## 构建与验证（本地与 CI 同一套）
+
+```sh
+sh build.sh          # cargo build --release，产物复制到 build/bin/HareParse(.exe)
+sh ci/run.sh         # 门禁：cargo build --release + cargo test
+sh ci/run.sh --lint  # 再加 cargo clippy --all-targets
+```
+
+改了 `templates/` / `i18n/messages.tsv` / `doc/` 之后要重跑对应的生成脚本
+（`tools/embed_templates.py` / `tools/gen_i18n.py` / `tools/embed_manual.py`），
+并把产物一起提交——它们在仓库里是**受版本控制的生成文件**。
 
 ## Git 提交信息（全仓库强制约束）
 

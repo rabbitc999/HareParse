@@ -1,0 +1,10 @@
+%mode ll1
+%lang python
+%class CalcParser
+%token NUM "123"
+%token PLUS "+"
+%start s
+s := a { $$ = $1; } ;
+a := NUM b { $$ = $2; } ;
+b := PLUS a { $$ = $2; }
+   | { $$ = 0; } ;

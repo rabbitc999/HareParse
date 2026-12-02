@@ -6,15 +6,15 @@
 `language-subsets/`、`pl0/`、`mini-lang/`、`english/`、`glr/`、`chart/`、
 `recovery/`、`modes/`、`lexer/`、`directives/`、`regex/`、`lepus/`，每个目录
 带一份 README.md 说明文件表与运行方式），逐个生成 + 编译一遍就能挡住大部分
-回归——`make -C source test-smoke` 会按
-[`example/manifest.tsv`](../example/manifest.tsv) 自动跑这一遍（对不上
-`example/<主题>/<名字>.expected` 就非零退出）；**`tools/smoke.sh` 目前是个「禁止跑冒烟测试」的桩**，
-这套验收现在要手工走（`tools/gen_all.sh` 全量重生成 + `tools/diff.sh` 比对 + 挑几份手工跑）。
+回归——按 [`example/manifest.tsv`](../example/manifest.tsv) 逐行「生成 → 该档编译 → 喂
+固定输入 → 比对 `example/<主题>/<名字>.expected`」一遍（两侧都做 CRLF → LF 归一化）。
+这一步现在是手工走的，姿势见 [`04-build-and-test.md`](04-build-and-test.md) §4；生成器
+自己那半（前端、分析、发射）由 `cargo test` 覆盖。
 它们同时也是文法写法的“活文档”：
 大多数示例用规则 `|` 分支写法。按 `manifest.tsv` 的覆盖是：C **37** 份、
-C++17 **43** 份、Python **20** 份、C# **18** 份、Rust **17** 份、Go **16** 份，
-六个完整后端合计 **151** 个（文法, 语言）组合；加上 Java / JS 的 DD、Earley、CYK
-样例后，全表共 **155** 个组合。GLR 例子列 C++17 / Python / C# / Rust / Go，
+C++17 **45** 份、Python **20** 份、C# **18** 份、Rust **17** 份、Go **16** 份，
+六个完整后端合计 **153** 个（文法, 语言）组合；加上 Java / JS 的 DD、Earley、CYK
+样例后，全表共 **157** 个组合。GLR 例子列 C++17 / Python / C# / Rust / Go，
 Earley / CYK 也覆盖 Go；其余语言限制与固定输入以 manifest 为准。
 
 ## 1. 表达式、分支与 LR 基础
@@ -279,8 +279,8 @@ printf "/* c1 */ 1+2 0x1F @tag #tag // c2" | ./parser_demo
 2. 需要额外的 C 状态（变量表、缓冲区……）就在 `%code ... %endcode` 里自己定义；
 3. `./build/bin/HareParse --grammar-file example/<主题>/<名字>.gram --out-dir /tmp/<名字>` 试生成；
 4. 在 [`example/manifest.tsv`](../example/manifest.tsv) 加一行
-   `<主题>/<名字><TAB>实测支持的档<TAB>固定输入`，并跑一次
-   `tools/smoke.sh capture`（**脚本目前是桩**，得先让它放行；或按 [`04-build-and-test.md`](04-build-and-test.md) §4
-   手工生成 + 编译 + 喂输入）生成同目录的 `example/<主题>/<名字>.expected`；
-5. `make -C source test-smoke` 应当变绿（**脚本目前是桩**，放行前按 §4 的手工姿势验），
-   `example/` 下漏写 manifest 的 `.gram` 会报 FAIL。
+   `<主题>/<名字><TAB>实测支持的档<TAB>固定输入`，并按
+   [`04-build-and-test.md`](04-build-and-test.md) §4 手工生成 + 编译 + 喂输入，把输出存成
+   同目录的 `example/<主题>/<名字>.expected`（按语言分开时用 `<名字>.<lang>.expected`）；
+5. 再按 §4 把这一步走一遍，输出与 `.expected` 逐字一致才算过；`example/` 下漏写清单的
+   `.gram` 也要补齐。

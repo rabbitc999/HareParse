@@ -1,0 +1,307 @@
+// HareParse 生成的 Lepus 解析器；本文件可独立编译。
+import std::regex;
+import std::parse;
+
+
+/** @brief 词法单元；offset 是输入中的字节偏移。 */
+struct ParserToken {
+    int64 kind; String text; int64 offset; float64 value;
+};
+/** @brief 保留的注释原文与 UTF-8 起始字节偏移（0 起）。 */
+struct ParserComment {
+    String text; int64 offset;
+};
+/** @brief 词法结果；成功时 Token 序列包含 END。 */
+struct ParserLexResult {
+    bool ok;
+    List<ParserToken> tokens;
+    List<ParserComment> comments;
+    String message;
+    int64 offset;
+};
+/** @brief 一条成功的派生。 */
+struct ParserAlternative {
+    float64 value;
+    String tree;
+};
+
+/** @brief 共享解析栈节点；归约节点保存延迟执行的子树。 */
+struct ParserDerivation {
+    int64 parent; int64 state; int64 depth;
+    int64 production; int64 token;
+    List<int64> children;
+};
+
+/** @brief 等待执行的一条 GLR 路径。 */
+struct ParserGlrBranch {
+    int64 head; int64 position;
+};
+/** @brief 解析结果；失败时 message 与 offset 指示首个错误。 */
+struct ParserResult {
+    bool ok; float64 value; String tree; String message; int64 offset;
+    List<ParserComment> comments;
+    List<ParserAlternative> alternatives;
+    bool truncated;
+};
+/** @brief 执行一条产生式的语义动作。
+ * @param production 产生式编号。@param values 从 $1 起的右部值。
+ * @return $$ 的值；缺省取 $1，空产生式取类型缺省值。
+ */
+float64 parserReduce(int64 production, List<float64> values) {
+    float64 result;
+    if (values.len() > 0) { result = values[0]; }
+    if (production == 0) {
+
+    }
+    if (production == 1) {
+result = values[0];
+    }
+    if (production == 2) {
+result = values[0];
+    }
+    if (production == 3) {
+result = values[0];
+    }
+
+    return result;
+}
+/** @brief 单次解析的独立状态，Parser 静态入口负责初始化。 */
+struct Parser {
+    List<ParserToken> tokens;
+    int64 position;
+    String message;
+    List<int64> lhs;
+    List<int64> starts;
+    List<int64> lengths;
+    List<int64> rhs;
+    List<String> names;
+    List<String> nontermNames;
+    List<ParserDerivation> derivations;
+
+    List<int64> actionOffsets;
+    List<int64> actionCommands;
+    List<int64> gotos;
+    /** @brief 返回当前位置的失败结果。@return 首个失败位置与原因。 */
+    ParserResult failure() {
+        ParserResult result; result.message = self.message;
+        result.offset = self.tokens[self.position].offset;
+        return result;
+    }
+    /** @brief 物化已接受的派生，按从左到右的后序执行语义动作。 */
+    ParserAlternative evaluateDerivation(int64 head) {
+        List<int64> visits = [head];
+        List<float64> values;
+        List<String> trees;
+        while (visits.len() > 0) {
+            int64 index = visits[visits.len() - 1]; visits.pop();
+            if (index >= 0) {
+                if (self.derivations[index].production < 0) {
+                    int64 token = self.derivations[index].token;
+                    values.push(self.tokens[token].value);
+                    trees.push(self.tokens[token].text);
+                } else {
+                    visits.push(0 - index - 1);
+                    for (int64 child in self.derivations[index].children) { visits.push(child); }
+                }
+            } else {
+                int64 production = self.derivations[0 - index - 1].production;
+                int64 count = self.lengths[production];
+                int64 start = values.len() - count;
+                List<float64> children;
+                String tree = "(" + self.nontermNames[self.lhs[production]];
+                int64 i = start;
+                while (i < values.len()) {
+                    children.push(values[i]); tree = tree + " " + trees[i];
+                    i = i + 1;
+                }
+                while (values.len() > start) { values.pop(); trees.pop(); }
+                values.push(parserReduce(production, children)); trees.push(tree + ")");
+            }
+        }
+        ParserAlternative result;
+        result.value = values[0]; result.tree = trees[0];
+        return result;
+    }
+
+
+
+
+    /** @brief 遍历 LR 冲突的候选路径，使用共享栈前缀。 */
+    ParserResult runGlr() {
+        ParserDerivation base;
+        self.derivations.push(base);
+        ParserGlrBranch initial;
+        List<ParserGlrBranch> pending = [initial];
+        ParserResult result;
+        int64 farthest = 0;
+        while (pending.len() > 0) {
+            ParserGlrBranch branch = pending[pending.len() - 1]; pending.pop();
+            if (branch.position > farthest) { farthest = branch.position; }
+            int64 token = self.tokens[branch.position].kind;
+            int64 cell = self.derivations[branch.head].state * 6 + token;
+            int64 first = self.actionOffsets[cell];
+            int64 slot = self.actionOffsets[cell + 1];
+            while (slot > first) {
+                slot = slot - 1;
+                int64 command = self.actionCommands[slot];
+                if (command == 2147483647) {
+                    ParserAlternative item = self.evaluateDerivation(branch.head);
+                    result.alternatives.push(item);
+                    if (!result.ok) {
+                        result.ok = true; result.value = item.value; result.tree = item.tree;
+                    }
+                } else {
+                    ParserDerivation node;
+                    ParserGlrBranch next;
+                    next.position = branch.position;
+                    node.parent = branch.head;
+                    if (command > 0) {
+                        node.state = command - 1;
+                        node.production = 0 - 1;
+                        node.token = branch.position;
+                        if (token != 5) { next.position = next.position + 1; }
+                    } else {
+                        node.production = 0 - command - 1;
+                        int64 count = self.lengths[node.production];
+                        while (count > 0) {
+                            node.children.push(node.parent);
+                            node.parent = self.derivations[node.parent].parent;
+                            count = count - 1;
+                        }
+                        node.state = self.gotos[self.derivations[node.parent].state * 3 +
+                            self.lhs[node.production]];
+                        if (node.state < 0) { continue; }
+                    }
+                    node.depth = self.derivations[node.parent].depth + 1;
+                    if (0 != 0 && node.depth >= 0) {
+                        result.truncated = true; continue;
+                    }
+                    next.head = self.derivations.len(); self.derivations.push(node); pending.push(next);
+                }
+            }
+        }
+        if (!result.ok) {
+            result.offset = self.tokens[farthest].offset;
+            result.message = "意外 Token: " + self.names[self.tokens[farthest].kind];
+            if (result.truncated) { result.message = "GLR 解析栈深度超限"; }
+        }
+        return result;
+    }
+
+    /** @brief 解析显式 Token 序列。
+     * @param input 以 END 结尾的序列，Token 值由调用方填写。@return 解析结果。
+     */
+    static ParserResult runTokens(List<ParserToken> input) {
+        Parser parser; parser.tokens = input;
+        parser.lhs = [0, 1, 1, 2];
+        parser.starts = [0, 1, 4, 5];
+        parser.lengths = [1, 3, 1, 1];
+        parser.rhs = [8, 7, 4, 7, 3, 7];
+        parser.names = ["STRING", "NUMBER", "VARIABLE", "ID", "OP", "END"];
+        parser.nontermNames = ["__glr_start", "e", "s"];
+        parser.actionOffsets = [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 9, 10];
+        parser.actionCommands = [4, 2147483647, 5, -4, -3, -3, 4, 5, -2, -2];
+        parser.gotos = [-1, 2, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 5, -1, -1, -1, -1];
+        ParserResult invalid;
+        if (input.len() == 0) { invalid.message = "缺少 END Token"; return invalid; }
+        int64 i = 0;
+        while (i < input.len()) {
+            if (input[i].kind < 0 || input[i].kind >= 6 ||
+                (input[i].kind == 5 && i != input.len() - 1)) {
+                invalid.message = "Token 编号或 END 位置无效"; invalid.offset = input[i].offset; return invalid;
+            }
+            i = i + 1;
+        }
+        if (input[input.len() - 1].kind != 5) { invalid.message = "缺少 END Token"; return invalid; }
+        return parser.runGlr();
+
+    }
+    /** @brief 最长匹配词法分析。
+     * @param text 完整输入文本。@return Token、保留注释和词法诊断。
+     */
+    static ParserLexResult tokenize(String text) {
+        List<String> patterns = ["^(?:a)", "^(?:\\+)", "^(?:[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)", "^(?:[A-Za-z_][A-Za-z0-9_]*)", "^(?:\"(?:[^\"\\\\]|\\\\.)*\")"];
+        List<int64> types = [3, 4, 1, 2, 0];
+        List<int64> orders = [0, 1, 100001, 100002, 100003];
+        List<Regex> rules;
+        for (String pattern in patterns) {
+            let compiled = Regex::compile(pattern);
+            if (compiled.isErr()) { ParserLexResult result; result.message = "正则表达式编译失败"; return result; }
+            rules.push(compiled.unwrap());
+        }
+        List<ParserToken> tokens;
+        List<ParserComment> comments;
+        String spaces = " \t\n\v\f\r";
+        int64 position = 0;
+        while (position < text.length()) {
+            String tail = text.substring(position);
+            int64 best = -1; int64 size = 0; int64 order = 2147483647;
+            int64 i = 0;
+            while (i < rules.len()) {
+                String matched = rules[i].capture(tail, 0);
+                if (matched.length() > size || (matched.length() > 0 && matched.length() == size && orders[i] < order)) {
+                    best = i; size = matched.length(); order = orders[i];
+                }
+                i = i + 1;
+            }
+            if (best < 0) {
+                if (spaces.contains(text.substring(position, 1))) { position = position + 1; }
+                else { ParserLexResult result; result.message = "无法识别的输入"; result.offset = position; result.comments = comments; result.tokens = tokens; return result; }
+            } else {
+                if (types[best] == -3) {
+                    ParserComment comment; comment.text = text.substring(position, size);
+                    comment.offset = position;
+                    comments.push(comment);
+                } else if (types[best] >= 0) {
+                    ParserToken token; token.kind = types[best]; token.offset = position;
+                    token.text = text.substring(position, size);
+                    if (token.kind == 1) {
+                        let parsed = Parse::parseFloat64(token.text);
+                        if (parsed.isOk()) { token.value = parsed.unwrap(); }
+                    }
+                    tokens.push(token);
+                }
+                position = position + size;
+            }
+        }
+        ParserToken end; end.kind = 5; end.offset = text.length(); tokens.push(end);
+        ParserLexResult result; result.ok = true; result.tokens = tokens; result.comments = comments;
+        return result;
+    }
+    /** @brief 分词并解析完整文本。 */
+    static ParserResult runText(String text) {
+        ParserLexResult lexical = Parser::tokenize(text);
+        if (!lexical.ok) {
+            ParserResult invalid; invalid.message = lexical.message;
+            invalid.offset = lexical.offset; invalid.comments = lexical.comments; return invalid;
+        }
+        List<ParserToken> tokens = lexical.tokens;
+        ParserResult result = Parser::runTokens(tokens);
+        result.comments = lexical.comments;
+        return result;
+    }
+    /** @brief 查询 Token 名称。
+     * @param kind 词法单元编号。@return 名称；编号无效时返回空串。
+     */
+    static String tokenName(int64 kind) {
+        List<String> names = ["STRING", "NUMBER", "VARIABLE", "ID", "OP", "END"];
+        if (kind < 0 || kind >= names.len()) { return ""; }
+        return names[kind];
+    }
+    /** @brief 查询 Token 编号，供 runTokens 调用方使用。
+     * @param name 文法终结符名称。@return 编号；未知名称返回 -1。
+     */
+    static int64 tokenKind(String name) {
+        List<String> names = ["STRING", "NUMBER", "VARIABLE", "ID", "OP", "END"]; int64 i = 0;
+        while (i < names.len()) { if (names[i] == name) { return i; } i = i + 1; }
+        return 0 - 1;
+    }
+};
+
+/** @brief 从标准输入读取一行并打印解析结果。 */
+void main() {
+    ParserResult result = Parser::runText(readLine());
+    if (!result.ok) { println("error at {}: {}", result.offset, result.message); panic(result.message); }
+    println("{}", result.value);
+
+}

@@ -64,7 +64,7 @@ Mermaid 只画能准确表达的 DFA，不会给上下文断言或反向引用�
 ## 回归
 
 ```sh
-tools/lock.sh build -j4
+cargo build --release
 python tests/regex_extended.py
 python tests/cpp_dfa_std.py
 ```

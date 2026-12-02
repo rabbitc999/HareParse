@@ -6,15 +6,16 @@ The target language of an example is determined by the manifest and the grammar 
 
 There are 52 grammars under `example/`, organized into themed subdirectories (`calculator/`, `data-formats/`,
 `language-subsets/`, `pl0/`, `mini-lang/`, `english/`, `glr/`, `chart/`, `recovery/`, `modes/`, `lexer/`,
-`directives/`, `regex/`, `lepus/`, each with a README.md listing its files and how to run them), and generating + compiling each one is enough to catch most regressions — `make -C source test-smoke` runs this pass automatically according to
-[`example/manifest.tsv`](../../example/manifest.tsv) (it exits non-zero if the output does not match
-`example/<topic>/<name>.expected`); **`tools/smoke.sh` is currently a stub that "forbids running smoke tests"**,
-so this acceptance pass now has to be done by hand (`tools/gen_all.sh` regenerates everything + `tools/diff.sh` compares + a few are run manually).
+`directives/`, `regex/`, `lepus/`, each with a README.md listing its files and how to run them), and generating + compiling each one is enough to catch most regressions — go through [`example/manifest.tsv`](../../example/manifest.tsv) row by row: generate, compile
+with that language slot, feed the fixed input, and compare against `example/<topic>/<name>.expected` (both
+sides normalised CRLF → LF). That loop is done by hand today; see
+[`04-build-and-test.md`](../04-build-and-test.md) §4. The generator side of things (front ends, analysis,
+emission) is covered by `cargo test`.
 They are also a "living document" of grammar style:
 most examples use the rule `|` branch form. According to `manifest.tsv` coverage there are: C **37**,
-C++17 **43**, Python **20**, C# **18**, Rust **17**, Go **16**,
-**151** (grammar, language) combinations across the six complete backends; after adding the Java / JS DD, Earley, CYK
-samples, the whole table has **155** combinations. GLR examples list C++17 / Python / C# / Rust / Go,
+C++17 **45**, Python **20**, C# **18**, Rust **17**, Go **16**,
+**153** (grammar, language) combinations across the six complete backends; after adding the Java / JS DD, Earley, CYK
+samples, the whole table has **157** combinations. GLR examples list C++17 / Python / C# / Rust / Go,
 and Earley / CYK also cover Go; the remaining language restrictions and fixed inputs follow the manifest.
 
 ## 1. Expressions, Branches and LR Basics

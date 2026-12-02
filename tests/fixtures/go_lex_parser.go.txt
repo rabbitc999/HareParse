@@ -1,0 +1,690 @@
+// parser.go —— LEX(词法模式) 解析器（Go 产物）
+//
+// 由 HareParse 自动生成，请勿手工修改。
+//
+// 目标语言是 Go（只用标准库；词法正则用标准库的 `regexp`，没有第三方依赖）：
+//   - 语义动作按 Go 表达式翻译：`$$` 写 `result.value`，`$1` 读
+//     `values[0]`（LR 归约）/ `values[1]`（LL 展开），与 C++17 / Python /
+//     C# / Rust 目标的展开方式一致；
+//   - 语义值类型由 `%value_type` 决定（原样填进产物）、`%union` 会生成一个
+//     带成员字段的结构体 `ParserValue`；两者都没写时是 `int64`；
+//   - `%code … %endcode` 的正文插在 import 之后（文件级；
+//     正文里**不要写 import**，要导入请用 `%import NAME`）；
+//   - `%class_body` … `%endbody` 的正文贴成一组 `func (p *Parser) …` 方法
+//     （Go 没有 class 这一层）；`%epilogue` 贴到本文件末尾；`%main` 替换
+//     main.go 的演示体；
+//   - 没有 `%destructor`（Go 的语义值由 GC 回收）；
+//   - 词法 / 语法表都是生成期算好的常量，运行时只做查表。
+//
+// 典型用法：
+//
+//	engine := NewParser()
+//	status := engine.RunText("1+2*3")
+//	if status == StatusOK {
+//		fmt.Println(engine.Result())
+//	} else {
+//		fmt.Println(engine.LastError())
+//	}
+//
+// ``%tree`` 文法（只做语法分析并生成具体语法树）：
+//
+//	if tree := NewParser().ParseTree("1+2*3"); tree != nil {
+//		tree.Print()
+//	}
+
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+
+
+
+// ============================================================
+// 状态码 / 容量常量（数值与其它目标一致）
+// ============================================================
+
+const (
+	StatusOK                 int32 = 0
+	StatusErrLexer           int32 = -22
+	StatusErrLexUnterminated int32 = -28
+	StatusErrLexChar         int32 = -29
+)
+
+// sParserMaxErrors 一次词法分析最多记录多少条错误（`%max_errors`）。
+const sParserMaxErrors = 8
+
+// sParserTerminalCount Token 个数（含 END）：与解析产物一致。
+const sParserTerminalCount = 6
+
+
+// sParserLexRulesText 固定字面量词法规则（按长度降序；sParserLexRulesBlank
+// 说明该字面量以空白 / \b 通配开头，跳空白时要先看它能不能命中）。
+var sParserLexRulesText = []string{
+	"123",
+}
+var sParserLexRulesType = []int32{
+	3,
+}
+var sParserLexRulesLength = []int32{
+	3,
+}
+var sParserLexRulesBlank = []int32{
+	0,
+}
+// sParserLexRulesOrder 词法声明序（%commit 与 Token 同长度时比较「谁先声明」）。
+var sParserLexRulesOrder = []int32{
+	0,
+}
+// sParserLexSkipChars 取 Token 前跳过的空白字符（%space；空串表示一个都不跳过）。
+var sParserLexSkipChars = " \t\n\u000b\u000c\r"
+// sParserRegexRes `%token regex` 声明的 Token 正则：与固定字面量一起做最长匹配，
+// 同长度时字面量优先（关键字不会被正则吃掉）。
+var sParserRegexRes = []*regexp.Regexp{
+	sParserLexCompileRegex("[A-Za-z_][A-Za-z0-9_]*"),
+}
+
+var sParserRegexTypes = []int32{
+	4,
+}
+
+var sParserRegexOrders = []int32{
+	1,
+}
+
+// sParserCommitRes `%commit` 声明的片段正则：与 `%token` 一起做最长匹配；
+// 同长度时按声明序，先声明优先（skip 命中直接丢掉）。
+var sParserCommitRes = []*regexp.Regexp{
+	sParserLexCompileRegex("//[^\\n]*"),
+}
+
+// sParserCommitTypes `%commit` 的类型名（缺省 "default"）。
+var sParserCommitTypes = []string{
+	"skip",
+}
+
+// sParserCommitSkips 命中即丢的 `%commit`（`skip` / `%trivia`）。
+var sParserCommitSkips = []bool{
+	true,
+}
+
+// sParserCommitOrders `%commit` 的词法声明序。
+var sParserCommitOrders = []int32{
+	2,
+}
+
+// commitAlias `%commit`/`%trivia` 类型到显示别名的映射；没有别名时返回空串。
+func commitAlias(kind string) string {
+	switch kind {
+	}
+	return ""
+}
+
+
+// StatusName 取状态码的名字（如 "Ok" / "ErrLexer"）。
+func StatusName(status int32) string {
+	switch status {
+	case StatusOK:
+		return "Ok"
+	case StatusErrLexer:
+		return "ErrLexer"
+	case StatusErrLexUnterminated:
+		return "ErrLexUnterminated"
+	case StatusErrLexChar:
+		return "ErrLexChar"
+	default:
+		return "Unknown"
+	}
+}
+
+// ParserError 一条词法错误。
+type ParserError struct {
+	// Code 错误码（`Status*` 或细分码）。
+	Code int32
+	// Line 行号（1 起）。
+	Line int32
+	// Column 列号（1 起）。
+	Column int32
+	// Message 说明文本。
+	Message string
+}
+
+// Error 实现 error 接口。
+func (e *ParserError) Error() string {
+	return e.String()
+}
+
+// String 取错误的可读文本。
+func (e *ParserError) String() string {
+	return fmt.Sprintf("第 %d 行第 %d 列：%s", e.Line, e.Column, e.Message)
+}
+
+// ParserCommit `%commit` 收集到的一条片段：行号 + 类型 + 原文。
+type ParserCommit struct {
+	// Line 片段起始行号（1 起）。
+	Line int32
+	// Type `%commit` 的类型名（缺省 "default"；skip 不进容器）。
+	Type string
+	// Text 匹配到的原文（含字面量本身）。
+	Text string
+	Column int32 // 起始列号（1 起）。
+	Offset int32 // UTF-8 字节偏移（0 起）。
+}
+
+// ParserLocation 输入里的一个位置：行 / 列（1 起）+ UTF-8 字节偏移（0 起）。
+type ParserLocation struct {
+	// Line 行号（1 起）。
+	Line int32
+	// Column 列号（1 起）。
+	Column int32
+	// Offset UTF-8 字节偏移（0 起）。
+	Offset int32
+}
+
+// ErrorFormatter 接收错误码、行号、列号、默认提示，返回替换文案。
+type ErrorFormatter func(code, line, column int32, message string) string
+
+// Parser `%mode lex` 的词法器：只有词法，没有分析表 / 分析栈 / 解析入口。
+type Parser struct {
+	errorFormatter ErrorFormatter
+	errors []*ParserError
+	input  []rune
+	// text 原始输入文本：词法正则走标准库的 `regexp`（以**字节**定位），
+	// 表里存的是 rune，所以这里再留一份原文给 sParserLexRegexMatch 用。
+	text    string
+	textPos int
+	line    int32
+	column  int32
+	bytePos int
+	lexeme  string
+	commits []ParserCommit
+}
+
+// NewParser 建一个词法器。
+func NewParser() *Parser {
+	return &Parser{line: 1, column: 1}
+}
+
+// Errors 本次词法分析累积的错误。
+func (p *Parser) Errors() []*ParserError {
+	return p.errors
+}
+
+// LastError 最近一条错误；没有错误时返回 nil。
+func (p *Parser) LastError() *ParserError {
+	if len(p.errors) == 0 {
+		return nil
+	}
+	return p.errors[len(p.errors)-1]
+}
+
+// Commits `%commit` 收集到的片段（按出现顺序；没写 %commit 时恒为空）。
+func (p *Parser) Commits() []ParserCommit {
+	return p.commits
+}
+
+// CurrentLocation 当前词法位置：行 / 列 1 起 + UTF-8 字节偏移（0 起）。
+func (p *Parser) CurrentLocation() ParserLocation {
+	return ParserLocation{
+		Line:   p.line,
+		Column: p.column,
+		Offset: int32(p.bytePos),
+	}
+}
+
+// SetErrorFormatter 设置错误提示函数；nil 恢复默认，配置跨解析保留。
+// formatter 不得重入当前实例；panic 由调用方处理。
+func (p *Parser) SetErrorFormatter(formatter ErrorFormatter) {
+	p.errorFormatter = formatter
+}
+
+func (p *Parser) appendError(item *ParserError) {
+	if p.errorFormatter != nil {
+		item.Message = p.errorFormatter(item.Code, item.Line, item.Column, item.Message)
+	}
+	p.errors = append(p.errors, item)
+}
+
+func (p *Parser) setError(code int32, line int32, column int32, message string) {
+	if len(p.errors) >= sParserMaxErrors {
+		return
+	}
+	p.appendError(&ParserError{
+		Code: code, Line: line, Column: column, Message: message,
+	})
+}
+
+// Tokenize 把 text 切成 Token 列表（末尾带一个 `TOKEN_END`）。
+//
+// 返回 (状态码, Token 列表)；状态码不是 StatusOK 时说明见 Errors()。
+func (p *Parser) Tokenize(text string) (int32, []Token) {
+	p.errors = nil
+	p.input = []rune(text)
+	p.text = text
+	p.textPos = 0
+	p.line = 1
+	p.column = 1
+	p.bytePos = 0
+	p.commits = nil
+	p.lexeme = ""
+	var tokens []Token
+	for {
+		item := NewTokenAt(TOKEN_INVALID, "", p.line, p.column)
+		status := p.lexNext(&item)
+		if status != StatusOK {
+			why := "词法解析失败"
+			code := StatusErrLexer
+			if status == StatusErrLexUnterminated {
+				why = "字符串没有闭合"
+				code = status
+			} else if status == StatusErrLexChar {
+				why = "认不出来的字符"
+				code = status
+			}
+			p.setError(code, item.Line, item.Column, why)
+			return status, tokens
+		}
+		tokens = append(tokens, item)
+		if item.Type == TOKEN_END {
+			break
+		}
+	}
+	return StatusOK, tokens
+}
+
+// peekRune 取输入里第 textPos+offset 个字符；越界返回 -1。
+func (p *Parser) peekRune(offset int) int32 {
+	index := p.textPos + offset
+	if index < 0 || index >= len(p.input) {
+		return -1
+	}
+	return int32(p.input[index])
+}
+
+func (p *Parser) readChar() rune {
+	ch := p.input[p.textPos]
+	p.textPos++
+	// UTF-8 字节偏移（与其它目标对齐）
+	p.bytePos += len(string(ch))
+	if ch == '\n' {
+		p.line++
+		p.column = 1
+	} else {
+		p.column++
+	}
+	return ch
+}
+
+// lexNext 取下一个词法单元。
+//
+// 顺序与 C 目标一致：跳过空白（`%space`）→ 双引号字符串 → `%token regex`
+// 与固定字面量一起做最长匹配（字面量优先）→ 数字 → 标识符。
+func (p *Parser) lexNext(item *Token) int32 {
+	// %commit 命中时是「吃掉这段原文（收进容器或丢掉）再继续取 Token」，
+	// 不是 Token，所以整段套一个循环。
+	for {
+		for sParserLexIsSkipChar(p.peekRune(0)) {
+			// 空白也可能是 Token（%token NL "\n" / %token SP "\b"）：
+			// 命中以空白开头的字面量就停手，交给词法匹配
+			if sParserLexBlankRuleHit(p.input, p.textPos) {
+				break
+			}
+			p.readChar()
+		}
+		// 位置在跳完空白之后再定（与其它目标的列号一致）
+		item.Line = p.line
+		item.Column = p.column
+		item.Offset = int32(p.bytePos)
+		if p.peekRune(0) < 0 {
+			item.Type = TOKEN_END
+			return StatusOK
+		}
+
+		// 内建双引号字符串：词法阶段完成反转义，结果就是语义值。
+		if p.peekRune(0) == '"' {
+			p.lexeme = ""
+			p.readChar()
+			for p.peekRune(0) >= 0 && p.peekRune(0) != '"' {
+				ch := p.readChar()
+				if ch == '\\' {
+					escaped := p.readChar()
+					switch escaped {
+					case 'n':
+						ch = '\n'
+					case 'r':
+						ch = '\r'
+					case 't':
+						ch = '\t'
+					case '\\':
+						ch = '\\'
+					case '"':
+						ch = '"'
+					default:
+						return StatusErrLexer
+					}
+				}
+				p.lexeme += string(ch)
+			}
+			if p.peekRune(0) != '"' {
+				return StatusErrLexUnterminated
+			}
+			p.readChar()
+			item.Type = TOKEN_STRING
+			item.Text = p.lexeme
+			item.Value = valueFromText(TOKEN_STRING, p.lexeme)
+			return StatusOK
+		}
+
+
+		// 固定字面量与 %token regex 一起做最长匹配，字面量优先。
+		bestLength := 0
+		bestKind := TOKEN_INVALID
+		bestFromRegex := false
+		bestWildcard := false
+		bestText := ""
+		bestOrder := int32(0)
+		matchStart := p.textPos
+		for ruleIndex := 0; ruleIndex < len(sParserLexRulesText); ruleIndex++ {
+			ruleText := []rune(sParserLexRulesText[ruleIndex])
+			ruleLength := int(sParserLexRulesLength[ruleIndex])
+			if len(ruleText) == 0 {
+				continue
+			}
+			if !sParserLexRuleHit(ruleText, p.input, matchStart) {
+				continue
+			}
+			last := ruleText[len(ruleText)-1]
+			next := p.peekRune(ruleLength)
+			if sParserIsWord(int32(last)) && sParserIsWord(next) {
+				continue
+			}
+			if ruleLength > bestLength {
+				bestLength = ruleLength
+				bestKind = sParserLexRulesType[ruleIndex]
+				bestFromRegex = false
+				bestWildcard = sParserLexRulesBlank[ruleIndex] == 1
+				bestText = sParserLexRulesText[ruleIndex]
+				bestOrder = sParserLexRulesOrder[ruleIndex]
+			}
+		}
+		for regexIndex := 0; regexIndex < len(sParserRegexRes); regexIndex++ {
+			matched := sParserLexRegexMatch(sParserRegexRes[regexIndex], p.text, p.bytePos)
+			if matched > bestLength {
+				bestLength = matched
+				bestKind = sParserRegexTypes[regexIndex]
+				bestFromRegex = true
+				bestOrder = sParserRegexOrders[regexIndex]
+			}
+		}
+
+		// %commit：与 Token 规则共用一份最长匹配；同长度时按声明序，
+		// 先声明优先（skip 命中不算 Token，直接丢掉）。
+		commitLength := 0
+		commitIndex := 0
+		for index := 0; index < len(sParserCommitRes); index++ {
+			matched := sParserLexRegexMatch(sParserCommitRes[index], p.text, p.bytePos)
+			if matched > commitLength {
+				commitLength = matched
+				commitIndex = index
+			}
+		}
+		if commitLength != 0 &&
+			(commitLength > bestLength ||
+				(commitLength == bestLength &&
+					(bestKind == TOKEN_INVALID ||
+						sParserCommitOrders[commitIndex] < bestOrder))) {
+			if !sParserCommitSkips[commitIndex] &&
+				(len(p.commits) == 0 || p.commits[len(p.commits)-1].Offset < item.Offset) {
+				p.commits = append(p.commits, ParserCommit{
+					Line: item.Line, Column: item.Column, Offset: item.Offset,
+					Type: sParserCommitTypes[commitIndex],
+					Text: string(p.input[matchStart : matchStart+commitLength]),
+				})
+			}
+			for index := 0; index < commitLength; index++ {
+				p.readChar()
+			}
+			continue
+		}
+		if bestKind != TOKEN_INVALID {
+			for index := 0; index < bestLength; index++ {
+				p.readChar()
+			}
+			item.Type = bestKind
+			if bestFromRegex || bestWildcard {
+				p.lexeme = string(p.input[matchStart : matchStart+bestLength])
+				item.Text = p.lexeme
+			} else {
+				item.Text = bestText
+			}
+			item.Value = valueFromText(item.Type, item.Text)
+			return StatusOK
+		}
+
+
+		// 小数点和指数决定浮点，后缀 d 决定 double；后缀 u 只用于整数。
+		if sParserIsDigit(p.peekRune(0)) ||
+			(p.peekRune(0) == '.' && sParserIsDigit(p.peekRune(1))) {
+			numberStart := p.textPos
+			hasDot := false
+			hasExponent := false
+			suffix := rune(0)
+			for sParserIsDigit(p.peekRune(0)) {
+				p.readChar()
+			}
+			if p.peekRune(0) == '.' {
+				hasDot = true
+				p.readChar()
+				for sParserIsDigit(p.peekRune(0)) {
+					p.readChar()
+				}
+			}
+			if p.peekRune(0) == 'e' || p.peekRune(0) == 'E' {
+				hasExponent = true
+				p.readChar()
+				if p.peekRune(0) == '+' || p.peekRune(0) == '-' {
+					p.readChar()
+				}
+				if !sParserIsDigit(p.peekRune(0)) {
+					return StatusErrLexer
+				}
+				for sParserIsDigit(p.peekRune(0)) {
+					p.readChar()
+				}
+			}
+			if sParserIsAlpha(p.peekRune(0)) {
+				suffix = p.readChar()
+			}
+			if sParserIsAlpha(p.peekRune(0)) {
+				return StatusErrLexer
+			}
+			lexeme := string(p.input[numberStart:p.textPos])
+			if suffix != rune(0) {
+				lexeme = lexeme[:len(lexeme)-1]
+			}
+			var numberLong int64
+			var numberDouble float64
+			isFloat := false
+			ok := false
+			switch {
+			case suffix == 'u' || suffix == 'U':
+				if hasDot || hasExponent {
+					return StatusErrLexer
+				}
+				if value, err := strconv.ParseInt(lexeme, 10, 64); err == nil {
+					if value >= 0 && value <= 0xFFFFFFFF {
+						numberLong = value
+						ok = true
+					}
+				}
+			case suffix == 'd' || suffix == 'D':
+				if !hasDot && !hasExponent {
+					return StatusErrLexer
+				}
+				if value, err := strconv.ParseFloat(lexeme, 64); err == nil {
+					numberDouble = value
+					isFloat = true
+					ok = true
+				}
+			case suffix != rune(0):
+				return StatusErrLexer
+			case hasDot || hasExponent:
+				if value, err := strconv.ParseFloat(lexeme, 64); err == nil {
+					numberDouble = value
+					isFloat = true
+					ok = true
+				}
+			default:
+				if value, err := strconv.ParseInt(lexeme, 10, 64); err == nil {
+					if value >= -2147483648 && value <= 2147483647 {
+						numberLong = value
+						ok = true
+					}
+				}
+			}
+			if !ok {
+				return StatusErrLexer
+			}
+			p.lexeme = lexeme
+			item.Type = TOKEN_NUMBER
+			item.Text = lexeme
+			number := float64(numberLong)
+			if isFloat {
+				number = numberDouble
+			}
+			item.Value = valueFromNumber(number, isFloat)
+			return StatusOK
+		}
+
+
+		// 标识符：没有 %identifier 时的内建 C 风格规则。
+		if sParserIsAlpha(p.peekRune(0)) || p.peekRune(0) == '_' {
+			identStart := p.textPos
+			for sParserIsWord(p.peekRune(0)) {
+				p.readChar()
+			}
+			p.lexeme = string(p.input[identStart:p.textPos])
+			item.Type = TOKEN_VARIABLE
+			item.Text = p.lexeme
+			item.Value = valueFromText(TOKEN_VARIABLE, p.lexeme)
+			return StatusOK
+		}
+
+
+		// 一条规则都没命中：认不出来的字符（细分码，与其它目标一致）
+		return StatusErrLexChar
+	}
+}
+
+
+// ============================================================
+// 模块级辅助函数（词法 / 语义值转换 / 关键字表）
+// ============================================================
+
+// sParserBlankWildcard 字面量里的 `\b` 占位符（生成期写成 0x1F）：
+// 命中任意一个空白字符。
+const sParserBlankWildcard rune = '\u001f'
+
+func sParserIsDigit(ch int32) bool {
+	return ch >= '0' && ch <= '9'
+}
+
+func sParserIsAlpha(ch int32) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+func sParserIsAlnum(ch int32) bool {
+	return sParserIsAlpha(ch) || sParserIsDigit(ch)
+}
+
+func sParserIsWord(ch int32) bool {
+	return sParserIsAlnum(ch) || ch == '_'
+}
+
+func sParserIsSpace(ch int32) bool {
+	switch ch {
+	case ' ', '\t', '\n', '\v', '\f', '\r':
+		return true
+	}
+	return false
+}
+// sParserLexCompileRegex 编译一条词法正则（`%token regex` / `%identifier` / `%commit`）。
+//
+// 文法里的正则生成期已经校验过一遍（没通过时是生成期警告），这里是**目标语言
+// 自己**的判断：真有问题就 panic 出来，省得对着「词法单元对不上」查半天。
+func sParserLexCompileRegex(pattern string) *regexp.Regexp {
+	return regexp.MustCompile(pattern)
+}
+
+// sParserLexRegexMatch 用标准库的 `regexp` 从 start（**UTF-8 字节偏移**）起匹配，
+// 返回匹配到的**字符数**（0 = 当前位置匹配不上）。
+//
+// `FindStringIndex` 是从 start 往后找、不锚定，所以要确认命中真的从 start 开始；
+// 最长前缀的语义靠表达式自己的贪婪量词，与 C99 的 DFA 表、C++17 的 `std::regex` /
+// Python 的 `re` / C# 的 `Regex` / Rust 的 `regex` 是同一套口径。
+func sParserLexRegexMatch(re *regexp.Regexp, text string, start int) int {
+	if (re == nil) || (start < 0) || (start > len(text)) {
+		return 0
+	}
+	loc := re.FindStringIndex(text[start:])
+	if loc == nil || loc[0] != 0 {
+		return 0
+	}
+	return len([]rune(text[start : start+loc[1]]))
+}
+// sParserLexRuleHit 固定字面量命中判断（规则里的 0x1F 是 `\b`）。
+func sParserLexRuleHit(rule []rune, text []rune, start int) bool {
+	for offset, ch := range rule {
+		code := int32(-1)
+		if (start + offset) < len(text) {
+			code = int32(text[start+offset])
+		}
+		if ch == sParserBlankWildcard {
+			if !sParserIsSpace(code) {
+				return false
+			}
+		} else if code != int32(ch) {
+			return false
+		}
+	}
+	return true
+}
+
+// sParserLexBlankRuleHit 当前位置能不能开始一个以空白 / `\b` 通配开头的固定字面量。
+func sParserLexBlankRuleHit(text []rune, start int) bool {
+	for index := 0; index < len(sParserLexRulesBlank); index++ {
+		if sParserLexRulesBlank[index] == 1 &&
+			sParserLexRuleHit([]rune(sParserLexRulesText[index]), text, start) {
+			return true
+		}
+	}
+	return false
+}
+
+// sParserLexIsSkipChar 这个字符在取 Token 前要不要跳过（`%space` 决定的空白集合）。
+func sParserLexIsSkipChar(ch int32) bool {
+	return ch >= 0 && strings.ContainsRune(sParserLexSkipChars, rune(ch))
+}
+
+
+// valueFromText 把 Token 词素转成语义值（按 %value_type / %union 生成）。
+func valueFromText(kind int32, text string) int64 {
+	_, _ = kind, text
+	var zero int64
+	return zero
+}
+
+// valueFromNumber 把数字词素转成语义值（按 %value_type / %union 生成）。
+func valueFromNumber(number float64, isFloat bool) int64 {
+	_ = isFloat
+	return int64(number)
+}
+
+
+
+
+

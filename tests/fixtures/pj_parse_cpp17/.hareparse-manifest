@@ -1,0 +1,12 @@
+# HareParse generated files v1
+CMakeLists.txt
+Makefile
+RESULT.md
+app_main.cpp
+app_parser.cpp
+app_parser.hpp
+mermaid/grammar.html
+mermaid/grammar.mmd
+mermaid/index.html
+mermaid/lexer.html
+mermaid/lexer.mmd

@@ -7,13 +7,13 @@
 `Project::generateParserProject(ProjectRequest)` 决定产物清单，再按目标语言逐个调用
 `CodeGenC99` / `CodeGenCpp17` / `CodeGenPython` / `CodeGenCsharp` / `CodeGenRust` /
 `CodeGenGo` 生成完整后端内容；DD/Earley/CYK 专用的 Java、JS 则由 `CodeGenJava` /
-`CodeGenJs` 与共用的 `code_gen_narrow.cpp` 生成，最后交给
+`CodeGenJs` 与共用的 `src/code_gen_narrow.rs` 生成，最后交给
 `Project::writeParserProject` 建目录写文件。
 `ProjectRequest` 把文法、词法、分析结果、优先级、`%code ... %endcode` 用户代码、
 `%value_type` 声明的语义值类型、`%union`、`%copy` 列表等一次性传进来
-（见 `source/include/HareParse/project.hpp`）。
+（见 `src/project.rs`）。
 
-产物清单写死在 `source/src/project.cpp`：
+产物清单写死在 `src/project.rs`：
 
 ```cpp
 const std::vector<std::string> k_projectFiles = {
@@ -44,7 +44,7 @@ const std::vector<std::string> k_projectFiles = {
 
 ## 2. 模板内联
 
-产物里的每一段 C 代码、`Makefile`、`RESULT.md` 骨架都在 `source/templates/`
+产物里的每一段 C 代码、`Makefile`、`RESULT.md` 骨架都在 `templates/`
 （**共 384 份，全部 `.tmpl`**）：
 
 - **`.tmpl`** —— `library/template` 模板引擎的格式（`{{ 变量 }}` / `{% if %}` /
@@ -66,7 +66,7 @@ const std::vector<std::string> k_projectFiles = {
 
 两者按「去掉后缀的名字」共享同一个键（`Utils::loadTemplate("RESULT.md")` 两种
 后缀都命中，同名时 `.tmpl` 优先并打一句提醒）。构建期由
-`tools/embed_templates.py` 把它们生成为 `source/src/templates_data.cpp`：
+`tools/embed_templates.py` 把它们生成为 `src/templates_data.rs`：
 
 - 按文件名排序，去掉后缀作为 key（同名时 `.tmpl` 覆盖 `.template`）；
 - 用原始字符串字面量 `R"PGX(...)PGX"` 存内容，并断言内容里不含 `)PGX"`；
@@ -74,10 +74,10 @@ const std::vector<std::string> k_projectFiles = {
 
 运行期 `Utils::loadTemplate(name)` 先查内联表，再用
 `SCRIPT_ENGINE_TEMPLATES=<目录>` 覆盖（开发时可直接读磁盘模板，不必重新内联）。
-`source/src/templates_data.cpp` 是生成文件，不要手改；改了模板后跑：
+`src/templates_data.rs` 是生成文件，不要手改；改了模板后跑：
 
 ```sh
-python3 tools/embed_templates.py     # 等价于 make -C source templates
+python3 tools/embed_templates.py
 ```
 
 ## 3. 占位符与分段
@@ -92,13 +92,13 @@ python3 tools/embed_templates.py     # 等价于 make -C source templates
       只剩 C 后端还在用这套。
 - **`.tmpl`（模板引擎格式）**：模板自己写 `{{ 名字 }}` 取值、`{% if %}` 分支、
   `{% for %}` 循环、`{% include "名字" %}` 拼片段，生成器只把数据摆成「名字 → 值」
-  （`source/src/project.cpp` include 了 `template/engine.hpp`，走 `tmpl::renderValues` /
+  （`src/project.rs` include 了 `template/engine.hpp`，走 `tmpl::renderValues` /
   `tmpl::encode`；`{% include %}` 的片段表是 `tmpl::renderValues` 的第三个实参）。
   产物里要写目标语言自己的 `{{` / `}}`（例如注释里的 `%code ... %endcode`）时包进
   `{% raw %}…{% endraw %}`，否则会被当成变量标签吃掉；块标签独占一行时整行删除，
   所以模板里不用为了少一行空行去写 `{% if %}` 的同行变体。
 
-**共用部分（`source/src/code_gen.cpp`）也有三份片段模板**——各档后端都要用的那几段
+**共用部分（`src/code_gen.rs`）也有三份片段模板**——各档后端都要用的那几段
 C/C++ 代码不再以字符串字面量的形式写在 C++ 里：
 
 | 模板 | 渲染出来的东西 | 用到的引擎特性 |
@@ -107,9 +107,9 @@ C/C++ 代码不再以字符串字面量的形式写在 C++ 里：
 | `code_gen_line_back.txt.tmpl` | 「恢复行」`#line <下一行> "<产物名>"`（`resolveLineDirectives`） | `{{ }}` |
 | `code_gen_section_marker.txt.tmpl` | 分段标记 `__SEC_<名字>_<BEGIN/END>__`（`sectionMarker`） | `{{ }}` |
 
-`code_gen_action_cases.cpp.tmpl` 的 `cases` 是**对象数组**：`source/src/code_gen.cpp` 里的
+`code_gen_action_cases.cpp.tmpl` 的 `cases` 是**对象数组**：`src/code_gen.rs` 里的
 `ActionCase` 用 `TEMPLATE_MODEL(...)` 绑了 `id` / `has_line` / `line` / `empty` /
-`action` 五个字段，模板里写 `{{ c.id }}`、`{% if c.has_line %}`。这是 `source/src/` 里
+`action` 五个字段，模板里写 `{{ c.id }}`、`{% if c.has_line %}`。这是 `src/` 里
 第一处用上「模型类 + `{% for %}`」的地方（其余产物模板传的都是现成的字符串或
 `tmpl::encode` 出来的数组）。
 
@@ -119,7 +119,7 @@ C/C++ 代码不再以字符串字面量的形式写在 C++ 里：
   *之后*、属于循环体外，每轮之间就会少一个分隔换行；要让 `{% endfor %}` 独占一行
   （整行删除）才有「每轮以换行收尾」的效果。
 - **片段模板的结尾换行**：模板文件按惯例以换行收尾，而片段是**插进别的产物当值**
-  用的，多带一个换行就多一行，所以渲染完要把结尾的换行收掉——`code_gen.cpp` 里
+  用的，多带一个换行就多一行，所以渲染完要把结尾的换行收掉——`src/code_gen.rs` 里
   统一走 `renderValueTemplate()`（渲染 + 收掉结尾换行）。
 
   替换顺序有讲究：占位符名字互为前缀时（例如 `__CUSTOM_LR_LOOP_TREE_ACCEPT__` 与
@@ -420,26 +420,26 @@ C 的 `#line` 完全一致：
 
 ## 7. 生成 `Makefile` / `CMakeLists.txt` 与 `RESULT.md`
 
-- `source/templates/Makefile_custom.tmpl`（C）与 `Makefile_custom_cpp17.tmpl`
+- `templates/Makefile_custom.tmpl`（C）与 `Makefile_custom_cpp17.tmpl`
   （C++17）：`make` 出 `libparser.a` + `parser_demo`；另有 `lib` / `demo` /
   `run` / `clean`；演示程序从标准输入读一行，所以 `make run` 更常用
   `make run < 输入.txt`（`ARGS` 仍会当 argv 传下去）。模板里 `LIB_SRCS` /
   `HDRS` 用 `{% for %}` 展开 `%copy` 拷进来的文件、`parser_user.h` 用
   `{% if user_header %}` 决定要不要，生成器不再对 Makefile 做「找行尾追加」
   这类字符串手术。
-- `source/templates/CMakeLists_custom.txt.tmpl`：
+- `templates/CMakeLists_custom.txt.tmpl`：
   与 Makefile 等价的一套 CMake 目标（`parser` 静态库 + `parser_demo`），
   由 `generatorCMakeCustom` 生成；`%copy` 的源文件由 `{% for %}` 展开进
   `add_library`。两份 CMake 模板末尾都给 MSVC 加 `/utf-8`
   （`target_compile_options(parser|parser_demo PRIVATE /utf-8)`）：产物源码
   是 UTF-8，MSVC 不加这个开关会按当前代码页（简体中文是 GBK/936）解码，
   产物里的中文字符串字面量会在编译期被读坏（C2001）。
-- `source/templates/Makefile_custom_cpp17.tmpl` / `CMakeLists_custom_cpp17.txt.tmpl`：
+- `templates/Makefile_custom_cpp17.tmpl` / `CMakeLists_custom_cpp17.txt.tmpl`：
   目标语言为 C++17 时的构建脚本（`CXXFLAGS = -std=c++17`，`LIB_SRCS` 只有
   `parser.cpp`，头文件 `parser.hpp` / `parser_user.h`），由
   `generatorMakefileCpp17` / `generatorCMakeCpp17` 生成，产物名按 `%namespace`
   前缀替换。
-- `source/templates/RESULT.md.tmpl`：生成信息表、产物清单、各可选小节、冲突消解与
+- `templates/RESULT.md.tmpl`：生成信息表、产物清单、各可选小节、冲突消解与
   未消解冲突；产物清单用 `{% for file in product_files %}` 展开，末尾的
   「文法分析报告」（`{{ report }}`）由 `{% if full_report %}` 把着，只有
   `--full-report` 时才输出（见 [`08-generated-code.md`](08-generated-code.md#17-resultmd默认简化版)）。
@@ -472,8 +472,8 @@ C++17 产物**不是**对 C 产物做文本改写，而是**另一套模板 + �
 
 | 层 | C99（`--lang c`） | C++17（缺省，`--lang cpp17`） |
 | --- | --- | --- |
-| 后端 | `source/src/code_gen_c99.cpp`（`CodeGenC99`） | `source/src/code_gen_cpp17.cpp`（`CodeGenCpp17`） |
-| 模板 | `source/templates/c99_*.tmpl`（模板引擎格式） | `source/templates/cpp17_*.tmpl`（68 份，模板引擎格式） |
+| 后端 | `src/code_gen_c99.rs`（`CodeGenC99`） | `src/code_gen_cpp17.rs`（`CodeGenCpp17`） |
+| 模板 | `templates/c99_*.tmpl`（模板引擎格式） | `templates/cpp17_*.tmpl`（68 份，模板引擎格式） |
 | 产物 | `parser.h` / `parser.c` / `parser_token.*` / `parser_table.c` / `main.c` / `parser_user.h` | `parser.hpp` / `parser.cpp` / `main.cpp` / `parser_user.h` |
 | 公开 API | `Parser_RunText` / `ParserError_T` / `ParserTree_T` | `Parser::Engine::runText` / `Parser::Error` / `Parser::Tree`（+ C 名字的兼容层） |
 | 构建脚本 | `Makefile_custom.tmpl` / `CMakeLists_custom.txt.tmpl` | `Makefile_custom_cpp17.tmpl` / `CMakeLists_custom_cpp17.txt.tmpl` |
@@ -498,7 +498,7 @@ C++17 产物**不是**对 C 产物做文本改写，而是**另一套模板 + �
   `kGoto` / `kLexRules` / `kRegexDfas` …），与 C 目标同一份生成期数据；
 - **不支持自定义分配器**：没有 `PARSER_USER_*` 释放钩子，语义值按值拷贝，语法树
   的所有权是 `std::unique_ptr`，析构函数就是释放；
-- **兼容层**（`source/templates/cpp17_compat.hpp.tmpl`）：命名空间里额外提供
+- **兼容层**（`templates/cpp17_compat.hpp.tmpl`）：命名空间里额外提供
   `PARSER_OK` / `PARSER_ERR_*` / `PARSER_MAX_*`、`ParserError_T`、
   `Parser_RunText` / `Parser_Run` / `Parser_GetLastError` / `Parser_GetError`，
   底层共用一个进程级 `Engine`（**非线程安全**）。这样 `%main` / `%epilogue` 里
@@ -506,7 +506,7 @@ C++17 产物**不是**对 C 产物做文本改写，而是**另一套模板 + �
 
 ### 8.2 词法与行动序列的生成方式
 
-- 词法块（`source/templates/cpp17_lexer*.tmpl`）与 C 目标的块一一对应，但用
+- 词法块（`templates/cpp17_lexer*.tmpl`）与 C 目标的块一一对应，但用
   `std::string_view` 切片、`std::isdigit(static_cast<unsigned char>(...))` 这类
   C++ 写法；固定字面量走 `kLexRules`，`%token regex` / `%identifier` / `%commit`
   走标准库 `<regex>`（`kRegexRes` / `kIdentifierRe` / `kCommitRes` +
@@ -540,8 +540,8 @@ C++17 产物**不是**对 C 产物做文本改写，而是**另一套模板 + �
 ```
 
 命令行 `--lang c`（或 `%lang c`）会被拦下来报错，避免有人误以为 C 产物也能编过。
-指令解析与校验在 `source/src/grammar_loader.cpp`（`GrammarConfig::cppOnly`），命令行
-拦截在 `source/src/main.cpp`。
+指令解析与校验在 `src/grammar_loader.rs`（`GrammarConfig::cppOnly`），命令行
+拦截在 `src/cli.rs`。
 
 ### 8.5 C/C++ 接口命名风格
 
@@ -570,8 +570,8 @@ Python 产物最直接的用途是**给文法做快速分析**：不用装编译
 
 | 层 | C99（`--lang c`） | C++17（缺省） | Python（`--lang python`） | C#（`--lang csharp`） | Rust（`--lang rust`） | Go（`--lang go`） |
 | --- | --- | --- | --- | --- | --- | --- |
-| 后端 | `source/src/code_gen_c99.cpp`（`CodeGenC99`） | `source/src/code_gen_cpp17.cpp` | `source/src/code_gen_python.cpp`（`CodeGenPython`） | `source/src/code_gen_csharp.cpp`（`CodeGenCsharp`） | `source/src/code_gen_rust.cpp`（`CodeGenRust`） | `source/src/code_gen_go.cpp`（`CodeGenGo`） |
-| 模板 | `source/templates/c99_*`（`.tmpl`，50 份） | `source/templates/cpp17_*`（`.tmpl`，68 份） | `source/templates/python_*`（`.tmpl`，51 份） | `source/templates/csharp_*`（`.tmpl`，49 份） | `source/templates/rust_*`（`.tmpl`，53 份） | `source/templates/go_*`（`.tmpl`，53 份） |
+| 后端 | `src/code_gen_c99.rs`（`CodeGenC99`） | `src/code_gen_cpp17.rs` | `src/code_gen_python.rs`（`CodeGenPython`） | `src/code_gen_csharp.rs`（`CodeGenCsharp`） | `src/code_gen_rust.rs`（`CodeGenRust`） | `src/code_gen_go.rs`（`CodeGenGo`） |
+| 模板 | `templates/c99_*`（`.tmpl`，50 份） | `templates/cpp17_*`（`.tmpl`，68 份） | `templates/python_*`（`.tmpl`，51 份） | `templates/csharp_*`（`.tmpl`，49 份） | `templates/rust_*`（`.tmpl`，53 份） | `templates/go_*`（`.tmpl`，53 份） |
 | 产物 | 10 个文件 + `Makefile` / `CMakeLists.txt` | `parser.hpp` / `parser.cpp` / `main.cpp` / `parser_user.h` | `parser.py` / `main.py`（+ `RESULT.md`，可选 `mermaid/` 与 `%copy` 的文件） | `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` | `Cargo.toml` / `src/parser.rs` / `src/token.rs` / `src/main.rs` | `go.mod` / `parser.go` / `token.go` / `main.go`（三个 `.go` 都是 `package main`） |
 | 公开入口 | `Parser_RunText` / `Parser_Run` | `Parser::Engine::runText` / `Engine::run` | 解析器类的 `run_text` / `run` / `parse_tree` | `new Parser().runText` / `run` / `parseTree` | `Parser::new()` 后 `run_text` / `run` / `parse_tree` | `NewParser()` 后 `RunText` / `Run` / `ParseTree` |
 | 结果 | `ParserValue_T` | `ParserValue_T`（值语义） | `engine.result`（任意 Python 对象） | `engine.result()`（`object` / `%value_type` / `ParserValue`） | `engine.result()`（`i64` / `%value_type` / `ParserValue`，**按值拷贝**） | `engine.Result()`（`int64` / `%value_type` / `ParserValue`，**按值拷贝**） |
@@ -580,7 +580,7 @@ Python 产物最直接的用途是**给文法做快速分析**：不用装编译
 ### 9.1 产物形态
 
 `CodeGenPython::parserPy` 把生成期算好的表重排成 Python 字面量（列表 / 元组 /
-字典），再填进 `source/templates/python_parser.py.tmpl` —— 解析与词法**共用同一份
+字典），再填进 `templates/python_parser.py.tmpl` —— 解析与词法**共用同一份
 骨架**，靠模板里的 `{% if lex %}`（docstring 的用法示例）与 `{% if tree_class %}`
 （`Tree` 类整段）分档，生成器只传两个布尔量：
 
@@ -604,8 +604,8 @@ Python 产物最直接的用途是**给文法做快速分析**：不用装编译
   状态码常量之前（逐块归一化后拼接），`%epilogue` 追加到模块末尾，
   `%main` 替换 `main.py` 的演示体。
 
-`source/templates/python_*.tmpl` 的清单（**报告 / 版面类的文本全在模板里**：
-生成器只算数据 + 填值，`code_gen_python.cpp` 里已没有产物字面量的拼接）：
+`templates/python_*.tmpl` 的清单（**报告 / 版面类的文本全在模板里**：
+生成器只算数据 + 填值，`src/code_gen_python.rs` 里已没有产物字面量的拼接）：
 
 | 模板 | 作用 |
 | --- | --- |
@@ -675,14 +675,14 @@ import sys
 
 ### 9.4 生成期拒绝的写法与 `%class`
 
-`CodeGenPython::checkPythonSupported`（`source/src/code_gen_python.cpp`）在生成前统一拦
+`CodeGenPython::checkPythonSupported`（`src/code_gen_python.rs`）在生成前统一拦
 这些 C 专属写法，报错带原文件行号、不静默忽略：`%value_type`（`valueType`）、
 `%union`（`unionBody`，`%token <成员>` / `%type <成员>` 都要 `%union`，所以一起
-拦住）、`%namespace`（`cppNamespace`）。命令行侧 `source/src/main.cpp` 还会更早拦一次，
+拦住）、`%namespace`（`cppNamespace`）。命令行侧 `src/cli.rs` 还会更早拦一次，
 好让错误消息更直白。
 
 `%class NAME` / `--class NAME` 决定解析器类名，解析与校验在
-`source/src/grammar_loader.cpp`（`GrammarConfig::pythonClass`，配 `pythonClassExplicit`
+`src/grammar_loader.rs`（`GrammarConfig::pythonClass`，配 `pythonClassExplicit`
 区分「写了空串」与「没写」）：先查 Python 关键字表（`pythonKeywords()`），再按
 `[A-Za-z_][A-Za-z0-9_]*` 校验。配 `--lang c` / `--lang cpp17` 会直接报错
 （要改 C++ 产物的名字用 `%namespace`）。产物文件名与类名无关，永远是
@@ -704,9 +704,9 @@ import sys
 
 | 后端 | 表（`code_gen*.cpp` 生成） | 运行时（模板） |
 | --- | --- | --- |
-| C99 | `s_ParserAction`（移进）+ `s_ParserReduce`（归约/接受）+ `s_ParserLookaheadCode` / `s_ParserLookaheadColumn`（列索引） | `source/templates/c99_custom_lr_runtime.c.tmpl`、`c99_custom_lr_item_types.c.tmpl` |
-| C++17 | `kAction` + `kReduce` + `kLookaheadCode` / `kLookaheadColumn` | `source/templates/cpp17_lr_loop.cpp.tmpl`、`cpp17_core.cpp.tmpl` |
-| Python | `_ACTION` + `_REDUCE` + `_LOOKAHEAD_CODE` / `_LOOKAHEAD_COLUMN` | `source/templates/python_lr.py.tmpl`、`python_engine.py.tmpl` |
+| C99 | `s_ParserAction`（移进）+ `s_ParserReduce`（归约/接受）+ `s_ParserLookaheadCode` / `s_ParserLookaheadColumn`（列索引） | `templates/c99_custom_lr_runtime.c.tmpl`、`c99_custom_lr_item_types.c.tmpl` |
+| C++17 | `kAction` + `kReduce` + `kLookaheadCode` / `kLookaheadColumn` | `templates/cpp17_lr_loop.cpp.tmpl`、`cpp17_core.cpp.tmpl` |
+| Python | `_ACTION` + `_REDUCE` + `_LOOKAHEAD_CODE` / `_LOOKAHEAD_COLUMN` | `templates/python_lr.py.tmpl`、`python_engine.py.tmpl` |
 
 要点：
 
@@ -755,7 +755,7 @@ LL(0) / LL(1) 时列号直接算得出来（0 / Token 号），那两张列编�
 ## 10. 词法模式后端（`--mode lex` / `%mode lex`）
 
 词法模式不跑分析层：`main` 直接跳过 `Analysis::*Analyze`（`request.analysis` 传
-nullptr），产物由 `source/src/project.cpp` 的三个生成函数分头组装：
+nullptr），产物由 `src/project.rs` 的三个生成函数分头组装：
 `generateLexProject()`（C）、`generateLexPythonProject()`（Python）、
 `generateLexCpp17Project()`（C++17），三者共用 `lexTerminals()`（内置
 Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语言给示例）。
@@ -816,9 +816,9 @@ Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语�
 
 ## 11. 改模板 / 加模板的流程
 
-1. 改 `source/templates/*.tmpl`（或新增模板；新模板也统一用 `.tmpl`）。
-2. 若新增了文件，要在对应的后端里接上（C99 是 `source/src/code_gen_c99.cpp`，其余后端各自
-   一个 `code_gen_<语言>.cpp`；组装在 `source/src/project.cpp`）；
+1. 改 `templates/*.tmpl`（或新增模板；新模板也统一用 `.tmpl`）。
+2. 若新增了文件，要在对应的后端里接上（C99 是 `src/code_gen_c99.rs`，其余后端各自
+   一个 `code_gen_<语言>.cpp`；组装在 `src/project.rs`）；
    至少重跑 `python3 tools/embed_templates.py` 让内联表包含它。
 3. `make`；必要时按 [`04-build-and-test.md`](04-build-and-test.md) §4 的手工小测
    把受影响的示例生成 + 编译一遍。
@@ -827,8 +827,8 @@ Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语�
 
 ## 12. C# 语言后端（`--lang csharp` / `%lang csharp`）
 
-C# 产物**不是**把 C 产物塞进 `.cs`，而是另一套模板（`source/templates/csharp_*`）与
-另一个后端（`source/src/code_gen_csharp.cpp`）生成的：产物是 `Parser.cs` /
+C# 产物**不是**把 C 产物塞进 `.cs`，而是另一套模板（`templates/csharp_*`）与
+另一个后端（`src/code_gen_csharp.rs`）生成的：产物是 `Parser.cs` /
 `Token.cs` / `Program.cs` / `parser.csproj` / `RESULT.md`。目标语言选择规则与
 C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`，缺省
 `cpp17`）。
@@ -896,7 +896,7 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 语言的正则库。
 
 **生成期校验与报错口径**：六档的正则都在**文法加载时**（`readRegexPattern`）用
-生成器自带的编译器（`source/src/regex_dfa.cpp`）验一遍，但**认不下的处理不一样**：
+生成器自带的编译器（`src/regex_dfa.rs`）验一遍，但**认不下的处理不一样**：
 
 - **C99 / C++17 `vm`**：需要使用自带编译器生成不可变程序，所以「正则语法有误 / `{m,n}` 上限 1000」
   是**硬错误**（`main.cpp` 按目标语言与词法引擎分流，报错文案与从前逐字相同）；
@@ -989,7 +989,7 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 | | 文法导出档（`--lang gram`） |
 | --- | --- |
 | 产物 | ① 输入的那份 `.gram`（**逐字节**导出，文件名沿用输入文件；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram`）② 它的分析报告 `<文法名>.analysis.md`（`pl0.gram` → `pl0.analysis.md`）③ `RESULT.md`（生成信息 + 产物清单 + 怎么用），外加 `%copy` 的文件 |
-| 组装 | `source/src/project.cpp` 的 `generateGramProject()` + `generatorGramAnalysisMd()` / `generatorGramResultMd()`（`Project::generateParserProject` 在模式分岔之前先走这一条） |
+| 组装 | `src/project.rs` 的 `generateGramProject()` + `generatorGramAnalysisMd()` / `generatorGramResultMd()`（`Project::generateParserProject` 在模式分岔之前先走这一条） |
 | 模式 | 16 种模式均可导出；报告随模式变化（LL 预测表 / LR 状态机与 ACTION-GOTO / GLR 多路径 / Earley-CYK 图表 / `lex` Token 表），详见 [支持矩阵](14-language-mode-support.md) |
 | 报告 | `<文法名>.analysis.md` = 生成信息（源文法 / 导出文件 / 模式）+ 冲突消解 + 未消解冲突 + `--report` 那份分析报告全文（`request.reportText`，与 `--report` 逐字一致）；`RESULT.md` 只讲产出了什么、怎么用，不重复贴报告 |
 | 不适用指令 | `%namespace` / `%class` / `%package` / `%import` / `%class_body` / `%destructor` / `%cpp_only` 在这一档全部**提示一句并忽略**（不生成代码，没有落点；`%cpp_only` 只约束代码生成） |

@@ -1,0 +1,17 @@
+# Cargo.toml —— Rust 构建脚本
+#
+#   cargo build     # 编译
+#   cargo run       # 编译并跑演示（演示程序从标准输入读一行）
+#
+# 只当解析库用时：把 src/main.rs 换成你自己的入口（或加一个 src/lib.rs），
+# 把 src/parser.rs / src/token.rs 当模块引进来即可。
+#
+# `%rust_lexer dfa`：词法用生成期算好的 DFA 表，零外部依赖，可离线编译。
+
+[package]
+name = "RsDfaDemo"
+version = "0.1.0"
+edition = "2021"
+
+# DFA 模式：词法用生成期 DFA 表，零外部依赖，可离线编译。
+[dependencies]

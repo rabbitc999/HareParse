@@ -1,0 +1,1 @@
+错误：Python 产物不支持 %union / %token <成员>：Python 的语义值是任意对象，没有联合体成员这一层

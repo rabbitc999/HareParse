@@ -1,0 +1,17 @@
+%mode ielr
+%lang cpp17
+%namespace app
+%value_type long
+%token NUM "123"
+%token ID "x"
+%token regex NAME "[A-Za-z_][A-Za-z0-9_]*"
+%identifier "[A-Za-z_][A-Za-z0-9_]*"
+%trivia "//[^\n]*"
+%space " \t"
+%sync NUM
+%mermaid
+%start s
+s := a { $$ = $1; } ;
+a := a NUM { $$ = $1 + $2; }
+  | ID { $$ = $1; }
+  ;

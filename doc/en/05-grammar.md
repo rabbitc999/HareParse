@@ -1160,9 +1160,9 @@ Example: `example/lexer/lexer_only.gram` (only lexer declarations, no production
 
 ## 7. Related Implementation
 
-- Loading and validation: `source/src/grammar_loader.cpp`
-- Expansion of `%token NAME include "csv"`: `source/src/token_dict.cpp` (`TokenDict::expand`,
+- Loading and validation: `src/grammar_loader.rs`
+- Expansion of `%token NAME include "csv"`: `src/token_dict.rs` (`TokenDict::expand`,
   run after `Preprocessor` and before `GrammarLoader`)
-- Data model: `source/include/HareParse/grammar_types.hpp`
-- Action translation: `source/src/action_translator.cpp`
-- Regex compilation: `source/src/regex_dfa.cpp`
+- Data model: `src/grammar_types.rs`
+- Action translation: `src/action_translator.rs`
+- Regex compilation: `src/regex_dfa.rs`

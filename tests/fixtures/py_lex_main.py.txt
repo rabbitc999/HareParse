@@ -1,0 +1,56 @@
+# -*- coding: utf-8 -*-
+"""main.py —— 词法模式演示：读标准输入到 EOF，逐个打印 Token 类型（LEX(词法模式)）
+
+由 HareParse 自动生成，请勿手工修改。
+
+文法里写了 %main 时，用户正文整段替换内建 demo（外壳不变：docstring、
+``import parser`` 与类名别名都还在）。
+"""
+
+import sys
+
+import parser
+
+
+# 词法器类（类名由 %class / --class 指定；缺省是 Parser）。
+Parser = parser.Parser
+
+
+
+def _read_all():
+    """把标准输入整个读进来（读到 EOF）。"""
+    lines = []
+    for line in sys.stdin:
+        lines.append(line)
+    return "".join(lines)
+
+
+def main():
+    """读标准输入到 EOF，逐个打印 Token 的类型与词素。"""
+    text = _read_all()
+    lexer = Parser()
+    status, tokens = lexer.tokenize(text)
+    for token in tokens:
+        print("%-12s %-12s %d:%d" % (parser.token_name(token.type),
+                                     '"%s"' % token.text,
+                                     token.line, token.column))
+    if status != parser.STATUS_OK:
+        error = lexer.last_error
+        print("词法错误: code=%d line=%d column=%d message=%s"
+              % (error.code, error.line, error.column, error.message))
+        return 1
+    print("共 %d 个 Token" % (len(tokens) - 1))
+    # %commit：打印收集到的片段（行号 + 类型 + 原文）与当前位置
+    print("commits: %d" % len(lexer.commits))
+    for index, entry in enumerate(lexer.commits):
+        print("  [%d] line=%d type=%s text=%s" %
+              (index, entry.line, entry.type, entry.text))
+    _location = lexer.current_location()
+    print("location: line=%d column=%d offset=%d" %
+          (_location.line, _location.column, _location.offset))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+

@@ -1,0 +1,1707 @@
+/**
+ * parser.c —— custom 运行时：语义值类型 / 栈 / 内存管理由 %code … %endcode 提供
+ * 由 HareParse 自动生成（LL(1)）
+ *
+ * 语义值类型 ParserValue_T 由用户在 parser_user.h 中定义（POD 即可），
+ * 生成器只按普通 C 表达式翻译语义动作。
+ */
+
+#include <ctype.h>
+#include <errno.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "parser_user.h"
+
+#define PARSER_USER_HEADER_INCLUDED 1
+
+#include "parser.h"
+#include "parser_token.h"
+
+/** @brief 保留本轮首个正则资源失败，避免被恢复流程的通用状态遮蔽。
+ * @param status 普通解析状态。@return 正则资源错误或原状态。
+ */
+static int32_t Parser_AdjustStatus(int32_t status)
+{
+#ifdef PARSER_HAS_REGEX_RUNTIME
+    const PeRegexResult *result = Parser_GetLastRegexResult();
+    if (result->status < 0) return (int32_t)result->status;
+#endif
+    return status;
+}
+
+typedef struct __ParseResult_T
+{
+    ParserValue_T value;
+} ParseResult_T;
+
+/* 预测分析表定义在 parser_table.c，由链接器解析 */
+extern const int16_t s_ParserTable[2][7];
+/* FOLLOW 集（LL 的错误恢复用）*/
+extern const uint8_t s_ParserFollow[2][7];
+/* 每一行「期望的 Token」：语法错误时用来填 ParserError_T::expected */
+#define PARSER_EXPECTED_ROW_COUNT 2u
+extern const uint16_t s_ParserExpectedStart[3];
+extern const uint16_t s_ParserExpectedData[];
+/* 期望集为空时的兜底说明（LL 说「产生式」、LR 说「动作」） */
+#define PARSER_EXPECTED_FALLBACK "该状态下无可用产生式"
+extern const uint8_t s_ParserProductionIsLeftEmpty[];
+
+/* custom 运行时 LL(1) 专属结构：语义值类型 ParserValue_T 由用户提供。 */
+typedef enum __ParserItemKind_T
+{
+    PARSER_ITEM_TERMINAL = 0,
+    PARSER_ITEM_NONTERM,
+    PARSER_ITEM_ACTION,
+    PARSER_ITEM_ACTION_KEEP,
+    PARSER_ITEM_FORWARD,
+    PARSER_ITEM_LEFT_LOOP,
+    PARSER_ITEM_TREE_END
+} ParserItemKind_T;
+
+typedef struct __ParserStackItem_T
+{
+    ParserItemKind_T kind;
+    uint16_t symbol;
+    uint16_t frameIndex;
+    uint16_t valueIndex;
+    uint16_t seedFrameIndex;
+} ParserStackItem_T;
+
+typedef struct __ParserSemanticFrame_T
+{
+    uint16_t parentFrameIndex;
+    uint16_t parentValueIndex;
+    ParserValue_T values[PARSER_VALUE_SLOTS];
+    char names[PARSER_VALUE_SLOTS][PARSER_MAX_NAME_LENGTH];
+    ParserValue_T resultValue;
+    uint16_t symbols[PARSER_VALUE_SLOTS];
+    uint16_t resultSymbol;
+    uint8_t resultDone;
+    uint8_t valuesDiscarded;   /* 错误恢复丢弃该语义帧时置 1，避免重复清理 */
+} ParserSemanticFrame_T;
+
+typedef struct __ParserCtx_T
+{
+    const ParserToken_T *pTokens;
+    uint32_t tokenCount;
+    uint32_t tokenPosition;
+    const char *pText;
+    uint32_t textPosition;
+    uint32_t line;
+    uint32_t column;
+    uint8_t textMode;
+    uint8_t ownsCurrentValue;
+    char lexeme[PARSER_MAX_STRING_LENGTH];
+    ParserToken_T current;
+    /* LL(k)：current 之后的 k-1 个 Token（窗口头是 current）。
+     * k <= 1 时用不到，留 1 个槽位让数组始终合法。 */
+    ParserToken_T lookahead[(PARSER_LOOKAHEAD_K > 1u)
+                                ? (PARSER_LOOKAHEAD_K - 1u)
+                                : 1u];
+    ParserStackItem_T stack[PARSER_MAX_STACK_DEPTH];
+    uint16_t stackTop;
+    ParserSemanticFrame_T frames[PARSER_MAX_STACK_DEPTH];
+    uint16_t frameTop;
+    ParserValue_T rootResult;
+} ParserCtx_T;
+
+typedef struct __ParserLexRule_T
+{
+    const char *pText;
+    uint32_t length;
+    ParserTokenType_T type;
+    uint8_t blankFirst;   /* 首字节是空白 / \b 通配：跳空白时要先看它能不能命中 */
+    uint8_t wildcard;     /* 含 \b 通配：命中后词素按输入抄一份 */
+    int32_t order;        /* 词法声明序（%commit 同长度比较用） */
+} ParserLexRule_T;
+
+/* 一次解析里累积的错误（最多 PARSER_MAX_ERRORS 条）：GetLastError 返回最后
+ * 一条，GetErrorCount / GetError 用来遍历全部。 */
+static ParserError_T s_ParserErrors[PARSER_MAX_ERRORS];
+static uint32_t s_ParserErrorCount = 0u;
+static ParserCtx_T s_ParserContext;
+/* %commit 收集到的片段（模块级单例，与 s_ParserErrors 同一套口径：不放
+ * ParserCtx_T 里，免得每次解析的 PARSER_MEMSET 把上一批指针冲掉导致泄漏）。 */
+static ParserCommitList s_ParserCommits;
+
+/**
+ * @brief 释放 %commit 容器里的内存并清零（每次解析开始时先调一次）。
+ * @retval 无。
+ */
+void Parser_FreeCommits(void)
+{
+    int32_t index = 0;
+    if (s_ParserCommits.items != NULL) {
+        for (index = 0; index < s_ParserCommits.count; index++) {
+            free(s_ParserCommits.items[index].text);
+        }
+        free(s_ParserCommits.items);
+    }
+    s_ParserCommits.items = NULL;
+    s_ParserCommits.count = 0;
+    s_ParserCommits.capacity = 0;
+}
+
+/**
+ * @brief 取 %commit 容器（只读；调用方不要 free）。
+ * @retval 容器（非 NULL）。
+ */
+const ParserCommitList *Parser_GetCommits(void)
+{
+    return &s_ParserCommits;
+}
+
+/**
+ * @brief 追加一条 %commit 片段（文本按 length 拷贝一份，堆分配）。
+ * @param pToken 片段起始位置。
+ * @param pType 类型名（静态字符串，不拷贝）。
+ * @param pText 原文起点。
+ * @param length 原文长度（字节）。
+ * @retval 状态码；内存不够时返回 PARSER_ERR_STACK。
+ */
+static int32_t Parser_CommitAppend(const ParserToken_T *pToken,
+                                   const char *pType, const char *pText,
+                                   uint32_t length)
+{
+    char *pCopy = NULL;
+    ParserCommit *pItems = NULL;
+    int32_t capacity = 0;
+    if (s_ParserCommits.count > 0 &&
+        s_ParserCommits.items[s_ParserCommits.count - 1].offset >= pToken->offset) {
+        return PARSER_OK; /* 回溯重读的片段已在容器里。 */
+    }
+    pCopy = (char *)malloc((size_t)length + 1u);
+    if (pCopy == NULL) { return PARSER_ERR_STACK; }
+    PARSER_MEMCPY(pCopy, pText, length);
+    pCopy[length] = '\0';
+    if (s_ParserCommits.count >= s_ParserCommits.capacity) {
+        capacity = (s_ParserCommits.capacity == 0)
+                       ? 8 : (s_ParserCommits.capacity * 2);
+        pItems = (ParserCommit *)realloc(
+            s_ParserCommits.items, (size_t)capacity * sizeof(ParserCommit));
+        if (pItems == NULL) {
+            free(pCopy);
+            return PARSER_ERR_STACK;
+        }
+        s_ParserCommits.items = pItems;
+        s_ParserCommits.capacity = capacity;
+    }
+    s_ParserCommits.items[s_ParserCommits.count].line = (int)pToken->line;
+    s_ParserCommits.items[s_ParserCommits.count].column = pToken->column;
+    s_ParserCommits.items[s_ParserCommits.count].offset = pToken->offset;
+    s_ParserCommits.items[s_ParserCommits.count].type = pType;
+    s_ParserCommits.items[s_ParserCommits.count].text = pCopy;
+    s_ParserCommits.count++;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 清空错误表（每次解析开始时调用）。
+ * @retval 无。
+ */
+static void Parser_ClearErrors(void)
+{
+    /* 读取端只访问 [0, count)；count == 0 时 GetLastError 借用 0 号槽位，
+       所以只需把 0 号清成全零，不必每次 memset 整张错误表。 */
+    PARSER_MEMSET(&s_ParserErrors[0], 0, sizeof(s_ParserErrors[0]));
+    s_ParserErrorCount = 0u;
+#ifdef PARSER_HAS_REGEX_RUNTIME
+    Parser_ResetRegexResult();
+#endif
+    /* %commit：上一批片段的内存要在这里还掉（谁分配、谁释放） */
+    Parser_FreeCommits();
+}
+
+/** @brief 当前运行时使用的错误提示函数。 */
+static ParserErrorFormatter s_ParserErrorFormatter = NULL;
+/** @brief 调用方的错误提示上下文。 */
+static void *s_ParserErrorFormatterData = NULL;
+
+/** @brief 设置运行时的错误提示函数。
+ * @param formatter 空指针恢复默认提示。
+ * @param userData 调用方持有的上下文。
+ */
+void Parser_SetErrorFormatter(ParserErrorFormatter formatter, void *userData)
+{
+    s_ParserErrorFormatter = formatter;
+    s_ParserErrorFormatterData = userData;
+}
+
+/** 
+ * @brief 追加一条错误。
+ *
+ * 错误表满了就不再记（调用方用 Parser_GetErrorCount() 判满并停止恢复）。
+ * @param code 错误码。
+ * @param line 行。
+ * @param column 列。
+ * @param pMessage 说明。
+ * @retval 无。
+ */
+static void Parser_SetError(int32_t code, uint32_t line, uint32_t column,
+                            const char *pMessage)
+{
+    ParserError_T *pEntry = NULL;
+    if (s_ParserErrorCount >= (uint32_t)PARSER_MAX_ERRORS)
+    {
+        return;
+    }
+    pEntry = &s_ParserErrors[s_ParserErrorCount++];
+    pEntry->code = code;
+    pEntry->line = line;
+    pEntry->column = column;
+    /* 消息可能比字段长（例如带「期望 Token」列表的错误），按字段容量
+     * 截断：%.*s 让编译期就能看清不会溢出，也避免 -Wformat-truncation。*/
+    snprintf(pEntry->message, sizeof(pEntry->message),
+             "%.*s", (int)(sizeof(pEntry->message) - 1u),
+             (pMessage != NULL) ? pMessage : "解析错误");
+    if (s_ParserErrorFormatter != NULL) {
+        char defaultMessage[sizeof(pEntry->message)];
+        memcpy(defaultMessage, pEntry->message, sizeof(defaultMessage));
+        s_ParserErrorFormatter(code, line, column, defaultMessage,
+            pEntry->message, (uint32_t)sizeof(pEntry->message), s_ParserErrorFormatterData);
+        pEntry->message[sizeof(pEntry->message) - 1u] = '\0';
+    }
+    pEntry->tokenType = 0u;
+    pEntry->state = 0u;
+    pEntry->expectedCount = 0u;
+    pEntry->expectedTotal = 0u;
+    pEntry->tokenText[0] = '\0';
+#ifdef PARSER_ERROR_CONTEXT
+    pEntry->context[0] = '\0';
+#endif
+}
+
+#ifdef PARSER_ERROR_CONTEXT
+/** 
+ * @brief 把出错那一行的原文与 ^ 指示写进错误的 context 字段（文本模式才有源文）。 
+ * @param pCtx 上下文。 
+ * @param pEntry 错误记录。 
+ * @param line 行号。 
+ * @param column 列号。 
+ * @retval 无。 
+ */
+static void Parser_BuildErrorContext(ParserCtx_T *pCtx, ParserError_T *pEntry,
+                                     uint32_t line, uint32_t column)
+{
+    const char *pLine = NULL;
+    uint32_t current = 1u;
+    uint32_t index = 0u;
+    uint32_t start = 0u;
+    uint32_t end = 0u;
+    uint32_t caret = 0u;
+    if ((pCtx == NULL) || (pCtx->textMode == 0u) || (pCtx->pText == NULL)) {
+        pEntry->context[0] = '\0';
+        return;
+    }
+    /* 找到第 line 行的起点 */
+    pLine = pCtx->pText;
+    for (index = 0u; pLine[index] != '\0'; index++) {
+        if (pLine[index] == '\n') {
+            current++;
+            if (current == line) { start = index + 1u; break; }
+        }
+    }
+    if (current != line) { pEntry->context[0] = '\0'; return; }
+    /* 行的终点（不含换行），空白行也别把 caret 挤出去 */
+    end = start;
+    while ((pLine[end] != '\0') && (pLine[end] != '\n') && (pLine[end] != '\r')) {
+        end++;
+    }
+    caret = (column > 0u) ? (column - 1u) : 0u;
+    if (caret > end - start) { caret = end - start; }
+    /* 太长就截断：保留出错列附近的一段 */
+    if ((end - start) > 60u) {
+        uint32_t keep = caret;
+        if (keep > 40u) { keep = 40u; }
+        start += keep;
+        caret -= keep;
+        end = start + 60u;
+        if (end > start) { /* 只用于提示，不做越界检查之外的保证 */ }
+    }
+    {
+        int used = snprintf(pEntry->context, sizeof(pEntry->context),
+                            "%.*s\n%*s^", (int)(end - start), pLine + start,
+                            (int)caret, "");
+        (void)used;
+    }
+}
+#endif /* PARSER_ERROR_CONTEXT */
+
+/** 
+ * @brief 记一条「只期望某一个 Token」的语法错误（例如终结符不匹配）。 
+ * @param pCtx 上下文。 
+ * @param expectedType 期望的 Token 类型。 
+ * @retval 无。 
+ */
+PARSER_UNUSED static void Parser_SetExpectedOneError(ParserCtx_T *pCtx, uint32_t expectedType)
+{
+    char text[160];
+    ParserError_T *pEntry = NULL;
+    const char *pTokenName = Parser_TokenName(pCtx->current.type);
+    const char *pExpected = Parser_TokenName((ParserTokenType_T)expectedType);
+    if (s_ParserErrorCount >= (uint32_t)PARSER_MAX_ERRORS) { return; }
+    snprintf(text, sizeof(text), "语法错误：期望 %s，实际是 %s",
+             (pExpected != NULL) ? pExpected : "?",
+             (pTokenName != NULL) ? pTokenName : "?");
+    Parser_SetError(PARSER_ERR_EXPECTED, pCtx->current.line, pCtx->current.column,
+                    text);
+    if (s_ParserErrorCount == 0u) { return; }
+    pEntry = &s_ParserErrors[s_ParserErrorCount - 1u];
+    pEntry->tokenType = (uint32_t)pCtx->current.type;
+    pEntry->expected[0] = expectedType;
+    pEntry->expectedCount = 1u;
+    pEntry->expectedTotal = 1u;
+    {
+        char lexeme[PARSER_ERROR_TOKEN_TEXT];
+        Parser_TokenText(&pCtx->current, lexeme, sizeof(lexeme));
+        snprintf(pEntry->tokenText, sizeof(pEntry->tokenText), "%.*s",
+                 (int)(sizeof(pEntry->tokenText) - 1u), lexeme);
+    }
+#ifdef PARSER_ERROR_CONTEXT
+    Parser_BuildErrorContext(pCtx, pEntry, pCtx->current.line,
+                             pCtx->current.column);
+#endif
+}
+
+/** 
+ * @brief 记一条「语法错误」：填实际 Token、期望集合、状态与词素，并生成说明。 
+ *
+ * 说明五档统一：期望集非空时是「期望 A / B 之一，实际是 C」（只列前 4 个，
+ * 其余用「等 N 个」带过；只有一个期望时不写「之一」），期望集为空时是
+ * PARSER_EXPECTED_FALLBACK。期望集合由生成期算好，运行时按状态（LL 模式按
+ * 栈顶非终结符）从 s_ParserExpected* 表里取。
+ * @param pCtx 上下文。 
+ * @param pStack 分析栈（LR 模式用；LL 模式传 NULL）。 
+ * @param state 出错时的状态号（LL 模式传栈顶符号编号）。 
+ * @retval 无。 
+ */
+PARSER_UNUSED static void Parser_SetSyntaxError(ParserCtx_T *pCtx, uint32_t state)
+{
+    ParserError_T *pEntry = NULL;
+    uint32_t expected[PARSER_MAX_EXPECTED];
+    uint32_t expectedCount = 0u;
+    uint32_t expectedTotal = 0u;
+    uint32_t slot = 0u;
+    uint32_t at = 0u;
+    char text[160];
+    uint32_t used = 0u;
+    int written = 0;
+    const char *pTokenName = NULL;
+    if (s_ParserErrorCount >= (uint32_t)PARSER_MAX_ERRORS) { return; }
+    /* 期望集合：生成期算好的「这一行有动作的列」 */
+    if (state < PARSER_EXPECTED_ROW_COUNT) {
+        const uint32_t begin = s_ParserExpectedStart[state];
+        const uint32_t end = s_ParserExpectedStart[state + 1u];
+        expectedTotal = end - begin;
+        for (at = begin; (at < end) && (slot < PARSER_MAX_EXPECTED); at++) {
+            expected[slot++] = s_ParserExpectedData[at];
+        }
+        expectedCount = slot;
+    }
+    /* 说明：期望 X / Y 之一，实际是 Z */
+    pTokenName = Parser_TokenName(pCtx->current.type);
+    if (pTokenName == NULL) { pTokenName = "?"; }
+    written = snprintf(text, sizeof(text), "语法错误：");
+    if (written > 0) { used = (uint32_t)written; }
+    if (expectedTotal == 0u) {
+        written = snprintf(text + used, sizeof(text) - used, "%s",
+                           PARSER_EXPECTED_FALLBACK);
+        if (written > 0) { used += (uint32_t)written; }
+    } else {
+        /* 消息只列前 4 个期望 Token（其余用「等 N 个」带过） */
+        const uint32_t listed = (expectedCount > 4u) ? 4u : expectedCount;
+        for (at = 0u; (at < listed) && (used < sizeof(text)); at++) {
+            const char *pName = Parser_TokenName((ParserTokenType_T)expected[at]);
+            written = snprintf(text + used, sizeof(text) - used,
+                               (at == 0u) ? "期望 %s" : " / %s",
+                               (pName != NULL) ? pName : "?");
+            if (written > 0) { used += (uint32_t)written; }
+        }
+        if (expectedTotal > 1u) {
+            if (expectedTotal > listed) {
+                written = snprintf(text + used, sizeof(text) - used,
+                                   " 等 %u 个", (unsigned)expectedTotal);
+                if (written > 0) { used += (uint32_t)written; }
+                written = snprintf(text + used, sizeof(text) - used, "之一");
+                if (written > 0) { used += (uint32_t)written; }
+            } else {
+                written = snprintf(text + used, sizeof(text) - used, " 之一");
+                if (written > 0) { used += (uint32_t)written; }
+            }
+        }
+        written = snprintf(text + used, sizeof(text) - used, "，实际是 %s",
+                           pTokenName);
+        if (written > 0) { used += (uint32_t)written; }
+    }
+    /* 码：期望集合可用时细分「意外 Token / 提前 EOF」，否则退回笼统的 -21 */
+    {
+        int32_t code = PARSER_ERR_SYNTAX;
+        if (expectedTotal > 0u) {
+            code = (pCtx->current.type == TOKEN_END)
+                       ? PARSER_ERR_UNEXPECTED_EOF
+                       : PARSER_ERR_EXPECTED;
+        }
+        Parser_SetError(code, pCtx->current.line, pCtx->current.column, text);
+    }
+    if (s_ParserErrorCount == 0u) { return; }
+    pEntry = &s_ParserErrors[s_ParserErrorCount - 1u];
+    pEntry->tokenType = (uint32_t)pCtx->current.type;
+    pEntry->state = state;
+    pEntry->expectedCount = expectedCount;
+    pEntry->expectedTotal = expectedTotal;
+    for (at = 0u; at < expectedCount; at++) {
+        pEntry->expected[at] = expected[at];
+    }
+    {
+        char lexeme[PARSER_ERROR_TOKEN_TEXT];
+        Parser_TokenText(&pCtx->current, lexeme, sizeof(lexeme));
+        snprintf(pEntry->tokenText, sizeof(pEntry->tokenText), "%.*s",
+                 (int)(sizeof(pEntry->tokenText) - 1u), lexeme);
+    }
+#ifdef PARSER_ERROR_CONTEXT
+    Parser_BuildErrorContext(pCtx, pEntry, pCtx->current.line,
+                             pCtx->current.column);
+#endif
+}
+
+/** 
+ * @brief 获取最后一条错误（没有错误时返回一条全零的记录）。 
+ * @retval 只读错误结构。 
+ */
+const ParserError_T *Parser_GetLastError(void)
+{
+    if (s_ParserErrorCount == 0u)
+    {
+        return &s_ParserErrors[0];
+    }
+    return &s_ParserErrors[s_ParserErrorCount - 1u];
+}
+
+/** 
+ * @brief 取本次解析累积的错误条数。 
+ * @retval 错误条数（0 表示没有错误）。 
+ */
+uint32_t Parser_GetErrorCount(void)
+{
+    return s_ParserErrorCount;
+}
+
+/** 
+ * @brief 取第 index 条错误。 
+ * @param index 下标（0 起）。 
+ * @retval 只读错误结构；越界返回 NULL。 
+ */
+const ParserError_T *Parser_GetError(uint32_t index)
+{
+    if (index >= s_ParserErrorCount)
+    {
+        return NULL;
+    }
+    return &s_ParserErrors[index];
+}
+
+/** 
+ * @brief 取当前 lookahead 的文本（动作里的 $token）。 
+ *
+ * 借用上下文的 lexeme 缓冲，所以只在「同一个 Token 还没被消费掉」的语义动作里
+ * 有效——动作跑完就作废，要长期保存请自己拷一份。 
+ * @param pCtx 上下文。 
+ * @retval 词素文本（永远不会是 NULL）。 
+ */
+static const char *Parser_CurrentTokenText(ParserCtx_T *pCtx)
+{
+    if (pCtx == NULL) { return ""; }
+    Parser_TokenText(&pCtx->current, pCtx->lexeme, sizeof(pCtx->lexeme));
+    /* 注：固定字面量 Token（例如 ";"）的 pName / name 都是空的，这里拿到的是
+     * Parser_TokenText 退回的类型名（SEMI）而不是字面量本身——字面量在词法
+     * 规则表里，而那张表与这个函数不在同一个编译段落，要拿得单独开个接口。 */
+    return pCtx->lexeme;
+}
+
+/**
+ * @brief 取当前 lookahead 的位置（行 / 列 1 起，offset 是 UTF-8 字节偏移）。
+ *
+ * 语义动作里的 `$line` / `$column` 读的就是这里的值；没有上下文（还没解析）
+ * 时返回 0 / 0 / 0。
+ * @retval 位置（值返回）。
+ */
+ParserLocation Parser_CurrentLocation(void)
+{
+    ParserLocation location;
+    location.line = (int)s_ParserContext.current.line;
+    location.column = (int)s_ParserContext.current.column;
+    location.offset = (int)s_ParserContext.current.offset;
+    return location;
+}
+
+/** 
+ * @brief 读取字符并维护行列号。 
+ * @param pCtx 上下文。 
+ * @retval 当前字符。 
+ */
+static char Parser_ReadChar(ParserCtx_T *pCtx)
+{
+    char ch = pCtx->pText[pCtx->textPosition++];
+    if (ch == '\n') { pCtx->line++; pCtx->column = 1u; }
+    else { pCtx->column++; }
+    return ch;
+}
+
+static const ParserLexRule_T s_ParserLexRules[] =
+{
+    { "f", 1u, TOKEN_F, 0u, 0u, 2 },
+    { "x", 1u, TOKEN_X, 0u, 0u, 0 },
+    { "y", 1u, TOKEN_Y, 0u, 0u, 1 }
+};
+
+/** 
+ * @brief 固定字面量命中判断（\b 通配命中任意一个空白字符）。 
+ * @param pRule 词法规则。 
+ * @param pText 文本起点。 
+ * @retval 命中返回 1，否则 0。 
+ */
+static int32_t Parser_LexRuleHit(const ParserLexRule_T *pRule, const char *pText)
+{
+    uint32_t index = 0u;
+    if (pRule->wildcard == 0u) {
+        if (pText[0] != pRule->pText[0]) {
+            return 0;
+        }
+        return (strncmp(pText, pRule->pText, pRule->length) == 0) ? 1 : 0;
+    }
+    for (index = 0u; index < pRule->length; index++) {
+        if (pRule->pText[index] == '\x1f') {
+            const unsigned char ch = (unsigned char)pText[index];
+            if ((ch != ' ') && (ch != '\t') && (ch != '\n') &&
+                (ch != '\v') && (ch != '\f') && (ch != '\r')) {
+                return 0;
+            }
+        } else if (pRule->pText[index] != pText[index]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/** 
+ * @brief 从脚本文本产生 Token。 
+ * @param pCtx 上下文。 
+ * @param pToken 输出 Token。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_LexNext(ParserCtx_T *pCtx, ParserToken_T *pToken)
+{
+    const char *pStart = NULL;
+    uint32_t length = 0u;
+    uint32_t index = 0u;
+    char *pLexeme = pCtx->lexeme;
+    (void)pLexeme;
+    /* %commit 命中时是「吃掉这段原文（收进容器或丢掉）再继续取 Token」，
+     * 不是 Token，所以整段套一个循环。 */
+    for (;;) {
+    while (isspace((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) {
+        Parser_ReadChar(pCtx);
+    }
+    PARSER_MEMSET(pToken, 0, sizeof(*pToken));
+    pToken->line = pCtx->line;
+    pToken->column = pCtx->column;
+    pToken->offset = pCtx->textPosition;
+    pStart = &pCtx->pText[pCtx->textPosition];
+    if (*pStart == '\0') { pToken->type = TOKEN_END; return PARSER_OK; }
+
+        /* 双引号字符串在词法阶段完成反转义。 */
+    if (*pStart == '"') {
+        uint32_t outputIndex = 0u;
+        Parser_ReadChar(pCtx);
+        while ((pCtx->pText[pCtx->textPosition] != '\0') &&
+               (pCtx->pText[pCtx->textPosition] != '"')) {
+            char ch = Parser_ReadChar(pCtx);
+            if (ch == '\\') {
+                char escaped = Parser_ReadChar(pCtx);
+                switch (escaped) {
+                    case 'n': ch = '\n'; break;
+                    case 'r': ch = '\r'; break;
+                    case 't': ch = '\t'; break;
+                    case '0': return PARSER_ERR_LEXER;
+                    case '\\': ch = '\\'; break;
+                    case '"': ch = '"'; break;
+                    default: return PARSER_ERR_LEXER;
+                }
+            }
+            if (outputIndex + 1u >= sizeof(pCtx->lexeme)) {
+                return PARSER_ERR_LEXER;
+            }
+            pLexeme[outputIndex++] = ch;
+        }
+        if (pCtx->pText[pCtx->textPosition] != '"') {
+            /* 读到输入末尾还没等到收尾的引号：细分码 PARSER_ERR_LEX_UNTERMINATED */
+            return PARSER_ERR_LEX_UNTERMINATED;
+        }
+        Parser_ReadChar(pCtx);
+        pLexeme[outputIndex] = '\0';
+        pToken->type = TOKEN_STRING;
+        pToken->name = pLexeme;
+        return PARSER_OK;
+    }
+
+    
+        /* 小数点和指数决定 float，后缀 d 决定 double。 */
+    if ((isdigit((unsigned char)*pStart) != 0) ||
+        ((*pStart == '.') && (isdigit((unsigned char)pStart[1]) != 0))) {
+        char *pEnd = NULL;
+        uint8_t hasDot = 0u;
+        uint8_t hasExponent = 0u;
+        char suffix = '\0';
+        while (isdigit((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) {
+            Parser_ReadChar(pCtx);
+        }
+        if (pCtx->pText[pCtx->textPosition] == '.') {
+            hasDot = 1u;
+            Parser_ReadChar(pCtx);
+            while (isdigit((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) {
+                Parser_ReadChar(pCtx);
+            }
+        }
+        if ((pCtx->pText[pCtx->textPosition] == 'e') ||
+            (pCtx->pText[pCtx->textPosition] == 'E')) {
+            hasExponent = 1u;
+            Parser_ReadChar(pCtx);
+            if ((pCtx->pText[pCtx->textPosition] == '+') ||
+                (pCtx->pText[pCtx->textPosition] == '-')) {
+                Parser_ReadChar(pCtx);
+            }
+            if (isdigit((unsigned char)pCtx->pText[pCtx->textPosition]) == 0) {
+                return PARSER_ERR_LEXER;
+            }
+            while (isdigit((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) {
+                Parser_ReadChar(pCtx);
+            }
+        }
+        if (isalpha((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) {
+            suffix = Parser_ReadChar(pCtx);
+        }
+        if (isalpha((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) {
+            return PARSER_ERR_LEXER;
+        }
+        length = (uint32_t)(&pCtx->pText[pCtx->textPosition] - pStart);
+        if (length >= sizeof(pCtx->lexeme)) { return PARSER_ERR_LEXER; }
+        PARSER_MEMCPY(pLexeme, pStart, length);
+        pLexeme[length] = '\0';
+        if (suffix != '\0') { pLexeme[length - 1u] = '\0'; }
+        errno = 0;
+        if ((suffix == 'u') || (suffix == 'U')) {
+            unsigned long value = 0ul;
+            if ((hasDot != 0u) || (hasExponent != 0u)) {
+                return PARSER_ERR_LEXER;
+            }
+            value = strtoul(pLexeme, &pEnd, 10);
+            if ((errno == ERANGE) || (*pEnd != '\0') || (value > UINT32_MAX)) {
+                return PARSER_ERR_LEXER;
+            }
+        } else if ((suffix == 'd') || (suffix == 'D')) {
+            double value = 0.0;
+            if ((hasDot == 0u) && (hasExponent == 0u)) {
+                return PARSER_ERR_LEXER;
+            }
+            value = strtod(pLexeme, &pEnd);
+            if ((errno == ERANGE) || (*pEnd != '\0') ||
+                (isfinite(value) == 0)) { return PARSER_ERR_LEXER; }
+        } else if (suffix != '\0') {
+            return PARSER_ERR_LEXER;
+        } else if ((hasDot != 0u) || (hasExponent != 0u)) {
+            float value = strtof(pLexeme, &pEnd);
+            if ((errno == ERANGE) || (*pEnd != '\0') ||
+                (isfinite(value) == 0)) { return PARSER_ERR_LEXER; }
+        } else {
+            /* 整数可以到 64 位：`Token::value` 只有 32 位，别拿它当准 ——
+             * 前端要用整数的话按词素原文（`token.text`）自己解析（`strtoll`）。 */
+            long long value = strtoll(pLexeme, &pEnd, 10);
+            if ((errno == ERANGE) || (*pEnd != '\0') ||
+                (value < INT64_MIN) || (value > INT64_MAX)) {
+                return PARSER_ERR_LEXER;
+            }
+        }
+        pToken->type = TOKEN_NUMBER;
+        pToken->name = pLexeme;
+        return PARSER_OK;
+    }
+
+        /* 固定规则按最长候选优先，并在关键字末尾检查标识符边界。 */
+    for (index = 0u; index < (uint32_t)(sizeof(s_ParserLexRules) /
+                                        sizeof(s_ParserLexRules[0])); index++) {
+        const ParserLexRule_T *pRule = &s_ParserLexRules[index];
+        if ((pRule->pText != NULL) &&
+            (Parser_LexRuleHit(pRule, pStart) != 0)) {
+            unsigned char last = (unsigned char)pRule->pText[pRule->length - 1u];
+            unsigned char next = (unsigned char)pStart[pRule->length];
+            if (((isalnum(last) != 0) || (last == '_')) &&
+                ((isalnum(next) != 0) || (next == '_'))) {
+                continue;
+            }
+            for (length = 0u; length < pRule->length; length++) {
+                Parser_ReadChar(pCtx);
+            }
+            pToken->type = pRule->type;
+            if (pRule->wildcard != 0u) {
+                /* \b 通配命中：词素要按输入抄一份，不能直接指字面量 */
+                if (pRule->length >= (uint32_t)sizeof(pCtx->lexeme)) {
+                    return PARSER_ERR_LEXER;
+                }
+                PARSER_MEMCPY(pLexeme, pStart, pRule->length);
+                pLexeme[pRule->length] = '\0';
+                pToken->pName = pLexeme;
+            } else {
+                pToken->pName = pRule->pText;
+            }
+            return PARSER_OK;
+        }
+    }
+
+        /* C 风格标识符默认映射到 VARIABLE。 */
+    if ((isalpha((unsigned char)*pStart) != 0) || (*pStart == '_')) {
+        while ((isalnum((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) ||
+               (pCtx->pText[pCtx->textPosition] == '_')) {
+            if (length + 1u >= sizeof(pCtx->lexeme)) { return PARSER_ERR_LEXER; }
+            pLexeme[length++] = Parser_ReadChar(pCtx);
+        }
+        pLexeme[length] = '\0';
+        pToken->type = TOKEN_VARIABLE;
+        pToken->pName = pLexeme;
+        return PARSER_OK;
+    }
+
+    /* 一条规则都没命中：认不出来的字符（细分码） */
+    return PARSER_ERR_LEX_CHAR;
+    }
+}
+
+/** 
+ * @brief 前移 Token。 
+ * @param pCtx 上下文。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_Advance(ParserCtx_T *pCtx)
+{
+    int32_t ret = PARSER_OK;
+    if (pCtx->textMode != 0u) {
+        ret = Parser_LexNext(pCtx, &pCtx->current);
+        if (ret != PARSER_OK) {
+            /* 按细分码给一句人话：未闭合字符串 / 认不出来的字符 / 其它 */
+            const char *pWhy = (ret == PARSER_ERR_LEX_UNTERMINATED)
+                                   ? "字符串没有闭合"
+                                   : ((ret == PARSER_ERR_LEX_CHAR)
+                                          ? "认不出来的字符"
+                                          : (ret == PARSER_ERR_REGEX_LIMIT ? "正则匹配超出资源预算" :
+                                             ret == PARSER_ERR_REGEX_CANCELLED ? "正则匹配已取消" :
+                                             ret == PARSER_ERR_REGEX_MEMORY ? "正则匹配内存不足" : "词法解析失败"));
+            Parser_SetError(ret, pCtx->current.line, pCtx->current.column,
+                            pWhy);
+            pCtx->current.type = TOKEN_INVALID;
+            return ret;
+        }
+    } else if (pCtx->tokenPosition < pCtx->tokenCount) {
+        pCtx->current = pCtx->pTokens[pCtx->tokenPosition++];
+    } else {
+        PARSER_MEMSET(&pCtx->current, 0, sizeof(pCtx->current));
+        pCtx->current.type = TOKEN_END;
+    }
+    return PARSER_OK;
+}
+
+/**
+ * @brief %destructor：按栈上符号绑定的 %union 成员调对应清理片段。
+ *
+ * symbol 是统一符号编号（终结符 = Token 号，非终结符 = 终结符个数 + 编号），
+ * 与 LR 栈的 symbols[] / LL 语义帧记录的一致。
+ * @param pValue 正在被丢弃的那个语义值。
+ * @param symbol 这个语义值的文法符号（统一编号）。
+ * @retval 1 表示该符号绑了 %destructor（已经清理过）；0 表示没绑，调用方
+ *         可以退回 PARSER_USER_DISCARD_VALUE 钩子。
+ */
+static uint8_t Parser_DiscardValue(ParserValue_T *pValue, uint16_t symbol)
+{
+    (void)pValue;
+    switch (symbol)
+    {
+    /* %destructor <dval>：F */
+    case 5u:
+    {
+         printf("%g", pValue->dval); 
+        break;
+    }
+    /* %destructor <ival>：X、Y、a */
+    case 3u:
+    case 4u:
+    case 7u:
+    {
+         free(pValue->ival); 
+        break;
+    }
+    default:
+        return 0u;
+    }
+    return 1u;
+}
+
+/**
+ * @brief 丢弃一个语义值：绑了 %destructor 就按符号走它，没绑就退回全局钩子。
+ * @param pValue 被丢弃的语义值。
+ * @param symbol 这个语义值的文法符号（统一编号）。
+ * @retval 无。
+ */
+static void Parser_DiscardSlot(ParserValue_T *pValue, uint16_t symbol)
+{
+    if (Parser_DiscardValue(pValue, symbol) != 0u) { return; }
+#ifdef PARSER_USER_DISCARD_VALUE
+    PARSER_USER_DISCARD_VALUE(pValue);
+#endif
+    (void)pValue;
+}
+/** 
+ * @brief LL(k) / LALR(k) 共用的 lookahead 窗口：把 current 之后的 k-1 个 Token 预先取进来。 
+ *
+ * 窗口头始终是 pCtx->current，所以「不消耗 lookahead」的错误恢复、丢输入同步
+ * 都只需要挪动窗口。k = 0 / 1 时窗口是空的，这个函数是空操作。 
+ * @param pCtx 上下文。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_FillLookaheadWindow(ParserCtx_T *pCtx)
+{
+    const ParserToken_T head = pCtx->current;
+    uint32_t index = 0u;
+    for (index = 0u; (index + 1u) < PARSER_LOOKAHEAD_K; index++) {
+        if (Parser_Advance(pCtx) != PARSER_OK) { return Parser_AdjustStatus(PARSER_ERR_LEXER); }
+        pCtx->lookahead[index] = pCtx->current;
+    }
+    pCtx->current = head;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief LL(k)：窗口左移一个 Token（current 前进，末尾补一个新 Token）。 
+ * @param pCtx 上下文。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_AdvanceLookahead(ParserCtx_T *pCtx)
+{
+#if PARSER_LOOKAHEAD_K > 1
+    ParserToken_T fresh;
+    uint32_t index = 0u;
+    if (Parser_Advance(pCtx) != PARSER_OK) { return Parser_AdjustStatus(PARSER_ERR_LEXER); }
+    fresh = pCtx->current;
+    pCtx->current = pCtx->lookahead[0];
+    for (index = 0u; (index + 1u) < (PARSER_LOOKAHEAD_K - 1u); index++) {
+        pCtx->lookahead[index] = pCtx->lookahead[index + 1u];
+    }
+    pCtx->lookahead[PARSER_LOOKAHEAD_K - 2u] = fresh;
+    return PARSER_OK;
+#else
+    return Parser_Advance(pCtx);
+#endif
+}
+
+/** 
+ * @brief 取预测分析表的列号：LL(0) 恒为 0，LL(1) 用 Token 号，LL(k) 二分查 k 元组。 
+ * @param pCtx 上下文。 
+ * @retval 列号。 
+ */
+static int32_t Parser_TableColumn(const ParserCtx_T *pCtx)
+{
+#if PARSER_LOOKAHEAD_K == 0
+    /* LL(0)：不看 lookahead，预测分析表只有一列 */
+    (void)pCtx;
+    return 0;
+#elif PARSER_LOOKAHEAD_K == 1
+    /* LL(1)：列就是 Token 号（密表） */
+    return (int32_t)pCtx->current.type;
+#else
+    {
+        uint64_t code = (uint64_t)pCtx->current.type;
+        uint64_t scale = 7u;
+        uint32_t index = 0u;
+        int32_t low = 0;
+        int32_t high = (int32_t)PARSER_LOOKAHEAD_COLUMN_COUNT - 1;
+        for (index = 1u; index < PARSER_LOOKAHEAD_K; index++) {
+            code += (uint64_t)pCtx->lookahead[index - 1u].type * scale;
+            scale *= 7u;
+        }
+        while (low <= high) {
+            const int32_t mid = low + (high - low) / 2;
+            const int64_t midCode = s_ParserLookaheadCode[mid];
+            if ((uint64_t)midCode == code) {
+                return (int32_t)s_ParserLookaheadColumn[mid];
+            }
+            if ((uint64_t)midCode < code) { low = mid + 1; } else { high = mid - 1; }
+        }
+    }
+    return -1;
+#endif
+}
+
+/** 
+ * @brief 压入分析项目。 
+ * @param pCtx 上下文。 
+ * @param kind 项目类型。 
+ * @param symbol 符号编号。 
+ * @param frameIndex 语义帧下标。 
+ * @param valueIndex 语义槽位。 
+ * @param seedFrameIndex 左递归种子帧。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_Push(ParserCtx_T *pCtx, ParserItemKind_T kind,
+                           uint16_t symbol, uint16_t frameIndex,
+                           uint16_t valueIndex, uint16_t seedFrameIndex)
+{
+    ParserStackItem_T *pItem = NULL;
+    if (pCtx->stackTop >= PARSER_MAX_STACK_DEPTH) { return PARSER_ERR_STACK; }
+    pItem = &pCtx->stack[pCtx->stackTop++];
+    pItem->kind = kind;
+    pItem->symbol = symbol;
+    pItem->frameIndex = frameIndex;
+    pItem->valueIndex = valueIndex;
+    pItem->seedFrameIndex = seedFrameIndex;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 展开产生式。 
+ * @param pCtx 上下文。 
+ * @param production 产生式编号。 
+ * @param frameIndex 语义帧下标。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_ExpandProduction(ParserCtx_T *pCtx,
+                                       uint16_t production,
+                                       uint16_t frameIndex)
+{
+    (void)pCtx;
+    (void)frameIndex;
+    switch (production) {
+        case 0u:
+        {
+            if (Parser_Push(pCtx, PARSER_ITEM_LEFT_LOOP, 1u, frameIndex, 0u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            if (Parser_Push(pCtx, PARSER_ITEM_ACTION_KEEP, 0u, frameIndex, 0u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            if (Parser_Push(pCtx, PARSER_ITEM_TERMINAL, TOKEN_Y, frameIndex, 1u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            break;
+        }
+        case 1u:
+        {
+            if (Parser_Push(pCtx, PARSER_ITEM_LEFT_LOOP, 1u, frameIndex, 0u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            if (Parser_Push(pCtx, PARSER_ITEM_ACTION_KEEP, 1u, frameIndex, 0u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            if (Parser_Push(pCtx, PARSER_ITEM_TERMINAL, TOKEN_F, frameIndex, 1u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            break;
+        }
+        case 2u:
+        {
+            if (Parser_Push(pCtx, PARSER_ITEM_LEFT_LOOP, 1u, frameIndex, 0u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            if (Parser_Push(pCtx, PARSER_ITEM_ACTION_KEEP, 2u, frameIndex, 0u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            if (Parser_Push(pCtx, PARSER_ITEM_TERMINAL, TOKEN_X, frameIndex, 2u, PARSER_INVALID_INDEX) != PARSER_OK) { return PARSER_ERR_STACK; }
+            break;
+        }
+        case 3u:
+        {
+            /* 空尾规则由 LEFT_LOOP 直接完成。 */
+            break;
+        }
+        default: return PARSER_ERR_SYNTAX;
+    }
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 执行语义动作：把 $$ 写入 result.value，$n 直接读语义槽位。 
+ * @param pCtx 上下文。 
+ * @param production 产生式编号。 
+ * @param frameIndex 语义帧下标。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_ExecuteAction(ParserCtx_T *pCtx,
+                                    uint16_t production,
+                                    uint16_t frameIndex)
+{
+    ParserSemanticFrame_T *pFrame = &pCtx->frames[frameIndex];
+    ParserValue_T *values = pFrame->values;
+    const char *names[PARSER_VALUE_SLOTS] = { 0 };
+    ParseResult_T result;
+    uint32_t index = 0u;
+
+    for (index = 0u; index < PARSER_VALUE_SLOTS; index++) {
+        names[index] = pFrame->names[index];
+    }
+    (void)values;
+    (void)names;
+    PARSER_MEMSET(&result, 0, sizeof(result));
+    result.value = pFrame->resultValue;
+    switch (production) {
+        case 0u:
+        {
+#line 11 "@@SE_GRAMMAR_FILE@@"
+            result.value.ival = values[1].ival;
+#line @@SE_LINE_BACK@@ "parser.c"
+            
+            break;
+        }
+        case 1u:
+        {
+#line 12 "@@SE_GRAMMAR_FILE@@"
+            result.value.ival = values[1].dval;
+#line @@SE_LINE_BACK@@ "parser.c"
+            
+            break;
+        }
+        case 2u:
+        {
+#line 10 "@@SE_GRAMMAR_FILE@@"
+            result.value.ival = values[1].ival;
+#line @@SE_LINE_BACK@@ "parser.c"
+            
+            break;
+        }
+        default: return PARSER_ERR_SYNTAX;
+    }
+    pFrame->resultValue = result.value;
+    pFrame->resultDone = 1u;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 转发语义槽：把 $n 直接当作本产生式的结果值。 
+ * @param pFrame 语义帧。 
+ * @param valueIndex 语义槽位。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_ForwardFrame(ParserSemanticFrame_T *pFrame,
+                                   uint16_t valueIndex)
+{
+    pFrame->resultValue = pFrame->values[valueIndex];
+    pFrame->resultSymbol =
+        pFrame->symbols[valueIndex];
+    pFrame->resultDone = 1u;
+    pFrame->symbols[valueIndex] =
+        PARSER_INVALID_INDEX;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 完成语义帧，把结果交给父帧或作为根结果。 
+ * @param pCtx 上下文。 
+ * @param frameIndex 语义帧下标。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_CompleteFrame(ParserCtx_T *pCtx, uint16_t frameIndex)
+{
+    ParserSemanticFrame_T *pFrame = &pCtx->frames[frameIndex];
+    /* 错误恢复丢掉的帧还留在栈顶（标了 valuesDiscarded）：先退掉它们，
+     * 否则后面的完成动作会看到「自己的帧不在栈顶」而误报栈错误 */
+    while ((pCtx->frameTop > (uint16_t)(frameIndex + 1u)) &&
+           (pCtx->frames[pCtx->frameTop - 1u].valuesDiscarded != 0u)) {
+        PARSER_MEMSET(&pCtx->frames[pCtx->frameTop - 1u], 0,
+               sizeof(ParserSemanticFrame_T));
+        pCtx->frameTop--;
+    }
+    if ((pCtx->frameTop == 0u) ||
+        (frameIndex != (uint16_t)(pCtx->frameTop - 1u))) {
+        return PARSER_ERR_STACK;
+    }
+    if (pFrame->parentFrameIndex == PARSER_INVALID_INDEX) {
+        pCtx->rootResult = pFrame->resultValue;
+    } else {
+        pCtx->frames[pFrame->parentFrameIndex]
+            .values[pFrame->parentValueIndex] = pFrame->resultValue;
+        pCtx->frames[pFrame->parentFrameIndex]
+            .symbols[pFrame->parentValueIndex] =
+            pFrame->resultSymbol;
+    }
+    PARSER_MEMSET(pFrame, 0, sizeof(*pFrame));
+    pCtx->frameTop--;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 失败路径清理上下文：先丢弃还活着的语义值（%destructor / 全局钩子），再把上下文整体清零。 
+ * @param pCtx 上下文。 
+ * @retval 无。 
+ */
+static void Parser_ReleaseContext(ParserCtx_T *pCtx)
+{
+    {
+        uint16_t frameIndex = 0u;
+        for (frameIndex = 0u; frameIndex < pCtx->frameTop;
+             frameIndex++)
+        {
+            ParserSemanticFrame_T *pFrame =
+                &pCtx->frames[frameIndex];
+            uint16_t slotIndex = 0u;
+            for (slotIndex = 0u;
+                 slotIndex < (uint16_t)PARSER_VALUE_SLOTS;
+                 slotIndex++)
+            {
+                if (pFrame->symbols[slotIndex] !=
+                    PARSER_INVALID_INDEX)
+                {
+                    Parser_DiscardSlot(
+                        &pFrame->values[slotIndex],
+                        pFrame->symbols[slotIndex]);
+                }
+            }
+            if (pFrame->resultDone != 0u)
+            {
+                Parser_DiscardSlot(&pFrame->resultValue,
+                                   pFrame->resultSymbol);
+            }
+        }
+    }
+    PARSER_MEMSET(pCtx, 0, sizeof(*pCtx));
+}
+
+/** 
+ * @brief 由用户在 %code … %endcode 中提供的 Token 语义值转换钩子。
+ * @param pToken 当前 Token。 
+ * @retval 语义值；未定义 PARSER_USER_TOKEN_VALUE 时返回零值。 
+ */
+static ParserValue_T Parser_UserTokenValue(const ParserToken_T *pToken)
+{
+#ifdef PARSER_USER_TOKEN_VALUE
+    return PARSER_USER_TOKEN_VALUE(pToken);
+#else
+    /* %union：词法器已按 %token <成员> 把词素写进 value */
+    return pToken->value;
+#endif
+}
+
+/** 
+ * @brief 捕获终结符语义：记录名字并写入用户 Token 语义值。 
+ * @param pCtx 上下文。 
+ * @param frameIndex 语义帧下标。 
+ * @param valueIndex 语义槽位。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_CaptureTerminal(ParserCtx_T *pCtx,
+                                      uint16_t frameIndex,
+                                      uint16_t valueIndex)
+{
+    ParserSemanticFrame_T *pFrame = &pCtx->frames[frameIndex];
+    if (valueIndex >= PARSER_VALUE_SLOTS) { return PARSER_ERR_STACK; }
+    if ((pCtx->current.pName != NULL) || (pCtx->current.name != NULL)) {
+        snprintf(pFrame->names[valueIndex],
+                 sizeof(pFrame->names[valueIndex]), "%s",
+                 (pCtx->current.pName != NULL) ? pCtx->current.pName :
+                                                pCtx->current.name);
+    }
+    pFrame->values[valueIndex] = Parser_UserTokenValue(&pCtx->current);
+    pFrame->symbols[valueIndex] = (uint16_t)pCtx->current.type;
+    return PARSER_OK;
+}
+
+#if PARSER_LOOKAHEAD_K >= 1
+/** 
+ * @brief 栈上第 index 项能不能**取**当前 Token（主循环能接着走）。 
+ *
+ * 终结符要相等；非终结符看预测表**这一列**上有没有条目（FIRST，或者可空
+ * 非终结符的 FOLLOW——ε 产生式的那些列）。 
+ * @param pCtx 上下文。 
+ * @param index 栈上第几项（0 是栈底）。 
+ * @param column 预测分析表的列号。 
+ * @param headType 当前 lookahead 的 Token 号。 
+ * @retval 能取返回 1。 
+ */
+static uint8_t Parser_LLItemTakes(const ParserCtx_T *pCtx, uint16_t index,
+                                  int32_t column, uint16_t headType)
+{
+    const ParserStackItem_T *pItem = &pCtx->stack[index];
+    if (pItem->kind == PARSER_ITEM_TERMINAL)
+    {
+        return (pItem->symbol == headType) ? 1u : 0u;
+    }
+    if ((pItem->kind == PARSER_ITEM_NONTERM) ||
+        (pItem->kind == PARSER_ITEM_LEFT_LOOP))
+    {
+        if (pItem->symbol >= 2u) { return 0u; }
+        return ((column >= 0) && (s_ParserTable[pItem->symbol][column] >= 0))
+                   ? 1u
+                   : 0u;
+    }
+    return 0u;
+}
+
+/** 
+ * @brief 栈上第 index 项是不是「当前 Token 在它的 FOLLOW 里」。 
+ *
+ * 非可空非终结符的 FOLLOW 不在预测表里：这个 Token 说明**这一层该结束了**，
+ * 恢复时应当放弃这一层（弹掉它），而不是把 Token 丢掉。 
+ * @param pCtx 上下文。 
+ * @param index 栈上第几项（0 是栈底）。 
+ * @param headType 当前 lookahead 的 Token 号。 
+ * @retval 命中返回 1。 
+ */
+static uint8_t Parser_LLItemInFollow(const ParserCtx_T *pCtx, uint16_t index,
+                                     uint16_t headType)
+{
+    const ParserStackItem_T *pItem = &pCtx->stack[index];
+    if ((pItem->kind != PARSER_ITEM_NONTERM) &&
+        (pItem->kind != PARSER_ITEM_LEFT_LOOP))
+    {
+        return 0u;
+    }
+    if ((pItem->symbol >= 2u) ||
+        (headType >= 7u))
+    {
+        return 0u;
+    }
+    return s_ParserFollow[pItem->symbol][headType];
+}
+
+/** 
+ * @brief 栈顶能不能取当前 Token。 
+ * @param pCtx 上下文。 
+ * @param column 预测分析表的列号。 
+ * @param headType 当前 lookahead 的 Token 号。 
+ * @retval 能取返回 1。 
+ */
+static uint8_t Parser_LLStackTakes(const ParserCtx_T *pCtx, int32_t column,
+                                   uint16_t headType)
+{
+    if (pCtx->stackTop == 0u)
+    {
+        return 0u;
+    }
+    return Parser_LLItemTakes(pCtx, (uint16_t)(pCtx->stackTop - 1u), column,
+                              headType);
+}
+
+/** 
+ * @brief 栈顶那一项是不是「当前 Token 在它的 FOLLOW 里」。 
+ * @param pCtx 上下文。 
+ * @param headType 当前 lookahead 的 Token 号。 
+ * @retval 命中返回 1。 
+ */
+static uint8_t Parser_LLStackInFollow(const ParserCtx_T *pCtx,
+                                      uint16_t headType)
+{
+    if (pCtx->stackTop == 0u)
+    {
+        return 0u;
+    }
+    return Parser_LLItemInFollow(pCtx, (uint16_t)(pCtx->stackTop - 1u),
+                                 headType);
+}
+
+/** 
+ * @brief 栈顶**之下**还有没有哪一项能取当前 Token。 
+ *
+ * 有，就说明「放弃栈顶、把当前 Token 交给外层」是一条可走的路——这就是
+ * 自顶向下的 FOLLOW 集恢复。 
+ * @param pCtx 上下文。 
+ * @param column 预测分析表的列号。 
+ * @param headType 当前 lookahead 的 Token 号。 
+ * @retval 有返回 1。 
+ */
+static uint8_t Parser_LLDeeperTakes(const ParserCtx_T *pCtx, int32_t column,
+                                    uint16_t headType)
+{
+    uint16_t index = (pCtx->stackTop > 0u) ? (uint16_t)(pCtx->stackTop - 1u)
+                                           : 0u;
+    while (index > 0u)
+    {
+        index--;
+        if (Parser_LLItemTakes(pCtx, index, column, headType) != 0u)
+        {
+            return 1u;
+        }
+    }
+    return 0u;
+}
+#endif /* PARSER_LOOKAHEAD_K >= 1 */
+
+/** 
+ * @brief 丢弃一个语义帧里还活着的语义值，并把帧标成「已丢弃」。 
+ * @param pFrame 语义帧。 
+ * @retval 无。 
+ */
+static void Parser_LLDiscardFrame(ParserSemanticFrame_T *pFrame)
+{
+    if (pFrame->valuesDiscarded != 0u)
+    {
+        return;
+    }
+    pFrame->valuesDiscarded = 1u;
+            {
+                uint16_t index = 0u;
+                for (index = 0u;
+                     index < (uint16_t)PARSER_VALUE_SLOTS; index++)
+                {
+                    if (pFrame->symbols[index] !=
+                        PARSER_INVALID_INDEX)
+                    {
+                        Parser_DiscardSlot(
+                            &pFrame->values[index],
+                            pFrame->symbols[index]);
+                    }
+                }
+                if (pFrame->resultDone != 0u)
+                {
+                    Parser_DiscardSlot(&pFrame->resultValue,
+                                       pFrame->resultSymbol);
+                }
+            }
+}
+
+/** 
+ * @brief 把帧栈顶这些「已丢弃」的帧一起退掉（帧栈是严格 LIFO）。 
+ *
+ * 后面的 Parser_CompleteFrame 才能继续看到自己的帧在栈顶。 
+ * @param pCtx 上下文。 
+ * @retval 无。 
+ */
+static void Parser_LLUnwindFrames(ParserCtx_T *pCtx)
+{
+    while ((pCtx->frameTop > 0u) &&
+           (pCtx->frames[pCtx->frameTop - 1u].valuesDiscarded != 0u))
+    {
+        PARSER_MEMSET(&pCtx->frames[pCtx->frameTop - 1u], 0,
+               sizeof(ParserSemanticFrame_T));
+        pCtx->frameTop--;
+    }
+}
+
+/** 
+ * @brief 放弃「第 frameIndex 个语义帧以及它里面已经展开的内层帧」。 
+ *
+ * 错误恢复丢掉一个构造时用它：把这一串帧的语义值清理掉、标成已丢弃，再退掉
+ * 栈顶能退的帧——**不能只清一项所属的帧**，否则内层帧会留在帧栈上，后面
+ * 外层的 Parser_CompleteFrame 会因为「自己的帧不在栈顶」误报栈错误。 
+ * @param pCtx 上下文。 
+ * @param frameIndex 起始帧（含）。 
+ * @retval 无。 
+ */
+PARSER_UNUSED static void Parser_LLDiscardFramesFrom(ParserCtx_T *pCtx,
+                                                     uint16_t frameIndex)
+{
+    uint16_t index = frameIndex;
+    while (index < pCtx->frameTop)
+    {
+        Parser_LLDiscardFrame(&pCtx->frames[index]);
+        index++;
+    }
+    Parser_LLUnwindFrames(pCtx);
+}
+
+/** 
+ * @brief 弹掉栈顶一项，并清理它对应语义帧里的语义值。 
+ * @param pCtx 上下文。 
+ * @retval 无。 
+ */
+PARSER_UNUSED static void Parser_LLDiscardTop(ParserCtx_T *pCtx)
+{
+    ParserStackItem_T item;
+    if (pCtx->stackTop == 0u) { return; }
+    item = pCtx->stack[--pCtx->stackTop];
+    if (item.frameIndex != PARSER_INVALID_INDEX)
+    {
+        Parser_LLDiscardFrame(&pCtx->frames[item.frameIndex]);
+        Parser_LLUnwindFrames(pCtx);
+    }
+}
+
+/** 
+ * @brief LL 的错误恢复（panic mode）：对齐到「栈上某一项能接受当前 Token」的位置。 
+ *
+ * 每一步按这个顺序试： 
+ *   ① 栈顶能取它（预测表这一列有产生式）→ 对齐完成，主循环继续； 
+ *   ② 当前 Token 是 %sync 锚点 → 弹栈到能接受它的位置（写了 %sync 才有这一步）； 
+ *   ③ 栈顶那一项「该结束了」（当前 Token 在它的 FOLLOW 里），或者栈里更深处有项
+ *      能取它 → **放弃栈顶那一项所属的构造**（连它里面已展开的内层构造一起弹掉，
+ *      这就是 FOLLOW 集恢复）； 
+ *   ④ 谁都不认它 → 丢掉这个 Token，接着看下一个。 
+ * 弹栈与丢输入共用一份预算（256 步），病态输入也不会把解析拖死。 
+ * @param pCtx 上下文。 
+ * @param failedItem 刚才出错、被主循环弹掉的那一项（先放回栈上再恢复： 
+ *        「丢掉它」还是「丢掉 Token 后重试它」由下面几步自己决定）。 
+ * @retval PARSER_OK 表示已经对齐（主循环继续）；其它值表示无法恢复。 
+ */
+static int32_t Parser_SynchronizeLL(ParserCtx_T *pCtx,
+                                    ParserStackItem_T failedItem)
+{
+#if PARSER_LOOKAHEAD_K == 0
+    /* LL(0)：预测表只有 ε 一列，没有「当前 Token 属于谁」的信息，FOLLOW 恢复
+     * 无从判起（%sync 也一样）→ 保持「一错即停」。 */
+    (void)pCtx;
+    (void)failedItem;
+    return PARSER_ERR_SYNTAX;
+#else
+    uint32_t budget = 256u;
+    /* 出错的那一项是主循环弹出来的：放回去，让恢复逻辑统一处理 */
+    if (Parser_Push(pCtx, failedItem.kind, failedItem.symbol,
+                    failedItem.frameIndex, failedItem.valueIndex,
+                    failedItem.seedFrameIndex) != PARSER_OK)
+    {
+        return PARSER_ERR_STACK;
+    }
+    while (budget > 0u)
+    {
+        const int32_t column = Parser_TableColumn(pCtx);
+        const uint16_t head = (uint16_t)pCtx->current.type;
+        /* ① 栈顶能取它 → 对齐完成（主循环能接着推进） */
+        if (Parser_LLStackTakes(pCtx, column, head) != 0u)
+        {
+            return PARSER_OK;
+        }
+#ifdef PARSER_HAS_SYNC_TOKENS
+        /* ② %sync 锚点：弹栈到能接受它的位置（丢输入到锚点由 ③/④ 顺手做掉） */
+        if ((pCtx->current.type != TOKEN_END) &&
+            (Parser_IsSyncToken(head) != 0u))
+        {
+            while ((budget > 0u) && (pCtx->stackTop > 0u) &&
+                   (Parser_LLStackTakes(pCtx, column, head) == 0u))
+            {
+                Parser_LLDiscardTop(pCtx);
+                budget--;
+            }
+            return (pCtx->stackTop > 0u) ? PARSER_OK : PARSER_ERR_SYNTAX;
+        }
+#endif
+        /* ③ FOLLOW 集恢复：栈顶那一项「该结束了」，或者更深处有项能取当前
+         *    Token → 放弃「栈顶那一项所属的构造」（连同它里面已经展开的内层
+         *    构造），把当前 Token 交给外层 */
+        if ((pCtx->stackTop > 0u) &&
+            ((Parser_LLStackInFollow(pCtx, head) != 0u) ||
+             (Parser_LLDeeperTakes(pCtx, column, head) != 0u)))
+        {
+            const uint16_t frame = pCtx->stack[pCtx->stackTop - 1u].frameIndex;
+            if (frame == PARSER_INVALID_INDEX)
+            {
+                Parser_LLDiscardTop(pCtx);
+                budget--;
+                continue;
+            }
+            Parser_LLDiscardFramesFrom(pCtx, frame);
+            while ((budget > 0u) && (pCtx->stackTop > 0u) &&
+                   (pCtx->stack[pCtx->stackTop - 1u].frameIndex >= frame))
+            {
+                Parser_LLDiscardTop(pCtx);
+                budget--;
+            }
+            continue;
+        }
+        /* ④ 没人能接受它：丢掉这个 Token */
+        if (pCtx->current.type == TOKEN_END) { return PARSER_ERR_SYNTAX; }
+        if (Parser_AdvanceLookahead(pCtx) != PARSER_OK)
+        {
+            return Parser_AdjustStatus(PARSER_ERR_LEXER);
+        }
+        budget--;
+    }
+    return PARSER_ERR_SYNTAX;
+#endif /* PARSER_LOOKAHEAD_K == 0 */
+}
+
+/** 
+ * @brief 执行非递归预测分析（custom）。 
+ * @param pCtx 上下文。 
+ * @param pOut 输出语义结果。 
+ * @retval 状态码。 
+ */
+static int32_t Parser_ParseLoop(ParserCtx_T *pCtx, ParserValue_T *pOut)
+{
+    if (Parser_Push(pCtx, PARSER_ITEM_NONTERM, 0u,
+                    PARSER_INVALID_INDEX, 0u,
+                    PARSER_INVALID_INDEX) != PARSER_OK) {
+        return PARSER_ERR_STACK;
+    }
+    while (pCtx->stackTop > 0u) {
+        ParserStackItem_T item = pCtx->stack[--pCtx->stackTop];
+        if (item.kind == PARSER_ITEM_TERMINAL) {
+            if ((uint16_t)pCtx->current.type != item.symbol) {
+                Parser_SetExpectedOneError(pCtx, (uint32_t)item.symbol);
+                if (Parser_SynchronizeLL(pCtx, item) != PARSER_OK) {
+                    return PARSER_ERR_SYNTAX;
+                }
+                continue;
+            }
+            if (Parser_CaptureTerminal(pCtx, item.frameIndex,
+                                       item.valueIndex) != PARSER_OK) {
+                return PARSER_ERR_STACK;
+            }
+            if (Parser_AdvanceLookahead(pCtx) != PARSER_OK) {
+                return Parser_AdjustStatus(PARSER_ERR_LEXER);
+            }
+        } else if (item.kind == PARSER_ITEM_NONTERM) {
+            int16_t production = -1;
+            uint16_t frameIndex = 0u;
+            int32_t column = 0;
+            ParserSemanticFrame_T *pFrame = NULL;
+            if ((uint32_t)pCtx->current.type >= 7u) {
+                Parser_SetSyntaxError(pCtx, (uint32_t)item.symbol);
+                if (Parser_SynchronizeLL(pCtx, item) != PARSER_OK) {
+                    return PARSER_ERR_SYNTAX;
+                }
+                continue;
+            }
+            column = Parser_TableColumn(pCtx);
+            if ((item.symbol >= 2u) || (column < 0)) {
+                production = -1;
+            } else {
+                production = s_ParserTable[item.symbol][column];
+            }
+            if (production < 0) {
+                Parser_SetSyntaxError(pCtx, (uint32_t)item.symbol);
+                if (Parser_SynchronizeLL(pCtx, item) != PARSER_OK) {
+                    return PARSER_ERR_SYNTAX;
+                }
+                continue;
+            }
+            if (pCtx->frameTop >= PARSER_MAX_STACK_DEPTH) {
+                Parser_SetError(PARSER_ERR_STACK, pCtx->current.line,
+                                pCtx->current.column, "语义帧栈已满");
+                return PARSER_ERR_STACK;
+            }
+            frameIndex = pCtx->frameTop++;
+            pFrame = &pCtx->frames[frameIndex];
+            PARSER_MEMSET(pFrame, 0, sizeof(*pFrame));
+            pFrame->parentFrameIndex = item.frameIndex;
+            pFrame->parentValueIndex = item.valueIndex;
+            {
+                uint16_t slotIndex = 0u;
+                for (slotIndex = 0u;
+                     slotIndex < (uint16_t)PARSER_VALUE_SLOTS;
+                     slotIndex++)
+                {
+                    pFrame->symbols[slotIndex] =
+                        PARSER_INVALID_INDEX;
+                }
+                pFrame->resultSymbol =
+                    (uint16_t)(item.symbol + 7u);
+                pFrame->resultDone = 0u;
+            }
+            if (item.seedFrameIndex != PARSER_INVALID_INDEX) {
+                pFrame->values[1] =
+                    pCtx->frames[item.seedFrameIndex].resultValue;
+            }
+            if (Parser_ExpandProduction(pCtx, (uint16_t)production,
+                                        frameIndex) != PARSER_OK) {
+                Parser_SetError(PARSER_ERR_STACK, pCtx->current.line,
+                                pCtx->current.column, "分析栈已满");
+                return PARSER_ERR_STACK;
+            }
+        } else if (item.kind == PARSER_ITEM_LEFT_LOOP) {
+            int16_t production = -1;
+            int32_t column = 0;
+            ParserSemanticFrame_T *pFrame = &pCtx->frames[item.frameIndex];
+            if ((uint32_t)pCtx->current.type >= 7u) {
+                Parser_SetSyntaxError(pCtx, (uint32_t)item.symbol);
+                if (Parser_SynchronizeLL(pCtx, item) != PARSER_OK) {
+                    return PARSER_ERR_SYNTAX;
+                }
+                continue;
+            }
+            column = Parser_TableColumn(pCtx);
+            if ((item.symbol >= 2u) || (column < 0)) {
+                production = -1;
+            } else {
+                production = s_ParserTable[item.symbol][column];
+            }
+            if (production < 0) {
+                Parser_SetSyntaxError(pCtx, (uint32_t)item.symbol);
+                if (Parser_SynchronizeLL(pCtx, item) != PARSER_OK) {
+                    return PARSER_ERR_SYNTAX;
+                }
+                continue;
+            }
+            if (s_ParserProductionIsLeftEmpty[production] != 0u) {
+                if (Parser_CompleteFrame(pCtx, item.frameIndex) != PARSER_OK) {
+                    return PARSER_ERR_STACK;
+                }
+            } else {
+                pFrame->values[1] = pFrame->resultValue;
+                if (Parser_ExpandProduction(pCtx, (uint16_t)production,
+                                            item.frameIndex) != PARSER_OK) {
+                    Parser_SetError(PARSER_ERR_STACK, pCtx->current.line,
+                                    pCtx->current.column, "分析栈已满");
+                    return PARSER_ERR_STACK;
+                }
+            }
+        } else {
+            ParserSemanticFrame_T *pFrame = &pCtx->frames[item.frameIndex];
+            if (item.kind == PARSER_ITEM_FORWARD) {
+                if (Parser_ForwardFrame(pFrame, item.valueIndex) != PARSER_OK) {
+                    return PARSER_ERR_STACK;
+                }
+            } else if (Parser_ExecuteAction(pCtx, item.symbol,
+                                            item.frameIndex) != PARSER_OK) {
+                return PARSER_ERR_SYNTAX;
+            }
+            if ((item.kind != PARSER_ITEM_ACTION_KEEP) &&
+                (Parser_CompleteFrame(pCtx, item.frameIndex) != PARSER_OK)) {
+                return PARSER_ERR_STACK;
+            }
+        }
+    }
+    if (pCtx->current.type != TOKEN_END) {
+        Parser_SetError(PARSER_ERR_SYNTAX, pCtx->current.line,
+                        pCtx->current.column, "输入尚未完全消费");
+        return PARSER_ERR_SYNTAX;
+    }
+    *pOut = pCtx->rootResult;
+    return PARSER_OK;
+}
+
+/** 
+ * @brief 解析 Token 数组（custom）。 
+ * @param pTokens Token 数组。 
+ * @param count 数量。 
+ * @param pResult 输出语义结果。 
+ * @retval 状态码。 
+ */
+int32_t Parser_Run(const ParserToken_T *pTokens, uint32_t count,
+                   ParserValue_T *pResult)
+{
+    ParserCtx_T *pContext = &s_ParserContext;
+    int32_t status = PARSER_OK;
+    if (pResult == NULL) { return PARSER_ERR_SYNTAX; }
+    PARSER_MEMSET(pContext, 0, sizeof(*pContext));
+    Parser_ClearErrors();
+    pContext->pTokens = pTokens;
+    pContext->tokenCount = count;
+    pContext->line = 1u;
+    pContext->column = 1u;
+    if (Parser_Advance(pContext) != PARSER_OK) { return Parser_AdjustStatus(PARSER_ERR_LEXER); }
+    if (Parser_FillLookaheadWindow(pContext) != PARSER_OK)
+    {
+        return Parser_AdjustStatus(PARSER_ERR_LEXER);
+    }
+    status = Parser_ParseLoop(pContext, pResult);
+    if (status != PARSER_OK) { Parser_ReleaseContext(pContext); }
+    return Parser_AdjustStatus(status);
+}
+
+/** 
+ * @brief 解析脚本文本（custom）。 
+ * @param pText 输入文本。 
+ * @param pResult 输出语义结果。 
+ * @retval 状态码。 
+ */
+int32_t Parser_RunText(const char *pText, ParserValue_T *pResult)
+{
+    ParserCtx_T *pContext = &s_ParserContext;
+    int32_t status = PARSER_OK;
+    if ((pText == NULL) || (pResult == NULL)) { return PARSER_ERR_SYNTAX; }
+    PARSER_MEMSET(pContext, 0, sizeof(*pContext));
+    Parser_ClearErrors();
+    pContext->pText = pText;
+    pContext->textMode = 1u;
+    pContext->line = 1u;
+    pContext->column = 1u;
+    if (Parser_Advance(pContext) != PARSER_OK) { return Parser_AdjustStatus(PARSER_ERR_LEXER); }
+    if (Parser_FillLookaheadWindow(pContext) != PARSER_OK)
+    {
+        return Parser_AdjustStatus(PARSER_ERR_LEXER);
+    }
+    status = Parser_ParseLoop(pContext, pResult);
+    if (status != PARSER_OK) { Parser_ReleaseContext(pContext); }
+    return Parser_AdjustStatus(status);
+}
+

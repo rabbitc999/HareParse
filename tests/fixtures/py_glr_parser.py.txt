@@ -1,0 +1,2206 @@
+# -*- coding: utf-8 -*-
+"""parser.py —— GLR 解析器（Python 产物）
+
+由 HareParse 自动生成，请勿手工修改。
+
+目标语言是 Python（只用标准库，没有第三方依赖）：
+
+  - 语义值是**任意 Python 对象**：动作里 ``$$`` 写 ``result.value``，
+    ``$1`` 读 ``values[0]``（``$n`` 就是右部第 n 个符号的语义值）；
+  - 语义动作按 Python 表达式翻译（``&&`` / ``||`` 请写成 ``and`` / ``or``）；
+  - ``%code … %endcode`` / ``%code … %endcode`` 的正文插在本模块 import 之后、
+    常量之前（缩进按 Python 规则归一化：去掉公共缩进、行首 tab 换成 4 空格），
+    ``%epilogue`` 追加到模块末尾，``%main`` 替换 main.py 的演示体；
+  - 没有 ``%union`` / ``%value_type`` / ``%token <成员>``：Python 里这些 C
+    专属的语义值模型都不需要，写了生成器会直接报错；
+  - 词法 / 语法表都是生成期算好的常量，运行时只做查表；
+  - 内存由 Python 自己管，没有分配器与释放钩子。
+
+典型用法：
+
+    import parser
+
+    engine = parser.Parser()
+    status = engine.run_text("1+2*3")
+    if status == parser.STATUS_OK:
+        print(engine.result)
+    else:
+        print(engine.last_error)
+
+``%tree`` 文法（只做语法分析并生成具体语法树）：
+
+    tree = parser.Parser().parse_tree("1+2*3")
+    if tree is not None:
+        tree.print()
+"""
+
+import re
+import sys
+from collections import namedtuple
+
+# ============ 状态码（数值与 C / C++17 目标一致，方便三份产物对照）============
+
+STATUS_OK = 0
+STATUS_ERR_STACK = -20
+STATUS_ERR_SYNTAX = -21
+STATUS_ERR_LEXER = -22
+STATUS_ERR_DUPLICATE = -23
+STATUS_ERR_UNDEFINED = -24
+STATUS_ERR_SYSTEM = -25
+STATUS_ERR_EXPECTED = -26           # 期望若干 Token，实际是别的
+STATUS_ERR_UNEXPECTED_EOF = -27     # 提前遇到输入末尾
+STATUS_ERR_LEX_UNTERMINATED = -28   # 未闭合的字符串 / 注释
+STATUS_ERR_LEX_CHAR = -29           # 认不出来的字符
+# 内部哨兵：%commit 命中（不是 Token，吃掉原文后继续取）；不会交给调用方
+_LEX_COMMIT_CONSUMED = 1
+# 每条错误最多记几个「期望 Token」（与 C 目标的 PARSER_MAX_EXPECTED 一致）
+_MAX_EXPECTED = 8
+
+_STATUS_NAMES = {
+    STATUS_OK: "Ok",
+    STATUS_ERR_STACK: "ErrStack",
+    STATUS_ERR_SYNTAX: "ErrSyntax",
+    STATUS_ERR_LEXER: "ErrLexer",
+    STATUS_ERR_DUPLICATE: "ErrDuplicate",
+    STATUS_ERR_UNDEFINED: "ErrUndefined",
+    STATUS_ERR_SYSTEM: "ErrSystem",
+}
+
+
+def status_name(status):
+    """取状态码的名字（如 ``"Ok"`` / ``"ErrSyntax"``）。
+
+    :param status: 状态码。
+    :return: 名字；未知状态返回 ``"Unknown"``。
+    """
+    return _STATUS_NAMES.get(status, "Unknown")
+
+
+# ============ 容量常量 ============
+
+# Token 个数（含 END）/ 非终结符个数 / 起始非终结符编号。
+_TERMINAL_COUNT = 6
+_NONTERM_COUNT = 3
+_START_ID = 0
+# LR 自动机状态个数（LL(1) 模式没有状态机，这里是 0）。
+_STATE_COUNT = 6
+# ACTION 表里的「接受」标记 / 无效状态 / 无效下标。
+_ACCEPT_ACTION = 2147483647
+# LR(k) / LALR(k) 的展望符长度与归约列数（k = 1 时不用第二层）。
+_LOOKAHEAD_K = 1
+_LOOKAHEAD_COLUMN_COUNT = 0
+_INVALID_STATE = 0xFFFF
+_INVALID_INDEX = 0xFFFF
+# 语义动作里 `$1..$n` 的槽位个数（LL 的帧里第 0 个槽位留空）。
+_VALUE_SLOTS = 6
+# 每一行「期望的 Token」：语法错误时用来填 ParserError.expected。
+_EXPECTED = [
+            [3],
+            [5],
+            [4, 5],
+            [4, 5],
+            [3],
+            [4, 5],
+]
+# 期望集为空时的兜底说明（LL 说「产生式」、LR 说「动作」）。
+_EXPECTED_FALLBACK = "该状态下无可用动作"
+# GLR 归约路径的最大长度 / 单次最多访问多少条路径 / 死路时最多吞几个 Token。
+_MAX_PATH_DEPTH = 64
+_MAX_PATH_VISITS = 200000
+_GLR_MAX_RECOVERY_DELETES = 256
+
+
+# ============ Token 类型 ============
+
+TOKEN_STRING = 0
+TOKEN_NUMBER = 1
+TOKEN_VARIABLE = 2
+TOKEN_ID = 3
+TOKEN_OP = 4
+TOKEN_END = 5
+TOKEN_INVALID = 6
+
+# Token 名称表：下标就是 Token 类型的值（末尾多一个 INVALID）。
+TOKEN_NAMES = (
+    "STRING",
+    "NUMBER",
+    "VARIABLE",
+    "ID",
+    "OP",
+    "END",
+    "INVALID",
+)
+TOKEN_ALIASES = {
+}
+
+
+
+class Token(object):
+    """词法单元：类型 + 词素 + 语义值 + 行列号。
+
+    语义值（``value``）由词法器按 Token 种类给出：字符串 Token 是去掉引号
+    并解好转义的 ``str``，数字 Token 是 ``int`` / ``float``，标识符与固定
+    字面量是词素文本本身，EOF / ``error`` 伪 Token 是 ``None``。
+    """
+
+    __slots__ = ("type", "text", "value", "line", "column", "offset")
+
+    def __init__(self, type=TOKEN_INVALID, text="", value=None, line=1,
+                 column=1, offset=0):
+        self.type = type
+        self.text = text
+        self.value = value
+        self.line = line
+        self.column = column
+        # 从输入开头算起的 UTF-8 字节偏移（0 起；Token 数组模式由调用方给）
+        self.offset = offset
+
+    def __repr__(self):
+        return "Token(type=%s, text=%r, line=%d, column=%d, offset=%d)" % (
+            token_name(self.type), self.text, self.line, self.column,
+            self.offset)
+
+
+def token_name(type_id):
+    """取 Token 类型名（去掉 ``TOKEN_`` 前缀之前的枚举名原样返回）。
+
+    :param type_id: Token 类型。
+    :return: 名字；越界返回 ``None``。
+    """
+    if not isinstance(type_id, int):
+        return None
+    if (type_id < 0) or (type_id >= len(TOKEN_NAMES)):
+        return None
+    name = TOKEN_NAMES[type_id]
+    alias = TOKEN_ALIASES.get(name)
+    return name if not alias else name + "(" + alias + ")"
+
+
+def token_text(token):
+    """取 Token 的显示文本：优先词素，没有词素时退回类型名。
+
+    :param token: 词法单元。
+    :return: 文本。
+    """
+    if token.text:
+        return token.text
+    name = token_name(token.type)
+    return name if name is not None else ""
+
+
+# ============ %commit 容器元素 ============
+
+# ``%commit`` 收集到的一条片段：行号（1 起）+ 类型名 + 匹配到的原文（含
+# 字面量本身）。文法里没写 %commit 时 ``engine.commits`` 恒为空列表；
+# ``%commit skip`` 命中的片段不进容器。
+ParserCommit = namedtuple("ParserCommit", ("line", "type", "text", "column", "offset"), defaults=(0, 0))
+
+# 输入里的一个位置：行 + 列 + UTF-8 字节偏移。行 / 列都是 1 起，offset 是
+# 0 起的 UTF-8 字节偏移；语法树节点上的 ``Tree.location`` 也是这个类型。
+ParserLocation = namedtuple("ParserLocation", ("line", "column", "offset"))
+
+
+# ============ 解析错误 ============
+
+
+class ParserError(Exception):
+    """一条解析错误：一次解析可以累积多条（错误恢复时）。"""
+
+    __slots__ = ("code", "line", "column", "message", "token_type",
+                 "token_text", "state", "expected", "context")
+
+    def __init__(self, code=0, line=0, column=0, message="",
+                 token_type=0, token_text="", state=0, expected=None,
+                 context=""):
+                 
+        Exception.__init__(self, message)
+        self.code = code
+        self.line = line
+        self.column = column
+        self.message = message
+        # 增强字段（语法错误时才有内容）：
+        #   token_type / token_text：实际看到的 Token 类型与词素
+        #   state：LR 状态号（LL 家族是栈顶符号编号）
+        #   expected：这里期望的 Token 类型列表（最多 PARSER_MAX_EXPECTED 个）
+        self.token_type = token_type
+        self.token_text = token_text
+        self.state = state
+        self.expected = list(expected) if expected else []
+        # 出错那一行的原文 + 一行 ^ 指示（文本模式才有源文）
+        self.context = context
+
+    def __str__(self):
+        return "第 %d 行第 %d 列：%s" % (self.line, self.column, self.message)
+
+
+# ============ 语法树 ============
+
+
+class Tree(object):
+    """语法树节点（``%tree`` 文法）：名字 + 词素 + 位置 + 子节点。
+
+    父节点用列表持有子节点（``children``），整棵树随引用计数释放；要复制
+    一棵树用 ``clone()``。``location`` 是覆盖文本的起点（``ParserLocation``；
+    叶节点是 Token 的起点，分支节点取第一个子节点的位置），没有位置信息时
+    三个字段都是 0。
+    """
+
+    __slots__ = ("name", "text", "_location", "children")
+
+    def __init__(self, name="", text="", location=None):
+        self.name = name
+        self.text = text
+        self._location = (ParserLocation(0, 0, 0) if location is None
+                          else location)
+        self.children = []
+
+    @property
+    def location(self):
+        """节点覆盖文本的起点（``ParserLocation``）。
+
+        叶节点是 Token 的起点；分支节点取第一个有位置的子节点（按需计算，
+        所以先建父节点再填子节点也对）；都没有时三个字段都是 0。
+        """
+        if self._location.line == 0:
+            for child in self.children:
+                found = child.location
+                if found.line != 0:
+                    return found
+        return self._location
+
+    @location.setter
+    def location(self, value):
+        self._location = value
+
+    @property
+    def child_count(self):
+        """子节点个数。"""
+        return len(self.children)
+
+    def child(self, index):
+        """取第 index 个子节点；越界返回 ``None``。"""
+        if (index < 0) or (index >= len(self.children)):
+            return None
+        return self.children[index]
+
+    def add_child(self, child):
+        """追加一个子节点（``None`` 会被忽略）。"""
+        if child is not None:
+            self.children.append(child)
+
+    def clone(self):
+        """深拷贝整棵子树。"""
+        copy = Tree(self.name, self.text, self.location)
+        for child in self.children:
+            copy.children.append(child.clone())
+        return copy
+
+    def to_string(self):
+        """取整棵树的缩进文本（每层两个空格）。"""
+        lines = []
+        _append_tree_text(self, 0, lines)
+        return "".join(lines)
+
+    def print(self, stream=None):
+        """打印整棵树（缺省写到标准输出）。"""
+        target = sys.stdout if stream is None else stream
+        target.write(self.to_string())
+        target.flush()
+
+    def __repr__(self):
+        return "Tree(%r, %r, %d 个子节点)" % (self.name, self.text,
+                                              len(self.children))
+
+
+def _append_tree_text(node, depth, lines):
+    """递归拼一棵树的缩进文本。"""
+    text = ("  " * depth) + node.name
+    if node.text:
+        text += "(" + node.text + ")"
+    lines.append(text + "\n")
+    for child in node.children:
+        _append_tree_text(child, depth + 1, lines)
+
+
+# ============ 绘图内核（自绘 SVG + Graphviz DOT 文本）============
+
+#: 节点框的内边距 / 层高 / 兄弟间距 / 画布留白（单位：像素，全部取整数或半整数，
+#: 保证同一棵树每次画出来的坐标完全一样）。
+_DRAW_PAD = 8.0
+_DRAW_LEVEL = 62.0
+_DRAW_SIBLING_GAP = 14.0
+_DRAW_MARGIN = 24.0
+_DRAW_FONT_SIZE = 12.0
+_DRAW_FONT_FAMILY = ("Consolas, 'DejaVu Sans Mono', 'Courier New', "
+                     "monospace")
+#: 一个字占多宽（近似等宽字体：ASCII 7.2px、CJK 等全角字 12px，按字号等比缩放）。
+_DRAW_ASCII_WIDTH = 7.2
+_DRAW_WIDE_WIDTH = 12.0
+
+
+def _draw_escape(text):
+    """转义 XML 文本里的五个特殊字符（``& < > " '``）。"""
+    return (text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;")
+            .replace("'", "&apos;"))
+
+
+def _draw_text_width(text, size=_DRAW_FONT_SIZE):
+    """估一段文本的显示宽度（等宽字体的近似度量）。
+
+    CJK / 全角字符按两个 ASCII 宽度算，其余按一个算 —— 不需要真的测量字体，
+    但同一段文本每次算出来的宽度是同一个数。
+
+    :param text: 文本（``None`` 当空串）。
+    :param size: 字号（像素）。
+    :return: 宽度（浮点数）。
+    """
+    if not text:
+        return 0.0
+    wide = 0
+    for ch in text:
+        if ord(ch) > 0x2E7F:
+            wide += 1
+    narrow = len(text) - wide
+    base = (narrow * _DRAW_ASCII_WIDTH) + (wide * _DRAW_WIDE_WIDTH)
+    if size == _DRAW_FONT_SIZE:
+        return base
+    return base * (size / _DRAW_FONT_SIZE)
+
+
+def _draw_svg_text(x, y, text, size=_DRAW_FONT_SIZE, anchor="middle",
+                   fill="#1f2937", bold=False, baseline="middle"):
+    """拼一条 ``<text>`` 元素。
+
+    :param x: 横坐标。
+    :param y: 纵坐标。
+    :param text: 文本（自动转义）。
+    :param anchor: ``start`` / ``middle`` / ``end``。
+    :param bold: 是否加粗。
+    :return: SVG 片段（自带换行）。
+    """
+    weight = ' font-weight="bold"' if bold else ""
+    return ('<text x="%.1f" y="%.1f" text-anchor="%s" '
+            'dominant-baseline="%s" font-size="%.1f" fill="%s"%s>%s</text>\n'
+            % (x, y, anchor, baseline, size, fill, weight,
+               _draw_escape(text)))
+
+
+def _draw_svg_box(x, y, width, height, fill="#eef4fb", stroke="#5b7fa6",
+                  width_=1.2, radius=7.0):
+    """拼一个圆角矩形（节点框）。
+
+    :param x: 左上角横坐标。
+    :param y: 左上角纵坐标。
+    :return: SVG 片段（自带换行）。
+    """
+    return ('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" '
+            'ry="%.1f" fill="%s" stroke="%s" stroke-width="%.1f"/>\n'
+            % (x, y, width, height, radius, radius, fill, stroke, width_))
+
+
+def _draw_svg_curve(x1, y1, x2, y2, stroke="#94a3b8", dashed=False,
+                    width_=1.2):
+    """拼一条「竖直出、竖直进」的三次贝塞尔连线。
+
+    :param x1: 起点横坐标（父节点底边中点）。
+    :param y1: 起点纵坐标。
+    :param x2: 终点横坐标（子节点顶边中点）。
+    :param y2: 终点纵坐标。
+    :return: SVG 片段（自带换行）。
+    """
+    mid = (y1 + y2) / 2.0
+    dash = ' stroke-dasharray="5 4"' if dashed else ""
+    return ('<path d="M %.1f %.1f C %.1f %.1f, %.1f %.1f, %.1f %.1f" '
+            'fill="none" stroke="%s" stroke-width="%.1f"%s/>\n'
+            % (x1, y1, x1, mid, x2, mid, x2, y2, stroke, width_, dash))
+
+
+def _draw_svg_document(width, height, body, title=None):
+    """拼一份完整的 SVG 文档（XML 声明 + 白底 + 正文）。
+
+    :param width: 画布宽。
+    :param height: 画布高。
+    :param body: 正文片段。
+    :param title: 可选的 ``<title>`` 文本（浏览器悬停 / 无障碍读取用）。
+    :return: SVG 文本（自带换行）。
+    """
+    head = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="%.1f" '
+            'height="%.1f" viewBox="0 0 %.1f %.1f" '
+            'font-family="%s">\n'
+            % (width, height, width, height, _DRAW_FONT_FAMILY))
+    if title:
+        head += "<title>%s</title>\n" % _draw_escape(title)
+    head += ('<rect x="0" y="0" width="%.1f" height="%.1f" fill="#ffffff"/>\n'
+             % (width, height))
+    return head + body + "</svg>\n"
+
+
+def _draw_layout_tree(root):
+    """算一棵树的整齐布局（节点框大小 + 坐标）。
+
+    算法是「叶子按出现顺序占位、父节点取第一个与最后一个子节点的中点、按深度
+    分层」：先做一次后序遍历量出每个节点的框大小，再按同一个后序给叶子发位置
+    （父节点由子节点定中点），所以布局是确定性的 —— 同一棵树永远画出同一份 SVG。
+
+    :param root: 根节点（``Tree``）。
+    :return: ``(items, edges, width, height)``，其中 ``items`` 是
+        ``[(节点, 中心 x, 顶边 y, 框宽, 框高), ...]``、``edges`` 是
+        ``[(父节点框底中点 x, 底边 y, 子节点框顶中点 x, 顶边 y), ...]``。
+    """
+    post = []
+    stack = [(root, 0, False)]
+    while stack:
+        node, depth, visited = stack.pop()
+        if visited:
+            post.append((node, depth))
+            continue
+        stack.append((node, depth, True))
+        for child in reversed(node.children):
+            stack.append((child, depth + 1, False))
+    size = {}
+    for node, depth in post:
+        width = max(_draw_text_width(node.name),
+                    _draw_text_width(node.text, _DRAW_FONT_SIZE - 1.0),
+                    18.0) + (2.0 * _DRAW_PAD)
+        height = 40.0 if node.text else 28.0
+        size[id(node)] = (width, height, depth)
+    center = {}
+    cursor = 0.0
+    for node, depth in post:
+        width, height, _depth = size[id(node)]
+        if node.children:
+            first = center[id(node.children[0])]
+            last = center[id(node.children[-1])]
+            center[id(node)] = (first + last) / 2.0
+        else:
+            center[id(node)] = cursor + (width / 2.0)
+            cursor += width + _DRAW_SIBLING_GAP
+    items = []
+    edges = []
+    max_depth = 0
+    right = 0.0
+    for node, depth in post:
+        width, height, _depth = size[id(node)]
+        cx = center[id(node)]
+        top = depth * _DRAW_LEVEL
+        items.append((node, cx, top, width, height))
+        for child in node.children:
+            edges.append((cx, top + height,
+                          center[id(child)], (depth + 1) * _DRAW_LEVEL))
+        if (cx + (width / 2.0)) > right:
+            right = cx + (width / 2.0)
+        if depth > max_depth:
+            max_depth = depth
+    return items, edges, right, ((max_depth + 1) * _DRAW_LEVEL) - \
+        (_DRAW_LEVEL - 40.0)
+
+
+def _draw_tree_body(root, x0=0.0, y0=0.0):
+    """把一棵树画成 SVG 片段（给整份文档或 GLR 的语法图复用）。
+
+    :param root: 根节点（``Tree``）。
+    :param x0: 原点横坐标（画布留白）。
+    :param y0: 原点纵坐标。
+    :return: ``(片段, 宽度, 高度)``（宽高不含 ``x0`` / ``y0``）。
+    """
+    items, edges, width, height = _draw_layout_tree(root)
+    body = []
+    for x1, y1, x2, y2 in edges:
+        body.append(_draw_svg_curve(x0 + x1, y0 + y1, x0 + x2, y0 + y2))
+    for node, cx, top, box_width, box_height in items:
+        left = x0 + cx - (box_width / 2.0)
+        top_y = y0 + top
+        leaf = (len(node.children) == 0)
+        body.append(_draw_svg_box(left, top_y, box_width, box_height,
+                                  "#f7f8f6" if leaf else "#eef4fb",
+                                  "#9aa0a6" if leaf else "#5b7fa6"))
+        if node.text:
+            body.append(_draw_svg_text(cx + x0, top_y + 13.0, node.name,
+                                       bold=True))
+            body.append(_draw_svg_text(cx + x0, top_y + 28.0, node.text,
+                                       size=_DRAW_FONT_SIZE - 1.0,
+                                       fill="#6b7280"))
+        else:
+            body.append(_draw_svg_text(cx + x0, top_y + (box_height / 2.0),
+                                       node.name, bold=True))
+    return "".join(body), width, height
+
+
+def _draw_tree_svg(root, title):
+    """把一棵树画成完整的 SVG 文本（带标题）。
+
+    :param root: 根节点（``Tree``）。
+    :param title: 标题文本。
+    :return: SVG 文本。
+    """
+    margin = _DRAW_MARGIN
+    inner, width, height = _draw_tree_body(root, margin, margin + 28.0)
+    caption = _draw_svg_text(margin, 20.0, title, size=14.0, anchor="start",
+                             bold=True)
+    return _draw_svg_document(width + (2.0 * margin),
+                              height + (2.0 * margin) + 28.0,
+                              caption + inner, title)
+
+
+def _draw_tree_dot(root, name="tree"):
+    """把一棵树画成 Graphviz DOT 文本。
+
+    装了 Graphviz 的话可以直接渲染：``graphviz.Source(dot).render()``，
+    或者存成 ``.dot`` 再跑 ``dot -Tsvg``。
+
+    :param root: 根节点（``Tree``）。
+    :param name: 图的标识符。
+    :return: DOT 文本（自带换行）。
+    """
+    lines = ["digraph %s {" % name,
+             "  rankdir=TB;",
+             "  node [shape=box, fontname=\"Consolas\", fontsize=11];",
+             "  edge [color=\"#94a3b8\"];"]
+    counter = [0]
+    _draw_tree_dot_walk(root, "n", counter, lines)
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def _draw_tree_dot_walk(node, prefix, counter, lines):
+    """递归把一个节点与它的子树写进 DOT 行表。"""
+    index = counter[0]
+    counter[0] += 1
+    node_id = "%s%d" % (prefix, index)
+    label = node.name
+    if node.text:
+        label += "\\n" + node.text
+    lines.append("  %s [label=\"%s\"];" % (node_id, _draw_dot_escape(label)))
+    for child in node.children:
+        child_id = _draw_tree_dot_walk(child, prefix, counter, lines)
+        lines.append("  %s -> %s;" % (node_id, child_id))
+    return node_id
+
+
+def _draw_dot_escape(text):
+    """转义 DOT 字符串里的反斜杠、双引号与换行。"""
+    return (text.replace("\\", "\\\\").replace('"', '\\"')
+            .replace("\n", "\\n"))
+
+
+def _draw_write_text(path, text):
+    """把文本写进文件（UTF-8、LF 行尾），返回写出的路径。
+
+    :param path: 文件路径。
+    :param text: 文本。
+    :return: ``path``。
+    """
+    with open(path, "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+    return path
+
+# ============ 字符判定（按 ASCII 语义，和 C 目标的 isalpha / isdigit 对齐）============
+
+
+def _is_digit(ch):
+    """是不是 ASCII 数字（空串返回 False）。"""
+    return ("0" <= ch <= "9") if ch else False
+
+
+def _is_alpha(ch):
+    """是不是 ASCII 字母（空串返回 False）。"""
+    if not ch:
+        return False
+    return (("a" <= ch <= "z") or ("A" <= ch <= "Z"))
+
+
+def _is_alnum(ch):
+    """是不是 ASCII 字母或数字（空串返回 False）。"""
+    return _is_alpha(ch) or _is_digit(ch)
+
+
+def _is_word(ch):
+    """是不是标识符组成字符（字母 / 数字 / 下划线）。"""
+    return _is_alnum(ch) or (ch == "_")
+
+
+def _is_space(ch):
+    """是不是 C 语言的空白字符。"""
+    return ch in " \t\n\r\v\f" if ch else False
+
+
+# 字面量里的 \b 占位符（生成期写成 0x1F）：命中任意一个空白字符。
+_BLANK_WILDCARD = "\x1f"
+
+
+def _lex_rule_hit(rule_text, text, start):
+    """固定字面量命中判断（规则里的 \\x1f 是 \\b：命中任意一个空白字符）。"""
+    for offset, ch in enumerate(rule_text):
+        probe = text[start + offset:start + offset + 1]
+        if ch == _BLANK_WILDCARD:
+            if not _is_space(probe):
+                return False
+        elif probe != ch:
+            return False
+    return True
+
+
+def _lex_blank_rule_hit(text, start):
+    """当前位置能不能开始一个以空白 / \\b 通配开头的固定字面量。"""
+    for rule_text, _rule_type, _rule_length, rule_blank, _rule_order \
+            in _LEX_RULES:
+        if rule_blank and _lex_rule_hit(rule_text, text, start):
+            return True
+    return False
+
+
+def _lex_is_skip_char(ch):
+    """这个字符在取 Token 前要不要跳过（%space 决定的空白集合）。"""
+    return bool(ch) and (ch in _LEX_SKIP_CHARS)
+
+
+# ============ 词法 / 语法表（生成期算好）============
+
+# ---------- 词法表 ----------
+# 固定字面量词法规则：(字面量, Token 类型, 字符数, 首字符是空白/通配, 声明序)，按长度降序。
+# 字面量里的 \x1f 是 \b 通配（命中任意一个空白字符）；第 4 项表示
+# 该字面量以空白 / 通配开头，跳空白时要先看它能不能命中。
+_LEX_RULES = [
+    ("a", TOKEN_ID, 1, False, 0),
+    ("+", TOKEN_OP, 1, False, 1),
+]
+# 取 Token 前跳过的空白字符（%space；空串表示一个都不跳过）。
+_LEX_SKIP_CHARS = " \t\n\x0b\x0c\r"
+# 关键字表：%define / %token 里像标识符的字面量。
+_KEYWORDS = {
+    "a": TOKEN_ID,
+}
+# %token regex 声明的 Token：与固定字面量一起做最长匹配，
+# 同长度时字面量优先（关键字不会被正则吃掉）。
+_REGEX_RULES = [
+]
+# %identifier 声明的标识符正则（命中关键字时换成关键字 Token）；
+# 没写 %identifier 时是 None，词法器退回内建的 C 风格标识符。
+_IDENTIFIER_RE = None
+# %commit / %trivia 声明的片段：(正则, 类型名, 是否 skip, 声明序)，
+# 与 %token 规则共用一份最长匹配；没写时是空表。
+_COMMIT_RES = [
+]
+COMMIT_ALIASES = {
+}
+
+# ---------- 分析表 ----------
+# ACTION：0 出错，>0 移进到 action-1，<0 归约 -action-1，
+# ACCEPT_ACTION 接受；GOTO：INVALID_STATE 出错。
+_ACTION = [
+    [0, 0, 0, 4, 0, 0],
+    [0, 0, 0, 0, 0, 2147483647],
+    [0, 0, 0, 0, 5, -4],
+    [0, 0, 0, 0, -3, -3],
+    [0, 0, 0, 4, 0, 0],
+    [0, 0, 0, 0, 5, -2],
+]
+_GOTO = [
+    [65535, 2, 1],
+    [65535, 65535, 65535],
+    [65535, 65535, 65535],
+    [65535, 65535, 65535],
+    [65535, 5, 65535],
+    [65535, 65535, 65535],
+]
+_PRODUCTION_LENGTH = [
+            1, 3, 1, 1]
+_PRODUCTION_LHS = [
+            0, 1, 1, 2]
+# GLR 额外候选动作：同一个 ACTION 单元里除主动作外的冲突候选。
+_GLR_START_SYMBOL = 8
+_GLR_EXTRA_START = [
+    [65535, 65535, 65535, 65535, 65535, 65535],
+    [65535, 65535, 65535, 65535, 65535, 65535],
+    [65535, 65535, 65535, 65535, 65535, 65535],
+    [65535, 65535, 65535, 65535, 65535, 65535],
+    [65535, 65535, 65535, 65535, 65535, 65535],
+    [65535, 65535, 65535, 65535, 0, 65535],
+]
+_GLR_EXTRA_COUNT = [
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 1, 0],
+]
+_GLR_EXTRA_DATA = [
+            -2]
+
+# %sync 声明的同步 Token / error 伪终结符。
+_SYNC_TOKENS = frozenset(())
+_HAS_SYNC_TOKENS = False
+_HAS_ERROR_TOKEN = False
+_ERROR_TOKEN_ID = 0
+
+# 非终结符名表（%tree 建内部分支节点用）。
+_TREE_NONTERM_NAMES = [
+    "__glr_start",
+    "e",
+    "s",
+]
+
+
+# ============ 内部辅助（语义结果壳 / 建树）============
+
+
+class _Holder(object):
+    """一次归约的语义结果壳：动作里的 ``$$`` 就是它的 ``value``。"""
+
+    __slots__ = ("value",)
+
+    def __init__(self):
+        self.value = None
+
+
+class _LlFrame(object):
+    """LL(1) 语义帧：一个非终结符展开期间的全部语义槽。"""
+
+    __slots__ = ("parent_frame", "parent_value", "values", "names",
+                 "result_value", "discarded")
+
+    def __init__(self):
+        self.parent_frame = _INVALID_INDEX
+        self.parent_value = 0
+        self.values = [None] * (_VALUE_SLOTS + 1)
+        self.names = [""] * (_VALUE_SLOTS + 1)
+        self.result_value = None
+        self.discarded = False
+
+
+# LL(1) 分析栈上的项目类型。
+_ITEM_TERMINAL = 0     # 终结符：与 lookahead 比对
+_ITEM_NONTERM = 1      # 非终结符：查预测分析表展开
+_ITEM_ACTION = 2       # 语义动作：执行后完成语义帧
+_ITEM_ACTION_KEEP = 3  # 语义动作：执行后保留语义帧（左递归基线规则）
+_ITEM_FORWARD = 4      # 转发语义槽：$n 就是本产生式的结果
+_ITEM_LEFT_LOOP = 5    # 左递归尾部：接着展开或收尾
+_ITEM_TREE_END = 6     # 语法树：闭合当前节点
+
+
+def _is_sync_token(token):
+    """这是一个同步 Token 吗（``%sync``）。
+
+    没写 %sync 时恒为 False：错误恢复里那些 panic 代码根本不会走到。
+    """
+    return token in _SYNC_TOKENS
+
+
+def _token_type_text(type_id):
+    """取 Token 类型名（与 C 目标的 ``Parser_TokenName`` 同义）。"""
+    name = token_name(type_id)
+    return name if name is not None else "UNKNOWN"
+
+
+def _lex_regex_match(pattern, text, start):
+    """用 Python 正则从 ``start`` 起匹配，返回匹配到的字符数（0 = 不匹配）。
+
+    词法器要的是「这个位置能匹配多长就匹配多长」，Python 的 ``re`` 按贪婪语义
+    给出的就是最长匹配（``%token regex`` / ``%identifier`` / ``%commit`` 的正则
+    都在模块加载时用 `re.compile` 编译好，存在 ``_REGEX_RULES`` 等表里）。
+    多条规则之间谁长用谁，长度相同再按声明序——由调用方比较。
+
+    :param pattern: ``re.compile`` 出来的正则；``None`` 表示没声明。
+    :param text: 输入文本。
+    :param start: 起始下标。
+    :return: 匹配到的字符数（0 表示不匹配）。
+    """
+    if pattern is None:
+        return 0
+    match = pattern.match(text, start)
+    if match is None:
+        return 0
+    return match.end() - start
+
+
+def _tree_name(symbol_id):
+    """非终结符编号 -> 名字（``%tree`` 建内部分支节点用）。"""
+    if symbol_id < _NONTERM_COUNT:
+        return _TREE_NONTERM_NAMES[symbol_id]
+    return "?"
+
+
+def _make_leaf(token):
+    """建一个终结符叶子节点：名字是 Token 类型名，词素是 Token 的显示文本。
+
+    位置取 Token 的起点（行 / 列 / UTF-8 字节偏移）。
+    """
+    return Tree(_token_type_text(token.type), token_text(token),
+                ParserLocation(token.line, token.column, token.offset))
+
+
+def _make_branch(nodes, name, base, length):
+    """把栈上 [base, base + length) 的节点收成一个非终结符节点。
+
+    位置取第一个子节点的位置（节点覆盖文本的起点）。
+    """
+    node = Tree(name)
+    for index in range(length):
+        child = nodes[base + index]
+        if child is not None:
+            node.add_child(child)
+    return node
+
+
+class _GlrEdge(object):
+    """GSS 的一条边：从 from_node 指向本边所属节点。"""
+
+    __slots__ = ("from_node", "symbol", "production", "name_slot", "value",
+                 "tree")
+
+    def __init__(self):
+        self.from_node = _INVALID_INDEX
+        self.symbol = _INVALID_INDEX
+        self.production = _INVALID_INDEX
+        self.name_slot = _INVALID_INDEX
+        self.value = None
+        self.tree = None
+
+
+class _GlrNode(object):
+    """GSS 的一个节点：状态 + 入边表。"""
+
+    __slots__ = ("state", "edges")
+
+    def __init__(self, state):
+        self.state = state
+        self.edges = []
+
+
+class Parser(object):
+    """GLR 解析器：一次解析的全部状态都在这里。
+
+    同一个解析器实例可以连续解析多次：每次 ``run_text`` / ``run`` /
+    ``parse_tree`` 都会先清空上一次的错误表与结果。
+
+    只读查询用 ``errors`` / ``last_error``；最近一次解析的语义结果放在
+    ``result``；``%commit`` 收集到的片段在 ``commits``（``ParserCommit``
+    列表，按出现顺序）。
+    """
+
+    # 分析栈最大深度（`%max_stack_depth`），0 表示不限。
+    max_stack_depth = 0
+    # 一次解析最多记录多少条错误（`%max_errors`）。
+    max_errors = 8
+    # 恢复成功后要连续移进多少个真实 Token 才退出错误状态
+    # （`%error_recovery_tokens`）。
+    error_recovery_tokens = 3
+    # 语义动作里 `$1..$n` 的槽位个数。
+    value_slots = _VALUE_SLOTS
+
+    def __init__(self):
+        # 错误表与最近一次解析的结果
+        self._error_formatter = None
+        self._errors = []
+        self.result = None
+        # %commit 收集到的片段（ParserCommit 列表；没有 %commit 时恒为空）
+        self.commits = []
+        # 输入与 lookahead
+        self._input = ""
+        self._text_pos = 0
+        self._text_mode = True
+        self._tokens = ()
+        self._token_pos = 0
+        self._current = Token()
+        # LR(k) / LALR(k)：current 之后的 k-1 个 Token（k = 1 时是空列表）
+        self._lookahead = []
+        self._line = 1
+        self._column = 1
+        # 当前输入位置的 UTF-8 字节偏移（0 起；current_location 用）
+        self._byte_pos = 0
+        self._lexeme = ""
+        self._error_status = 0
+        # GLR：两个输入位置上各一张图（nodes / edges 共享池，按位置索引）
+        self._glr_nodes = []
+        self._glr_edges = []
+        self._glr_node_ids = [[], []]
+        self._glr_node_of = [{}, {}]
+        self._glr_work = []
+        self._glr_head = 0
+        self._glr_queued = []
+        self._glr_edge_index = []
+        self._glr_names = []
+        self._glr_results = []
+        self._glr_trees = []
+        self._glr_resolver = None
+        self._glr_path_edges = []
+        self._glr_path_visits = 0
+        # LR 分析栈：状态 / 符号 / 语义值 / 变量名 / 语法树节点
+        self._states = []
+        self._symbols = []
+        self._values = []
+        self._names = []
+        self._nodes = []
+        self._top = 0
+        # LL(1)：分析栈 / 语义帧栈 / 根语义值 / 建树路径
+        self._ll_stack = []
+        self._ll_frames = []
+        self._root_result = None
+        self._tree_root = None
+        self._tree_path = []
+    # ---------- 只读查询 ----------
+
+    @property
+    def errors(self):
+        """本次解析累积的错误（``ParserError`` 列表）。"""
+        return self._errors
+
+    @property
+    def last_error(self):
+        """最近一条错误；没有错误时返回 ``None``。"""
+        return self._errors[-1] if self._errors else None
+
+    def set_error_formatter(self, formatter):
+        """设置错误提示函数；None 恢复默认，配置跨解析保留。
+
+        :param formatter: 接收 (code, line, column, default_message)，返回字符串。
+        """
+        if formatter is not None and not callable(formatter):
+            raise TypeError("formatter 必须可调用或为 None")
+        self._error_formatter = formatter
+
+    def _append_error(self, error):
+        """格式化新诊断，保留结构化字段；回调异常传播给调用方。"""
+        if self._error_formatter is not None:
+            message = self._error_formatter(error.code, error.line,
+                                            error.column, error.message)
+            if not isinstance(message, str):
+                raise TypeError("错误提示函数必须返回字符串")
+            error.message = message
+        self._errors.append(error)
+
+    def _set_error(self, code, line, column, message):
+        """追加一条错误（错误表满时丢弃，与 C 目标的 `PARSER_MAX_ERRORS` 一致）。"""
+        if len(self._errors) >= self.max_errors:
+            return
+        self._append_error(ParserError(code, line, column, message))
+
+    def _set_expected_one_error(self, expected_type):
+        """记一条「只期望某一个 Token」的语法错误（例如终结符不匹配）。
+
+        :param expected_type: 期望的 Token 类型。
+        """
+        if len(self._errors) >= self.max_errors:
+            return
+        actual = token_name(self._current.type) or "?"
+        expected = token_name(expected_type) or "?"
+        self._append_error(ParserError(
+            STATUS_ERR_EXPECTED, self._current.line, self._current.column,
+            "语法错误：期望 %s，实际是 %s" % (expected, actual),
+            self._current.type, self._current.text or "", 0, [expected_type],
+            self._error_context(self._current.line, self._current.column)))
+
+    def _error_context(self, line, column):
+        """拼「出错那一行的原文 + 一行 ^ 指示」；拿不到源文时返回空串。
+
+        :param line: 行号（1 起）。
+        :param column: 列号（1 起）。
+        """
+        if not self._input:
+            return ""
+        offset = 0
+        for _ in range(line - 1):
+            end = self._input.find("\n", offset)
+            if end < 0:
+                return ""
+            offset = end + 1
+        end = self._input.find("\n", offset)
+        if end < 0:
+            end = len(self._input)
+        text = self._input[offset:end].rstrip("\r")
+        caret = max(0, column - 1)
+        if caret > len(text):
+            caret = len(text)
+        return text + "\n" + (" " * caret) + "^"
+
+    def _set_syntax_error(self, row, expected_types):
+        """语法错误：带上「期望哪些 Token / 实际是哪个 / 状态号 / 词素」。
+
+        文案五档统一：期望集非空时是「期望 A / B 之一，实际是 C」（只列前 4
+        个，其余用「等 N 个」带过；只有一个期望时不写「之一」），期望集为空
+        时是 ``_EXPECTED_FALLBACK``。
+        :param row: 出错时的行号（LR 是状态号、LL 是栈顶符号编号）。
+        :param expected_types: 生成期算好的、这一行期望的 Token 类型列表。
+        """
+        expected_total = len(expected_types)
+        expected = list(expected_types)[:_MAX_EXPECTED]
+        listed = min(len(expected), 4)
+        names = [token_name(t) or "?" for t in expected[:listed]]
+        actual = token_name(self._current.type) or "?"
+        if expected_total == 0:
+            message = "语法错误：" + _EXPECTED_FALLBACK
+        elif expected_total == 1:
+            message = "语法错误：期望 %s，实际是 %s" % (names[0], actual)
+        else:
+            message = "语法错误：期望 " + " / ".join(names)
+            if expected_total > listed:
+                message += " 等 %d 个" % expected_total
+                message += "之一"
+            else:
+                message += " 之一"
+            message += "，实际是 %s" % actual
+        if len(self._errors) >= self.max_errors:
+            return
+        if expected_total:
+            code = (STATUS_ERR_UNEXPECTED_EOF
+                    if self._current.type == TOKEN_END else STATUS_ERR_EXPECTED)
+        else:
+            code = STATUS_ERR_SYNTAX
+        self._append_error(ParserError(code, self._current.line,
+                                        self._current.column, message,
+                                        self._current.type,
+                                        self._current.text or "",
+                                        row, expected,
+                                        self._error_context(self._current.line,
+                                                            self._current.column)))
+
+    # ---------- 解析入口 ----------
+
+    def _prepare_text(self, text):
+        """文本模式：记下输入并读入第一个词法单元。"""
+        if text is None:
+            text = ""
+        elif not isinstance(text, str):
+            text = str(text)
+        self._input = text
+        self._text_pos = 0
+        self._text_mode = True
+        return self._prepare_common()
+
+    def _prepare_tokens(self, tokens):
+        """Token 模式：直接用调用方给的 Token 序列。"""
+        self._tokens = tuple(tokens)
+        self._token_pos = 0
+        self._text_mode = False
+        self._input = ""
+        self._text_pos = 0
+        return self._prepare_common()
+
+    def _prepare_common(self):
+        """两种模式共用的复位动作：清错误、清词素、取第一个 lookahead。"""
+        self._errors = []
+        self.commits = []
+        self._lexeme = ""
+        self._error_status = 0
+        self._line = 1
+        self._column = 1
+        self._byte_pos = 0
+        self._current = Token()
+        self.result = None
+        if self._advance() != STATUS_OK:
+            return STATUS_ERR_LEXER
+        return self._fill_lookahead_window()
+
+    def _fill_lookahead_window(self):
+        """LR(k) / LALR(k)：把 current 之后的 k-1 个 Token 预先取进窗口。
+
+        窗口头始终是 ``self._current``，所以错误恢复里「不消耗 lookahead」、
+        ``yyclearin`` 这些操作都只是挪动窗口。k = 1 时窗口是空的，这里是空操作。
+        """
+        self._lookahead = [Token() for _ in range(max(0, _LOOKAHEAD_K - 1))]
+        if not self._lookahead:
+            return STATUS_OK
+        head = self._current
+        for index in range(len(self._lookahead)):
+            status = self._advance()
+            if status != STATUS_OK:
+                return status
+            self._lookahead[index] = self._current
+        self._current = head
+        return STATUS_OK
+
+    def _advance_window(self):
+        """LR(k) / LALR(k)：窗口左移一位（current 前进，末尾补一个新 Token）。"""
+        if not self._lookahead:
+            return self._advance()
+        status = self._advance()
+        if status != STATUS_OK:
+            return status
+        fresh = self._current
+        self._current = self._lookahead[0]
+        for index in range(len(self._lookahead) - 1):
+            self._lookahead[index] = self._lookahead[index + 1]
+        self._lookahead[-1] = fresh
+        return STATUS_OK
+
+    def _peek_char(self, offset=0):
+        """取输入里第 ``_text_pos + offset`` 个字符（越过末尾返回空串）。"""
+        index = self._text_pos + offset
+        if (index < 0) or (index >= len(self._input)):
+            return ""
+        return self._input[index]
+
+    def _read_char(self):
+        """读一个字符并维护行列号与 UTF-8 字节偏移。"""
+        ch = self._input[self._text_pos]
+        self._text_pos += 1
+        self._byte_pos += 1 if ord(ch) < 0x80 else len(ch.encode("utf-8"))
+        if ch == "\n":
+            self._line += 1
+            self._column = 1
+        else:
+            self._column += 1
+        return ch
+
+    def current_location(self):
+        """当前 lookahead 的位置：行 / 列 + UTF-8 字节偏移。
+
+        行 / 列都是 1 起，``offset`` 是 0 起的 UTF-8 字节偏移（Token 数组
+        模式由调用方给的 Token 决定）。语义动作里的 ``$line`` / ``$column``
+        读的就是这里的值。
+
+        :return: ``ParserLocation(line, column, offset)``。
+        """
+        return ParserLocation(self._current.line, self._current.column,
+                              self._current.offset)
+
+    def _advance(self):
+        """取下一个 lookahead：文本模式走词法器，Token 模式按序号取。"""
+        if not self._text_mode:
+            if self._token_pos < len(self._tokens):
+                self._current = self._tokens[self._token_pos]
+                self._token_pos += 1
+            else:
+                self._current = Token(TOKEN_END)
+            return STATUS_OK
+        status, token = self._lex_next()
+        if status != STATUS_OK:
+            # 按细分码给一句人话：未闭合字符串 / 认不出来的字符 / 其它
+            if status == STATUS_ERR_LEX_UNTERMINATED:
+                why = "字符串没有闭合"
+            elif status == STATUS_ERR_LEX_CHAR:
+                why = "认不出来的字符"
+            else:
+                why = "词法解析失败"
+            self._set_error(
+                status if status in (STATUS_ERR_LEX_UNTERMINATED,
+                                     STATUS_ERR_LEX_CHAR)
+                else STATUS_ERR_LEXER,
+                token.line, token.column, why)
+            token.type = TOKEN_INVALID
+            self._current = token
+            return status
+        self._current = token
+        return STATUS_OK
+
+    def run_text(self, text):
+        """解析一段文本。
+
+        语义结果写进 ``self.result``（失败时是 ``None``）。
+        :param text: 输入文本。
+        :return: ``STATUS_OK`` 表示成功。
+        """
+        if self._prepare_text(text) != STATUS_OK:
+            return STATUS_ERR_LEXER
+        return self._run_loop(False)
+
+    def run(self, tokens):
+        """解析已经切好的 Token 序列。
+
+        :param tokens: Token 序列（``Token`` 列表）。
+        :return: ``STATUS_OK`` 表示成功。
+        """
+        if self._prepare_tokens(tokens) != STATUS_OK:
+            return STATUS_ERR_LEXER
+        return self._run_loop(False)
+
+    def parse_tree(self, text):
+        """解析文本并构建语法树（只建树，不跑语义动作）。
+
+        :param text: 输入文本。
+        :return: 语法树根；失败返回 ``None``（原因在 ``errors`` 里）。
+        """
+        self._tree_root = None
+        if self._prepare_text(text) != STATUS_OK:
+            return None
+        if self._run_loop(True) != STATUS_OK:
+            return None
+        return self._tree_root
+
+    def _run_loop(self, tree_mode):
+        """本模式的解析主循环（`%tree` 时只建树）。"""
+        return self._run_glr_loop(tree_mode)
+
+
+    # ---------- 词法器 ----------
+
+    def _lex_next(self):
+        """取下一个词法单元。
+
+        ``%commit`` 命中的片段不是 Token：吃掉原文（收进容器或丢掉）后继续
+        取，直到拿到真正的 Token 或词法错误。
+
+        :return: ``(状态码, Token)``。
+        """
+        while True:
+            status, token = self._lex_next_raw()
+            if status != _LEX_COMMIT_CONSUMED:
+                return status, token
+
+    def _lex_next_raw(self):
+        """取下一个词法单元（单趟；``%commit`` 命中时返回哨兵状态）。
+
+        顺序与 C 目标一致：双引号字符串（内建，或用户自己声明了 STRING 的
+        词法规则时跳过）→ %token regex 与固定字面量一起做最长匹配（字面量
+        优先）→ 数字 → 标识符（%identifier 的正则或默认的 C 风格标识符）。
+
+        :return: ``(状态码, Token)``；词法错误时状态码是 ``STATUS_ERR_LEXER``。
+        """
+        while _lex_is_skip_char(self._peek_char()):
+            # 空白也可能是 Token（%define NL "\n" / %token SP "\b"）：
+            # 命中以空白开头的字面量就停手，交给词法匹配
+            if _lex_blank_rule_hit(self._input, self._text_pos):
+                break
+            self._read_char()
+        token = Token(TOKEN_INVALID, "", None, self._line, self._column,
+                      self._byte_pos)
+        if self._peek_char() == "":
+            token.type = TOKEN_END
+            return STATUS_OK, token
+
+        # 内建双引号字符串：词法阶段完成反转义，结果就是语义值。
+        if self._peek_char() == '"':
+            self._lexeme = ""
+            self._read_char()
+            while (self._peek_char() != "") and (self._peek_char() != '"'):
+                ch = self._read_char()
+                if ch == "\\":
+                    escaped = self._read_char()
+                    if escaped == "n":
+                        ch = "\n"
+                    elif escaped == "r":
+                        ch = "\r"
+                    elif escaped == "t":
+                        ch = "\t"
+                    elif escaped == "\\":
+                        ch = "\\"
+                    elif escaped == '"':
+                        ch = '"'
+                    else:
+                        return STATUS_ERR_LEXER, token
+                self._lexeme += ch
+            if self._peek_char() != '"':
+                # 读到输入末尾还没等到收尾的引号
+                return STATUS_ERR_LEX_UNTERMINATED, token
+            self._read_char()
+            token.type = TOKEN_STRING
+            token.text = self._lexeme
+            token.value = self._lexeme
+            return STATUS_OK, token
+
+        # 固定字面量与 %token regex 一起做最长匹配，字面量优先。
+        best_length = 0
+        best_type = TOKEN_INVALID
+        best_from_regex = False
+        best_wildcard = False
+        best_text = ""
+        best_order = 0
+        start = self._text_pos
+        for rule_text, rule_type, rule_length, _rule_blank, rule_order \
+                in _LEX_RULES:
+            if not _lex_rule_hit(rule_text, self._input, start):
+                continue
+            last = rule_text[-1]
+            nxt = self._peek_char(rule_length)
+            if _is_word(last) and _is_word(nxt):
+                continue
+            if rule_length > best_length:
+                best_length = rule_length
+                best_type = rule_type
+                best_from_regex = False
+                best_wildcard = _BLANK_WILDCARD in rule_text
+                best_text = rule_text
+                best_order = rule_order
+        # %commit：与 Token 规则共用一份最长匹配；同长度时按声明序，
+        # 先声明优先（skip 命中不算 Token，直接丢掉）。
+        commit_length = 0
+        commit_index = 0
+        for index, (pattern, _commit_type, _commit_skip, _commit_order) \
+                in enumerate(_COMMIT_RES):
+            matched = _lex_regex_match(pattern, self._input, start)
+            if matched > commit_length:
+                commit_length = matched
+                commit_index = index
+        if commit_length and (
+                (commit_length > best_length) or
+                ((commit_length == best_length) and
+                 ((best_type == TOKEN_INVALID) or
+                  (_COMMIT_RES[commit_index][3] < best_order)))):
+            _pattern, commit_type, commit_skip, _order = _COMMIT_RES[commit_index]
+            if not commit_skip and (not self.commits or self.commits[-1].offset < token.offset):
+                self.commits.append(ParserCommit(
+                    token.line, commit_type, self._input[start:start + commit_length],
+                    token.column, token.offset))
+            for _ in range(commit_length):
+                self._read_char()
+            return _LEX_COMMIT_CONSUMED, Token(TOKEN_INVALID, "", None,
+                                               self._line, self._column)
+        if best_type != TOKEN_INVALID:
+            for _ in range(best_length):
+                self._read_char()
+            token.type = best_type
+            if best_from_regex or best_wildcard:
+                self._lexeme = self._input[start:start + best_length]
+                token.text = self._lexeme
+            else:
+                token.text = best_text
+            token.value = token.text
+            return STATUS_OK, token
+
+                # 小数点和指数决定 float，后缀 d 决定 double；后缀 u 只用于整数。
+        if _is_digit(self._peek_char()) or (
+                (self._peek_char() == ".") and _is_digit(self._peek_char(1))):
+            start = self._text_pos
+            has_dot = False
+            has_exponent = False
+            suffix = ""
+            while _is_digit(self._peek_char()):
+                self._read_char()
+            if self._peek_char() == ".":
+                has_dot = True
+                self._read_char()
+                while _is_digit(self._peek_char()):
+                    self._read_char()
+            if self._peek_char() in ("e", "E"):
+                has_exponent = True
+                self._read_char()
+                if self._peek_char() in ("+", "-"):
+                    self._read_char()
+                if not _is_digit(self._peek_char()):
+                    return STATUS_ERR_LEXER, token
+                while _is_digit(self._peek_char()):
+                    self._read_char()
+            if _is_alpha(self._peek_char()):
+                suffix = self._read_char()
+            if _is_alpha(self._peek_char()):
+                return STATUS_ERR_LEXER, token
+            self._lexeme = self._input[start:self._text_pos]
+            if suffix:
+                self._lexeme = self._lexeme[:-1]
+            parsed = self._parse_number(self._lexeme, suffix, has_dot,
+                                        has_exponent)
+            if parsed is None:
+                return STATUS_ERR_LEXER, token
+            token.type = TOKEN_NUMBER
+            token.text = self._lexeme
+            token.value = parsed
+            return STATUS_OK, token
+
+                # 标识符：没写 %identifier 时的内建 C 风格标识符（写了的话走
+        # python_lexer_identifier_dfa.py 那一份，用正则匹配）。
+        if _is_alpha(self._peek_char()) or (self._peek_char() == "_"):
+            start = self._text_pos
+            while _is_word(self._peek_char()):
+                self._read_char()
+            self._lexeme = self._input[start:self._text_pos]
+            token.type = TOKEN_VARIABLE
+            token.text = self._lexeme
+            token.value = self._lexeme
+            return STATUS_OK, token
+
+        # 一条规则都没命中：认不出来的字符（细分码，与 C / C++17 目标一致）
+        return STATUS_ERR_LEX_CHAR, token
+
+    def _parse_number(self, text, suffix, has_dot, has_exponent):
+        """把数字词素转成 Python 数值（范围与后缀规则和 C 目标一致）。
+
+        :param text: 去掉后缀的数字文本。
+        :param suffix: 后缀字符（空串表示没有后缀）。
+        :param has_dot: 是否出现小数点。
+        :param has_exponent: 是否出现指数部分。
+        :return: ``int`` / ``float``；超出范围或不合法时返回 ``None``。
+        """
+        try:
+            if suffix in ("u", "U"):
+                if has_dot or has_exponent:
+                    return None
+                value = int(text, 10)
+                if (value < 0) or (value > 0xFFFFFFFF):
+                    return None
+                return value
+            if suffix in ("d", "D"):
+                if (not has_dot) and (not has_exponent):
+                    return None
+                value = float(text)
+                if (value != value) or (value in (float("inf"),
+                                                  float("-inf"))):
+                    return None
+                return value
+            if suffix != "":
+                return None
+            if has_dot or has_exponent:
+                return float(text)
+            value = int(text, 10)
+            if (value < -2147483648) or (value > 2147483647):
+                return None
+            return value
+        except ValueError:
+            return None
+
+    # ---------- 语义动作 ----------
+
+    def _apply_action(self, production, values, result):
+        """执行一个产生式的语义动作（`$n` 读 values，`$$` 写 result.value）。
+
+        :param production: 产生式编号。
+        :param values: 右部语义值列表（``$1`` 就是 ``values[0]``）。
+        :param result: 语义结果（动作写它的 ``value``）。
+        :return: ``STATUS_OK`` 表示成功。
+        """
+        if production == 0:
+            result.value = None
+            return STATUS_OK
+        elif production == 1:
+            # 语法文件 g_lepus_glr.gram 行 6
+            result.value = values[0]
+            return STATUS_OK
+        elif production == 2:
+            # 语法文件 g_lepus_glr.gram 行 7
+            result.value = values[0]
+            return STATUS_OK
+        elif production == 3:
+            # 语法文件 g_lepus_glr.gram 行 5
+            result.value = values[0]
+            return STATUS_OK
+
+        return STATUS_ERR_SYNTAX
+
+    # ---------- yyerrok / yyclearin ----------
+
+    def _yy_err_ok(self):
+        """`yyerrok`：清掉「正在恢复」状态，后面的语法错误照常上报。"""
+        self._error_status = 0
+
+    def _yy_clearin(self):
+        """`yyclearin`：丢掉当前 lookahead（下一个 Token 由主循环再取）。"""
+        if self._current.type != TOKEN_END:
+            self._advance()
+
+    # ---------- GLR（图结构栈）分析驱动 ----------
+
+    def set_ambiguity_resolver(self, resolver):
+        """注册歧义解决回调。
+
+        :param resolver: ``resolver(existing, candidate) -> bool``；返回 ``True``
+            采用新结果，返回 ``False`` 保留已有结果。传 ``None`` 恢复默认策略
+            （保留全部被接受路径的结果）。
+        """
+        self._glr_resolver = resolver
+
+    def _glr_clear_results(self):
+        """清空结果表。"""
+        self._glr_results = []
+        self._glr_trees = []
+
+    def _glr_clear(self):
+        """清掉上一次解析留下的图与结果（每次解析开始时调用）。"""
+        self._glr_clear_results()
+        self._glr_nodes = []
+        self._glr_edges = []
+        for index in (0, 1):
+            self._glr_node_ids[index] = []
+            self._glr_node_of[index] = {}
+        self._glr_work = []
+        self._glr_head = 0
+        self._glr_queued = []
+        self._glr_edge_index = []
+        self._glr_names = []
+        self._glr_path_visits = 0
+        self._glr_path_edges = [_INVALID_INDEX] * _MAX_PATH_DEPTH
+
+    def _glr_node_for(self, pos, state):
+        """在指定输入位置取（或新建）状态对应的节点。"""
+        found = self._glr_node_of[pos].get(state)
+        if found is not None:
+            return found
+        index = len(self._glr_nodes)
+        if index >= _INVALID_INDEX:
+            return _INVALID_INDEX
+        self._glr_nodes.append(_GlrNode(state))
+        self._glr_edge_index.append(set())
+        self._glr_queued.append(False)
+        self._glr_node_of[pos][state] = index
+        self._glr_node_ids[pos].append(index)
+        return index
+
+    def _glr_tree_equal(self, left, right):
+        """两棵树是否结构相同（用于树模式下的 GSS 边去重）。"""
+        if left is None or right is None:
+            return left is right
+        return left.to_string() == right.to_string()
+
+    def _glr_edge_key(self, from_node, symbol, production, tree, compare_tree):
+        """归约/移进边的去重键；树模式下把树的结构串一起算进去。"""
+        key = (from_node, symbol, production)
+        if compare_tree:
+            key += (tree.to_string() if tree is not None else None,)
+        return key
+
+    def _glr_edge_exists(self, target, from_node, symbol, production,
+                         tree=None, compare_tree=False):
+        """目标节点上是否已经有这条归约边（路径合并的判定）。"""
+        return (self._glr_edge_key(from_node, symbol, production, tree,
+                                   compare_tree)
+                in self._glr_edge_index[target])
+
+    def _glr_add_edge(self, target, from_node, symbol, production, name_slot,
+                      value, tree, merge_existing=True, compare_tree=False):
+        """往目标节点加一条边；相同 (from_node, symbol, production) 不重复加。
+
+        :return: 1 表示新增，0 表示已存在，-1 表示容量不足。
+        """
+        if merge_existing and self._glr_edge_exists(target, from_node, symbol,
+                                                    production, tree,
+                                                    compare_tree):
+            return 0
+        if len(self._glr_edges) >= _INVALID_INDEX:
+            return -1
+        edge = _GlrEdge()
+        edge.from_node = from_node
+        edge.symbol = symbol
+        edge.production = production
+        edge.name_slot = name_slot
+        edge.value = value
+        edge.tree = tree
+        self._glr_edges.append(edge)
+        self._glr_nodes[target].edges.append(len(self._glr_edges) - 1)
+        self._glr_edge_index[target].add(
+            self._glr_edge_key(from_node, symbol, production, tree,
+                               compare_tree))
+        return 1
+
+    def _glr_queue(self, node):
+        """把节点加入归约工作表（同一节点不会重复入表）。"""
+        if self._glr_queued[node]:
+            return
+        self._glr_queued[node] = True
+        self._glr_work.append(node)
+        # 游标推进后顺手压缩，避免工作表单次解析无限增长。
+        if self._glr_head > 64 and self._glr_head * 2 > len(self._glr_work):
+            self._glr_work = self._glr_work[self._glr_head:]
+            self._glr_head = 0
+
+    def _glr_dequeue(self):
+        """从工作表取出一个节点（游标推进，避免 pop(0) 的线性搬移）。"""
+        node = self._glr_work[self._glr_head]
+        self._glr_head += 1
+        self._glr_queued[node] = False
+        return node
+
+    def _glr_store_name(self, name):
+        """把 Token 变量名拷进名字池，返回下标。"""
+        if (not name) or (len(self._glr_names) >= _INVALID_INDEX):
+            return _INVALID_INDEX
+        self._glr_names.append(name)
+        return len(self._glr_names) - 1
+
+    def _glr_record_result(self, value, tree):
+        """记录一条被接受的路径（有歧义解决回调时按回调取舍）。"""
+        if self._glr_resolver is not None:
+            if self._glr_results:
+                if not self._glr_resolver(self._glr_results[0], value):
+                    return
+                self._glr_clear_results()
+        self._glr_results.append(value)
+        if tree is not None:
+            self._glr_trees.append(tree.clone())
+
+    def _glr_reduce_apply(self, pos, start_node, production, tree_mode):
+        """用一条路径上的语义值执行一次归约，并按 GOTO 建一条边。"""
+        length = _PRODUCTION_LENGTH[production]
+        lhs = _PRODUCTION_LHS[production]
+        target = _GOTO[self._glr_nodes[start_node].state][lhs]
+        if target == _INVALID_STATE:
+            return STATUS_OK
+        node = self._glr_node_for(pos, target)
+        if node == _INVALID_INDEX:
+            return STATUS_ERR_STACK
+        symbol = _TERMINAL_COUNT + lhs
+        # 路径合并：同一条归约边已存在时不重复执行语义动作
+        if (not tree_mode) and self._glr_edge_exists(node, start_node, symbol,
+                                                     production):
+            return STATUS_OK
+        node_tree = None
+        if tree_mode:
+            nodes = []
+            for index in range(length):
+                edge = self._glr_edges[self._glr_path_edges[index]]
+                nodes.append(edge.tree.clone() if edge.tree is not None
+                             else None)
+            node_tree = _make_branch(nodes, _tree_name(lhs), 0, length)
+            result_value = None
+        else:
+            values = []
+            for index in range(length):
+                values.append(
+                    self._glr_edges[self._glr_path_edges[index]].value)
+            result = _Holder()
+            if self._apply_action(production, values, result) != STATUS_OK:
+                return STATUS_ERR_SYNTAX
+            result_value = result.value
+        added = self._glr_add_edge(node, start_node, symbol, production,
+                                   _INVALID_INDEX, result_value, node_tree,
+                                   True, tree_mode)
+        if added < 0:
+            return STATUS_ERR_STACK
+        if added > 0:
+            self._glr_queue(node)
+        return STATUS_OK
+
+    def _glr_reduce_walk(self, pos, node, depth, length, production,
+                         tree_mode):
+        """深度优先枚举长度为 length 的归约路径（path_edges 按右部顺序回填）。"""
+        if depth == length:
+            return self._glr_reduce_apply(pos, node, production, tree_mode)
+        self._glr_path_visits += 1
+        if self._glr_path_visits > _MAX_PATH_VISITS:
+            return STATUS_ERR_STACK
+        if (length - 1 - depth) >= _MAX_PATH_DEPTH:
+            return STATUS_ERR_STACK
+        # 归约过程中可能往本节点加边，所以按快照长度按下标遍历；倒序走是为了
+        # 和 C 目标一致——那边的边是单链表，新边插在表头
+        edges = self._glr_nodes[node].edges
+        for index in range(len(edges) - 1, -1, -1):
+            edge_id = edges[index]
+            self._glr_path_edges[length - 1 - depth] = edge_id
+            status = self._glr_reduce_walk(pos, self._glr_edges[edge_id].from_node,
+                                           depth + 1, length, production,
+                                           tree_mode)
+            if status != STATUS_OK:
+                return status
+        return STATUS_OK
+
+    def _glr_apply_action(self, pos, node, action, tree_mode):
+        """在一个节点上执行一个候选动作（只处理归约）。"""
+        if action >= 0:
+            return STATUS_OK
+        production = -action - 1
+        length = _PRODUCTION_LENGTH[production]
+        if length > _MAX_PATH_DEPTH:
+            return STATUS_ERR_STACK
+        return self._glr_reduce_walk(pos, node, 0, length, production,
+                                     tree_mode)
+
+    def _glr_reduce_node(self, pos, node, token, tree_mode):
+        """执行一个节点在当前 Token 上的全部归约动作（主动作 + 冲突候选）。"""
+        state = self._glr_nodes[node].state
+        if (state >= _STATE_COUNT) or (token >= _TERMINAL_COUNT):
+            return STATUS_ERR_SYNTAX
+        status = self._glr_apply_action(pos, node, _ACTION[state][token],
+                                        tree_mode)
+        if status != STATUS_OK:
+            return status
+        count = _GLR_EXTRA_COUNT[state][token]
+        if count == 0:
+            return STATUS_OK
+        start = _GLR_EXTRA_START[state][token]
+        for index in range(count):
+            status = self._glr_apply_action(
+                pos, node, _GLR_EXTRA_DATA[start + index], tree_mode)
+            if status != STATUS_OK:
+                return status
+        return STATUS_OK
+
+    def _glr_shift_round(self, cur, nxt, token, tree_mode):
+        """把本轮所有活跃节点在 Token 上移进，生成下一轮节点。"""
+        node_ids = list(self._glr_node_ids[cur])
+        # 同一个 Token 的语义值、名字槽与叶子对所有活跃节点相同，只算一次。
+        current = self._current
+        value = current.value
+        name_slot = self._glr_store_name(current.text)
+        leaf = _make_leaf(current) if tree_mode else None
+        for node in node_ids:
+            state = self._glr_nodes[node].state
+            if state >= _STATE_COUNT:
+                continue
+            count = _GLR_EXTRA_COUNT[state][token]
+            for cursor in range(count + 1):
+                if cursor == 0:
+                    action = _ACTION[state][token]
+                else:
+                    action = _GLR_EXTRA_DATA[
+                        _GLR_EXTRA_START[state][token] + (cursor - 1)]
+                if action <= 0:
+                    continue
+                target = action - 1
+                created = self._glr_node_for(nxt, target)
+                if created == _INVALID_INDEX:
+                    return STATUS_ERR_STACK
+                if self._glr_add_edge(created, node, token, _INVALID_INDEX,
+                                      name_slot, value, leaf) < 0:
+                    return STATUS_ERR_STACK
+        return STATUS_OK
+
+    def _glr_accept_node(self, node):
+        """在指定节点上检查接受动作，收集所有被接受路径的结果。"""
+        state = self._glr_nodes[node].state
+        if state >= _STATE_COUNT:
+            return STATUS_OK
+        if _ACTION[state][TOKEN_END] != _ACCEPT_ACTION:
+            return STATUS_OK
+        # 倒序遍历（C 目标的边是单链表，新边在表头）：结果顺序才与 C 一致
+        edges = self._glr_nodes[node].edges
+        for index in range(len(edges) - 1, -1, -1):
+            edge = self._glr_edges[edges[index]]
+            if edge.symbol != _GLR_START_SYMBOL:
+                continue
+            self._glr_record_result(edge.value, edge.tree)
+        return STATUS_OK
+
+    def _glr_expected_tokens(self, pos):
+        """拼一句「这个位置期望哪些 Token」的说明（最多列 4 个，用于报错）。"""
+        listed = ""
+        count = 0
+        for node in self._glr_node_ids[pos]:
+            if count >= 4:
+                break
+            state = self._glr_nodes[node].state
+            if state >= _STATE_COUNT:
+                continue
+            for token in range(_TERMINAL_COUNT):
+                if count >= 4:
+                    break
+                if _ACTION[state][token] == 0:
+                    continue
+                name = token_name(token)
+                if name is None:
+                    continue
+                if listed and (name in listed):
+                    continue
+                if listed:
+                    listed += " / "
+                listed += name
+                count += 1
+        return listed if listed else "（未知）"
+
+    def _run_glr_loop(self, tree_mode):
+        """GLR 主循环：按输入位置逐轮并行推进所有可能路径。"""
+        cur = 0
+        nxt = 1
+        deleted = 0
+        recovering = False
+        self._glr_clear()
+        start_node = self._glr_node_for(cur, 0)
+        if start_node == _INVALID_INDEX:
+            self._set_error(STATUS_ERR_STACK, self._current.line,
+                            self._current.column, "GLR GSS 图容量不足")
+            return STATUS_ERR_STACK
+        self._glr_queue(start_node)
+        while True:
+            token = self._current.type
+            while self._glr_head < len(self._glr_work):
+                node = self._glr_dequeue()
+                status = self._glr_reduce_node(cur, node, token, tree_mode)
+                if status != STATUS_OK:
+                    self._set_error(status, self._current.line,
+                                    self._current.column,
+                                    "GLR GLR 归约失败")
+                    self._glr_clear_results()
+                    return status
+            # 本轮归约已全部出队，下一轮会重新入队；游标与队列一并复位。
+            self._glr_work = []
+            self._glr_head = 0
+            if self._current.type == TOKEN_END:
+                for node in list(self._glr_node_ids[cur]):
+                    status = self._glr_accept_node(node)
+                    if status != STATUS_OK:
+                        self._set_error(status, self._current.line,
+                                        self._current.column,
+                                        "GLR GLR 接受阶段失败")
+                        self._glr_clear_results()
+                        return status
+                break
+            self._glr_node_ids[nxt] = []
+            self._glr_node_of[nxt] = {}
+            status = self._glr_shift_round(cur, nxt, token, tree_mode)
+            if status != STATUS_OK:
+                self._set_error(status, self._current.line,
+                                self._current.column,
+                                "GLR GLR 移进失败")
+                self._glr_clear_results()
+                return status
+            if not self._glr_node_ids[nxt]:
+                # 死路：所有活跃路径都接不上这个 Token。不立刻杀——报一条错后
+                # 进入恢复模式，把活的那些路径原样留在图里，靠吞 Token 找下一个
+                # 能接上的位置（其它路径继续活着，这就是 GLR 的 panic mode）。
+                # 恢复期间不重复报错，一次恢复只报一条。
+                if not recovering:
+                    self._set_error(
+                        STATUS_ERR_SYNTAX, self._current.line,
+                        self._current.column,
+                        "GLR 语法错误：遇到 " + _token_type_text(
+                            self._current.type) + "，" +
+                        str(len(self._glr_node_ids[cur])) +
+                        " 条活跃路径都没有匹配动作（期望 " +
+                        self._glr_expected_tokens(cur) + "）")
+                    if len(self._errors) >= self.max_errors:
+                        # 错误表满了：不再恢复（与 LR / LL 的约定一致）
+                        self._glr_clear_results()
+                        return STATUS_ERR_SYNTAX
+                    recovering = True
+                    deleted = 0
+                if self._current.type == TOKEN_END:
+                    # 已经到输入末尾还是接不上：没得吞了，放弃
+                    self._glr_clear_results()
+                    return STATUS_ERR_SYNTAX
+                if _HAS_SYNC_TOKENS and (self._current.type in _SYNC_TOKENS):
+                    # 吞到 %sync 锚点了：连锚点一起吞掉，本轮恢复到此为止，
+                    # 从锚点之后按正常模式重新开始（免得一路吞过语句边界）
+                    if self._advance() != STATUS_OK:
+                        self._glr_clear_results()
+                        return STATUS_ERR_LEXER
+                    recovering = False
+                    deleted = 0
+                else:
+                    if self._advance() != STATUS_OK:
+                        self._glr_clear_results()
+                        return STATUS_ERR_LEXER
+                    deleted += 1
+                    if deleted > _GLR_MAX_RECOVERY_DELETES:
+                        self._glr_clear_results()
+                        return STATUS_ERR_SYNTAX
+                # 活跃集合没动，只是输入前进了一个 Token：用新 Token 重跑归约，
+                # 下一轮再试着移进。
+                for node in list(self._glr_node_ids[cur]):
+                    self._glr_queue(node)
+                continue
+            cur, nxt = nxt, cur
+            recovering = False
+            deleted = 0
+            for node in list(self._glr_node_ids[cur]):
+                self._glr_queue(node)
+            if self._advance() != STATUS_OK:
+                self._glr_clear_results()
+                return STATUS_ERR_LEXER
+        if not self._glr_results:
+            self._set_error(STATUS_ERR_SYNTAX, self._current.line,
+                            self._current.column, "没有可接受的解析路径")
+            return STATUS_ERR_SYNTAX
+        # 把第 0 个结果写进公开字段（与 LR / LL 的收尾一致）。
+        if self._glr_results:
+            self.result = self._glr_results[0]
+            if tree_mode and self._glr_trees:
+                self._tree_root = self._glr_trees[0].clone()
+        return STATUS_OK
+
+    def run_glr(self, text):
+        """GLR 解析（文本入口）：按输入位置并行推进所有候选路径。
+
+        :param text: 输入文本。
+        :return: ``STATUS_OK`` 表示至少有一条路径被接受；结果用
+            ``glr_result_count()`` 与 ``glr_result(i)`` 取。
+        """
+        if self._prepare_text(text) != STATUS_OK:
+            return STATUS_ERR_LEXER
+        return self._run_glr_loop(False)
+
+    def run_glr_tree(self, text):
+        """GLR 解析并构建语法树（``%tree`` 文法）。
+
+        :param text: 输入文本。
+        :return: ``STATUS_OK`` 表示成功；结果用 ``glr_tree(i)`` 取。
+        """
+        if self._prepare_text(text) != STATUS_OK:
+            return STATUS_ERR_LEXER
+        return self._run_glr_loop(True)
+
+    def glr_result_count(self):
+        """本次 GLR 解析保留的结果个数。"""
+        return len(self._glr_results)
+
+    def glr_result(self, index):
+        """取第 index 个结果；越界返回 ``None``。"""
+        if (index < 0) or (index >= len(self._glr_results)):
+            return None
+        return self._glr_results[index]
+
+    def glr_tree(self, index):
+        """取第 index 棵语法树；越界返回 ``None``。"""
+        if (index < 0) or (index >= len(self._glr_trees)):
+            return None
+        return self._glr_trees[index]
+
+
+    def glr_symbol_text(self, symbol):
+        """GSS 边上的符号名：终结符查 Token 名表、非终结符查非终结符名表。
+
+        :param symbol: 边上的符号号（``< _TERMINAL_COUNT`` 是终结符，
+            否则是 ``_TERMINAL_COUNT + 非终结符下标``）。
+        :return: 符号名（认不出来时返回 ``"?"``）。
+        """
+        if symbol == _GLR_START_SYMBOL:
+            return "START"
+        if symbol < _TERMINAL_COUNT:
+            return _token_type_text(symbol)
+        index = symbol - _TERMINAL_COUNT
+        if (index >= 0) and (index < len(_TREE_NONTERM_NAMES)):
+            return _TREE_NONTERM_NAMES[index]
+        return "?"
+
+    def _glr_node_depth(self):
+        """算 GSS 每个节点的「层」（根是 0，其余取所有入边起点的层 + 1）。
+
+        用的是「反复松弛到不动」的朴素最长路算法：边要么跨输入位置（移进），
+        要么在同一位置里做归约链（可能指回更早建的节点），所以不能按节点
+        创建顺序一遍扫完；节点数是几十到几百的量级，松弛几轮就收敛。
+
+        :return: 每个节点一个整数层的列表（下标就是节点号）。
+        """
+        count = len(self._glr_nodes)
+        depth = [0] * count
+        for _round in range(count):
+            changed = False
+            for node in range(count):
+                best = depth[node]
+                for edge_id in self._glr_nodes[node].edges:
+                    source = self._glr_edges[edge_id].from_node
+                    if (source == _INVALID_INDEX) or (source >= count):
+                        continue
+                    if (depth[source] + 1) > best:
+                        best = depth[source] + 1
+                if best != depth[node]:
+                    depth[node] = best
+                    changed = True
+            if not changed:
+                break
+        return depth
+
+    def _glr_accept_nodes(self):
+        """取「会被运行时接受」的节点集合（判定与 `_glr_accept_node` 一致）：
+        ACTION[状态][END] 是接受动作，且图上有以起始符号入的边。
+
+        :return: 节点号的集合。
+        """
+        accepted = set()
+        for node in range(len(self._glr_nodes)):
+            state = self._glr_nodes[node].state
+            if state >= _STATE_COUNT:
+                continue
+            if _ACTION[state][TOKEN_END] != _ACCEPT_ACTION:
+                continue
+            for edge_id in self._glr_nodes[node].edges:
+                if self._glr_edges[edge_id].symbol == _GLR_START_SYMBOL:
+                    accepted.add(node)
+                    break
+        return accepted
+
+    def _glr_graph_layout(self):
+        """算 GSS 的分层布局：层号（横坐标）+ 层内序号（纵坐标）。
+
+        同层按节点号排、整层相对最高的一层居中，所以布局是确定性的。
+
+        :return: ``(depth, column_x, box_y, box_width, box_height, width,
+            height)``。
+        """
+        depth = self._glr_node_depth()
+        layering = {}
+        for node in range(len(self._glr_nodes)):
+            layering.setdefault(depth[node], []).append(node)
+        column_width = {}
+        for level in sorted(layering):
+            widest = 0.0
+            for node in layering[level]:
+                label = "q%d" % self._glr_nodes[node].state
+                found = _draw_text_width(label) + 26.0
+                if found > widest:
+                    widest = found
+            column_width[level] = widest
+        column_x = {}
+        cursor = 0.0
+        for level in sorted(layering):
+            column_x[level] = cursor
+            cursor += column_width[level] + 46.0
+        column_height = {}
+        tallest = 0.0
+        for level in sorted(layering):
+            found = (len(layering[level]) * 34.0) - 6.0
+            column_height[level] = found
+            if found > tallest:
+                tallest = found
+        box_y = {}
+        for level in sorted(layering):
+            top = (tallest - column_height[level]) / 2.0
+            index = 0
+            for node in layering[level]:
+                box_y[node] = top + (index * 34.0)
+                index += 1
+        return (depth, column_x, box_y, column_width, 28.0, cursor - 46.0,
+                tallest)
+
+    def _glr_graph_body(self, x0, y0):
+        """把 GSS 画成 SVG 片段（节点 = 状态，边 = 符号，接受节点高亮）。
+
+        :param x0: 原点横坐标。
+        :param y0: 原点纵坐标。
+        :return: ``(片段, 宽度, 高度)``。
+        """
+        if not self._glr_nodes:
+            return ("", 0.0, 0.0)
+        accepted = self._glr_accept_nodes()
+        (depth, column_x, box_y, column_width, box_height, width,
+         height) = self._glr_graph_layout()
+        body = []
+        for node in range(len(self._glr_nodes)):
+            for edge_id in self._glr_nodes[node].edges:
+                edge = self._glr_edges[edge_id]
+                if (edge.from_node == _INVALID_INDEX) or \
+                        (edge.from_node >= len(self._glr_nodes)):
+                    continue
+                shift = (edge.symbol < _TERMINAL_COUNT)
+                x1 = x0 + column_x[depth[edge.from_node]] + \
+                    column_width[depth[edge.from_node]]
+                y1 = y0 + box_y[edge.from_node] + (box_height / 2.0)
+                x2 = x0 + column_x[depth[node]]
+                y2 = y0 + box_y[node] + (box_height / 2.0)
+                bend = (x1 + x2) / 2.0
+                body.append(
+                    '<path d="M %.1f %.1f C %.1f %.1f, %.1f %.1f, %.1f %.1f" '
+                    'fill="none" stroke="%s" stroke-width="1.2"%s/>\n'
+                    % (x1, y1, bend, y1, bend, y2, x2, y2,
+                       "#3f7fbf" if shift else "#94a3b8",
+                       "" if shift else ' stroke-dasharray="5 4"'))
+                label = self.glr_symbol_text(edge.symbol)
+                if edge.production != _INVALID_INDEX:
+                    label += "·P%d" % edge.production
+                body.append(_draw_svg_text(bend, (y1 + y2) / 2.0 - 6.0, label,
+                                           size=_DRAW_FONT_SIZE - 1.0,
+                                           fill="#475569"))
+        for node in range(len(self._glr_nodes)):
+            left = x0 + column_x[depth[node]]
+            top = y0 + box_y[node]
+            if node in accepted:
+                body.append(_draw_svg_box(left, top, column_width[depth[node]],
+                                          box_height, "#fdf3d8", "#c8922a",
+                                          2.0))
+            else:
+                body.append(_draw_svg_box(left, top, column_width[depth[node]],
+                                          box_height, "#eef4fb", "#5b7fa6"))
+            body.append(_draw_svg_text(left + (column_width[depth[node]] / 2.0),
+                                       top + 9.0,
+                                       "q%d" % self._glr_nodes[node].state,
+                                       bold=True))
+            body.append(_draw_svg_text(left + (column_width[depth[node]] / 2.0),
+                                       top + 21.0, "#%d" % node,
+                                       size=_DRAW_FONT_SIZE - 2.0,
+                                       fill="#6b7280"))
+        return "".join(body), width, height
+
+    def syntax_graph_svg(self, title=None):
+        """把这次 GLR 解析的语法图画成 SVG 文本。
+
+        图里有两部分：左边是 **GSS（图结构栈）** —— 节点是「状态 + 节点号」，
+        边上的标签是符号名（移进边实线、归约边虚线并带产生式号 ``·P<n>``），
+        被运行时接受的节点画成高亮；右边（下面是）每条歧义路径的**结果树**，
+        逐棵并排画（`%tree` 文法才有，非 `%tree` 时只有 GSS）。
+
+        :param title: 图标题；``None`` 时用「语法图 · GLR」。
+        :return: SVG 文本（含 XML 声明）。
+        """
+        if title is None:
+            title = "语法图 · GLR"
+        margin = _DRAW_MARGIN
+        head = _draw_svg_text(margin, 20.0, title, size=14.0, anchor="start",
+                              bold=True)
+        summary = "GSS：%d 个节点 / %d 条边" % (len(self._glr_nodes),
+                                               len(self._glr_edges))
+        body = head
+        cursor_y = margin + 28.0
+        gss, gss_width, gss_height = self._glr_graph_body(margin, cursor_y)
+        if not gss:
+            gss = _draw_svg_text(margin, cursor_y + 12.0,
+                                 "（这次解析没有建出 GSS：输入还没走完就停了）",
+                                 size=_DRAW_FONT_SIZE, anchor="start")
+            gss_width = _draw_text_width("（这次解析没有建出 GSS：输入还没走完就停了）")
+            gss_height = 24.0
+        body += gss
+        width = gss_width
+        cursor_y += gss_height + 34.0
+        tree_count = len(self._glr_trees)
+        summary += "；结果路径 %d 条" % len(self._glr_results)
+        for index in range(tree_count):
+            caption = "结果[%d] 语法树" % index
+            body += _draw_svg_text(margin, cursor_y + 8.0, caption,
+                                   size=13.0, anchor="start", bold=True)
+            inner, inner_width, inner_height = _draw_tree_body(
+                self._glr_trees[index], margin, cursor_y + 20.0)
+            body += inner
+            if inner_width > width:
+                width = inner_width
+            cursor_y += inner_height + 40.0
+        if tree_count == 0:
+            body += _draw_svg_text(
+                margin, cursor_y,
+                "（没有结果树：%tree 文法才有，这次解析没有接受路径或没建树）",
+                size=_DRAW_FONT_SIZE, anchor="start", fill="#6b7280")
+            cursor_y += 24.0
+        body += _draw_svg_text(margin, cursor_y + 10.0, summary,
+                               size=_DRAW_FONT_SIZE - 1.0, anchor="start",
+                               fill="#6b7280")
+        return _draw_svg_document(width + (2.0 * margin), cursor_y + 28.0,
+                                  body, title)
+
+    def syntax_graph_dot(self):
+        """把这次 GLR 解析的语法图画成 Graphviz DOT 文本。
+
+        GSS 是 ``g<节点号>`` 的图（接受节点加粗），每条结果树放在一个
+        ``cluster`` 里。装了 Graphviz 就能 ``Source(dot).render()`` 渲染。
+
+        :return: DOT 文本（自带换行）。
+        """
+        accepted = self._glr_accept_nodes()
+        lines = ["digraph syntax_graph {",
+                 "  rankdir=LR;",
+                 "  node [shape=box, fontname=\"Consolas\", fontsize=11];",
+                 "  edge [color=\"#94a3b8\"];"]
+        for node in range(len(self._glr_nodes)):
+            state = self._glr_nodes[node].state
+            style = ", style=\"bold\", color=\"#c8922a\"" if node in accepted \
+                else ""
+            lines.append("  g%d [label=\"q%d\\n#%d\"%s];"
+                         % (node, state, node, style))
+        for node in range(len(self._glr_nodes)):
+            for edge_id in self._glr_nodes[node].edges:
+                edge = self._glr_edges[edge_id]
+                if (edge.from_node == _INVALID_INDEX) or \
+                        (edge.from_node >= len(self._glr_nodes)):
+                    continue
+                label = self.glr_symbol_text(edge.symbol)
+                if edge.production != _INVALID_INDEX:
+                    label += "·P%d" % edge.production
+                style = "" if edge.symbol < _TERMINAL_COUNT \
+                    else ", style=\"dashed\""
+                lines.append("  g%d -> g%d [label=\"%s\"%s];"
+                             % (edge.from_node, node,
+                                _draw_dot_escape(label), style))
+        for index in range(len(self._glr_trees)):
+            lines.append("  subgraph cluster_%d {" % index)
+            lines.append("    label=\"结果[%d] 语法树\";" % index)
+            lines.append("    color=\"#cbd5e1\";")
+            counter = [0]
+            _draw_tree_dot_walk(self._glr_trees[index], "t%d_" % index,
+                                counter, lines)
+            lines.append("  }")
+        lines.append("}")
+        return "\n".join(lines) + "\n"
+
+    def write_syntax_graph_svg(self, path, title=None):
+        """把语法图写成 ``.svg`` 文件（UTF-8、LF 行尾）。
+
+        :param path: 文件路径。
+        :param title: 图标题（``None`` 用缺省标题）。
+        :return: 写出的路径。
+        """
+        return _draw_write_text(path, self.syntax_graph_svg(title))
+
+    def write_syntax_graph_dot(self, path):
+        """把语法图写成 ``.dot`` 文件（UTF-8、LF 行尾）。
+
+        :param path: 文件路径。
+        :return: 写出的路径。
+        """
+        return _draw_write_text(path, self.syntax_graph_dot())
+
+

@@ -1,4 +1,4 @@
-# HareParse 冒烟测试清单（tools/smoke.sh 读这张表）
+# HareParse 产物冒烟清单：name<TAB>langs<TAB>input（手工小测按它逐行跑，见 doc/04-build-and-test.md §4）
 #
 # 示例按主题分子目录组织，每个目录有一份 README.md 说明文件表与运行方式。
 #

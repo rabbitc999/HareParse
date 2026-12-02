@@ -1,0 +1,33 @@
+# 生成结果（JavaScript / TypeScript）
+
+- 文法文件：`g_narrow.gram`
+- 生成模式：Earley
+- 目标语言：`--lang js`
+- 语法树：启用
+
+## 产物
+
+- `parser.ts`：带可擦除 TypeScript 类型标注的词法器、解析器与入口
+- `package.json`：Node.js ESM 工程描述
+- `RESULT.md`：本说明
+
+## 运行
+
+```sh
+printf '%s\n' '<符合文法的语言>' | node parser.ts
+```
+
+需要 Node.js 22 或更高版本直接擦除类型标注；也可用 TypeScript 编译器处理。JS 档当前支持 DD、Earley 与 CYK。DD 按产生式声明顺序回溯；Earley 实现预测、扫描与完成；CYK 用 CNF 跨度表判定，再按原文法重建第一棵派生树。窄后端不支持语义动作、错误恢复、`%union` 或用户代码段。
+
+## 正则兼容性与执行引擎
+
+目标：<code>js</code>；全部显式规则可配置共享预算：否。
+
+仅分析显式 token/identifier/commit/trivia 正则，不替代目标编译器或原生库的语法检查。
+
+| 规则 | 正则 | 字符模式 | 实际引擎 | 使用能力 | 兼容性 | 默认预算 | 原因 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| token/NAME | <code>&#91;A-Za-z&#95;&#93;&#91;A-Za-z0-9&#95;&#93;&#42;</code> | 原生字符域 / 目标库版本 | <code>RegExp</code> | 字符类、重复 | 已确认/共享 | 无 | 由目标原生正则库执行；处于已确认的保守 ASCII 等价子集 |
+| trivia/skip | <code>//&#91;^&#92;n&#93;&#42;</code> | 原生字符域 / 目标库版本 | <code>RegExp</code> | 字符类、重复 | 原生，未完全确认 | 无 | 由目标原生正则库执行；未证明与共享字节/Unicode 17.0 规范完全等价 |
+
+“原生，未完全确认”不表示语法错误；--strict-regex（或 --strict）会保守拒绝这类规则。

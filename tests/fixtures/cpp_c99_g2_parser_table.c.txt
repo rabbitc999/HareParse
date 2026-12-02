@@ -1,0 +1,37 @@
+/* parser_table.c —— 预测分析表 / ACTION / GOTO / 产生式表 / 树元数据表
+ * 由 HareParse 自动生成（LL(1)）
+ * 注意：请勿手工修改该文件
+ */
+
+#include <stdint.h>
+
+#include "parser.h"
+
+const int16_t s_ParserTable[2][7] =
+{
+    { -1, -1, -1, -1, 0, 1, -1 },
+    { -1, -1, -1, 2, -1, -1, 3 }
+};
+/* FOLLOW 集：1 表示这个终结符在该非终结符的 FOLLOW 里。
+ * 预测表里 ε 产生式的那些列就是 FOLLOW 的一部分，但**非可空**
+ * 非终结符的 FOLLOW 不在表里——LL 的错误恢复（放弃这一层）靠它。 */
+const uint8_t s_ParserFollow[2][7] =
+{
+    { 0u, 0u, 0u, 0u, 0u, 0u, 1u },
+    { 0u, 0u, 0u, 0u, 0u, 0u, 1u }
+};
+/* 每一行「期望的 Token」：语法错误时用来填 ParserError_T::expected
+   用 32 位：大文法（上百个 Token）的期望表偏移会超过 16 位范围，
+   收窄到 uint16 会截断偏移并读越界，这里不能改回 uint16。 */
+const uint32_t s_ParserExpectedStart[3] =
+{
+    0u, 2u, 4u
+};
+const uint32_t s_ParserExpectedData[] =
+{
+    5u, 4u, 6u, 3u
+};
+const uint8_t s_ParserProductionIsLeftEmpty[] =
+{
+    0u, 0u, 0u, 1u
+};

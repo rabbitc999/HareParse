@@ -1,0 +1,7 @@
+%mode dd
+%token NUM "123"
+%type <num> NUM
+%destructor <num> { (void)$$; }
+%start s
+s := NUM { $$ = $1; }
+  ;

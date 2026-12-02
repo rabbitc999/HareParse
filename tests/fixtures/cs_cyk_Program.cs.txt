@@ -1,0 +1,61 @@
+/* Program.cs —— 演示入口（C#，CYK）
+ *
+ * 由 HareParse 自动生成，请勿手工修改。
+ *
+ * 文件名 / 类名按 C# 惯例用 Program（C# 不允许成员名与类名相同，所以入口
+ * 类不能叫 Main）。文法里写了 %main 时，用户正文整段替换内建 demo（外壳
+ * 不变：注释、using / namespace 与 class Program 的声明都还在；正文就是
+ * class Program 的成员，通常写一个 `public static void Main(string[] args)`）。
+ */
+using System.Collections.Generic;
+
+
+
+public class Program
+{
+    private static string _readLine()
+    {
+        return System.Console.In.ReadLine() ?? "";
+    }
+
+    public static void Main(string[] args)
+    {
+        string inputText = _readLine();
+        System.Console.WriteLine("解析输入: " + inputText);
+        Parser engine = new Parser();
+        int status = engine.runGlrTree(inputText);
+        if (status != Parser.STATUS_OK)
+        {
+            Parser.ParserError error = engine.lastError();
+            if (error != null)
+                System.Console.WriteLine("解析失败: code=" + error.code +
+                    " line=" + error.line + " column=" + error.column +
+                    " message=" + error.message);
+            else
+                System.Console.WriteLine("解析失败: " + Parser.statusName(status));
+            System.Environment.Exit(1);
+        }
+        System.Console.WriteLine("解析成功，共 " + engine.glrResultCount() +
+                                 " 个结果（歧义路径数）");
+        // %commit：打印收集到的片段（行号 + 类型 + 原文）与当前位置
+        System.Console.WriteLine("commits: " + engine.Commits.Count);
+        for (int index = 0; index < engine.Commits.Count; index++)
+        {
+            Parser.Commit entry = engine.Commits[index];
+            System.Console.WriteLine("  [" + index + "] line=" + entry.Line +
+                                     " type=" + entry.Type + " text=" + entry.Text);
+        }
+        Parser.Location location = engine.CurrentLocation;
+        System.Console.WriteLine("location: line=" + location.Line +
+                                 " column=" + location.Column +
+                                 " offset=" + location.Offset);
+        for (int index = 0; index < engine.glrResultCount(); index++)
+        {
+            System.Console.WriteLine("结果[" + index + "] 语法树:");
+            Parser.Tree tree = engine.glrTree(index);
+            if (tree != null) tree.print();
+        }
+        System.Environment.Exit(0);
+    }
+
+}

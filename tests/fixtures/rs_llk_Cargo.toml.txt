@@ -1,0 +1,18 @@
+# Cargo.toml —— Rust 构建脚本
+#
+#   cargo build     # 编译
+#   cargo run       # 编译并跑演示（演示程序从标准输入读一行）
+#
+# 只当解析库用时：把 src/main.rs 换成你自己的入口（或加一个 src/lib.rs），
+# 把 src/parser.rs / src/token.rs 当模块引进来即可。
+#
+# 词法正则用 rust-lang 官方的 `regex` crate（`%token regex` / `%identifier` /
+# `%commit` 的模式原样交给它），第一次编译要联网拉依赖。需要 Rust 1.70+。
+
+[package]
+name = "parser_demo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+regex = "1"

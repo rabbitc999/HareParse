@@ -1,0 +1,6 @@
+%mode lex
+%lang c
+%token regex NUM "[0-9]+"
+%token regex ID "[A-Za-z_][A-Za-z0-9_]*"
+%identifier "[A-Za-z_][A-Za-z0-9_]*"
+%trivia "[ \t\r\n]+"
