@@ -358,10 +358,10 @@ def build() -> Canvas:
         c.text(left + 10, top + 35, desc, f_grid, NOTE)
 
     # example/
-    c.text(x + 18, COL_TOP + 626, "example/ · 46 份文法", f_ctitle, CTITLE)
+    c.text(x + 18, COL_TOP + 626, "example/ · 52 份文法（14 个主题子目录）", f_ctitle, CTITLE)
     for i, line in enumerate((
-            "calc / json / ini / mini_lang / llk_demo",
-            "pl0 / c89_subset / lexer_only / commit_demo",
+            "calculator/ data-formats/ language-subsets/ pl0/",
+            "modes/ lexer/ directives/ glr/ recovery/ lepus/",
             "manifest.tsv 记实测语言档")):
         c.text(x + 18, COL_TOP + 648 + i * 20, line, f_note, NOTE)
 

@@ -73,8 +73,8 @@ C / C++17 / Python 三档的**语义**一致：同一份文法、同一份输入
 比对前统一归一化）：`example/` 里的语法类文法里，36 份在 C99 与 C++17
 两种目标下都能编译、跑出同样结果（`namespace_demo.gram` 只出 C++17、
 `prefix_demo.gram` 只出 C99），其中不写
-C 专属语义值写法的（如 `example/python_demo.gram`）在 Python 下也一样；词法模式
-示例（`example/lexer_only.gram`）六档都能出词法器（C# 的 Token 类型名与
+C 专属语义值写法的（如 `example/directives/python_demo.gram`）在 Python 下也一样；词法模式
+示例（`example/lexer/lexer_only.gram`）六档都能出词法器（C# 的 Token 类型名与
 行列号与 C 一致；Rust / Go 的行列号与 C 一致、词法正则分别走官方的 `regex` 与标准库的
 `regexp`）。
 
@@ -134,7 +134,7 @@ engineB.runText("2+3*4", &b);
 兼容层里的 `Parser_RunText` 等价入口与 `PARSER_*` 常量在同一个命名空间里，所以两份
 产物同时 include 时不会互相冲突（它们各自带命名空间）。
 
-示例 [`example/namespace_demo.gram`](../example/namespace_demo.gram)：`alpha` / `beta`
+示例 [`example/directives/namespace_demo.gram`](../example/directives/namespace_demo.gram)：`alpha` / `beta`
 两份产物可以同时 include、同时链接，各跑出各的结果（头文件保护宏按前缀生成，
 否则第二份会被同名保护宏挡掉）。
 
@@ -206,7 +206,7 @@ Token 和 commit 类型还支持可选显示别名：
 | 内存 | 全部由 Python 自己管，没有分配器 / 释放钩子 |
 
 ```sh
-./build/bin/HareParse --grammar-file example/python_demo.gram --out-dir out --lang python
+./build/bin/HareParse --grammar-file example/directives/python_demo.gram --out-dir out --lang python
 printf '1+2*3' | python3 out/main.py
 ```
 
@@ -234,7 +234,7 @@ expr := expr PLUS term { $$ = $1 + $3; }     # $1 -> values[0]，$$ -> result.va
 是 `None`。`result` 不是 `None` 时演示程序会多打一行 `解析结果: <repr>`。
 
 `%code ... %endcode` 里的辅助函数 / 常量会插在 `parser.py` 的
-`import` 之后、生成的常量之前，动作里可以直接调用（`example/python_demo.gram`
+`import` 之后、生成的常量之前，动作里可以直接调用（`example/directives/python_demo.gram`
 里就在动作中调了 `%code ... %endcode` 定义的 `py_value`）；
 正文按 Python 的缩进规则归一化——去掉所有非空行的**公共缩进**、把行首 tab 换成
 4 个空格，所以照文法排版缩进着写也不会变成 `IndentationError`。`%epilogue`
@@ -267,7 +267,7 @@ slrk）走同一套 LR 运行时；`dd` 走回溯递归下降，`glr` 用 `Dicti
 
 ```sh
 # C#：dotnet build + dotnet run（目标框架 net8.0，只用标准库）
-./build/bin/HareParse example/json.gram --out-dir /tmp/cs --lang csharp
+./build/bin/HareParse example/data-formats/json.gram --out-dir /tmp/cs --lang csharp
 cd /tmp/cs && dotnet build && printf '{"a": [1, 2]}' | dotnet run
 ```
 
@@ -297,7 +297,7 @@ lrk / lalrk / slrk）走同一套 LR 运行时；`dd` 走回溯递归下降，`g
 
 ```sh
 # Rust：cargo build（标准库 + 官方的 regex crate；依赖进过本地缓存后可以加 --offline）
-./build/bin/HareParse example/json.gram --out-dir /tmp/rs --lang rust
+./build/bin/HareParse example/data-formats/json.gram --out-dir /tmp/rs --lang rust
 cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 ```
 
@@ -327,7 +327,7 @@ cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 **`Cargo.toml` 不再有 `regex` 依赖，可完全离线编译**（类似 C/C++ 的 DFA 后端）。
 
 ```sh
-./build/bin/HareParse example/calc.gram --lang rust --rust-lexer dfa --out-dir /tmp/rs-dfa
+./build/bin/HareParse example/calculator/calc.gram --lang rust --rust-lexer dfa --out-dir /tmp/rs-dfa
 cd /tmp/rs-dfa && cargo build --offline
 ```
 
@@ -355,7 +355,7 @@ LR 家族（lr0 / slr / lalr / lr1 / ielr / lrk / lalrk / slrk）走同一套 LR
 
 ```sh
 # Go：go build（只用标准库，没有第三方依赖）
-./build/bin/HareParse example/json.gram --out-dir /tmp/go --lang go
+./build/bin/HareParse example/data-formats/json.gram --out-dir /tmp/go --lang go
 cd /tmp/go && go build && printf '1+2*3' | go run .
 ```
 
@@ -404,7 +404,7 @@ LL 预测表或 LR ACTION/GOTO 表；IELR 使用拆分后的状态表。
 | 错误 | 首个错误立即返回，`offset` 是 UTF-8 字节偏移；没有错误恢复或增量 API |
 
 ```sh
-./build/bin/HareParse example/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
+./build/bin/HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
 lepus run build/examples/lepus-parser/parser.lep
 # 标准输入：1+(2*3)，输出：7
 lepus build build/examples/lepus-parser/parser.lep --out build/examples/lepus-parser/parser
@@ -440,7 +440,7 @@ void main() {
 LL(1) 暂不支持自动左递归改写后的语义动作，须直接提供 LL(1) 文法。
 
 完整边界与回归命令见 [Lepus 后端](23-lepus-backend.md)；可运行示例见
-[`lepus_ll1.gram`](../example/lepus_ll1.gram) 和 [`lepus_lr1.gram`](../example/lepus_lr1.gram)。
+[`lepus_ll1.gram`](../example/lepus/lepus_ll1.gram) 和 [`lepus_lr1.gram`](../example/lepus/lepus_lr1.gram)。
 
 ### 文法导出（`--lang gram`）
 
@@ -450,7 +450,7 @@ LL(1) 暂不支持自动左递归改写后的语义动作，须直接提供 LL(1
 怎么用），没有解析器、词法器，也没有构建脚本。
 
 ```sh
-HareParse example/pl0.gram --out-dir out --lang gram
+HareParse example/pl0/pl0.gram --out-dir out --lang gram
 ls out                          # pl0.gram  pl0.analysis.md  RESULT.md
 head -n 30 out/pl0.analysis.md  # 冲突消解 / 未消解冲突 / 分析报告
 ```

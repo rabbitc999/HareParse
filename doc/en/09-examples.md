@@ -4,9 +4,11 @@
 
 The target language of an example is determined by the manifest and the grammar constraints; for the full range of supported modes see [14 Support Matrix](../14-language-mode-support.md).
 
-There are 46 grammars under `example/`, and generating + compiling each one is enough to catch most regressions — `make -C source test-smoke` runs this pass automatically according to
+There are 52 grammars under `example/`, organized into themed subdirectories (`calculator/`, `data-formats/`,
+`language-subsets/`, `pl0/`, `mini-lang/`, `english/`, `glr/`, `chart/`, `recovery/`, `modes/`, `lexer/`,
+`directives/`, `regex/`, `lepus/`, each with a README.md listing its files and how to run them), and generating + compiling each one is enough to catch most regressions — `make -C source test-smoke` runs this pass automatically according to
 [`example/manifest.tsv`](../../example/manifest.tsv) (it exits non-zero if the output does not match
-`example/<name>.expected`); **`tools/smoke.sh` is currently a stub that "forbids running smoke tests"**,
+`example/<topic>/<name>.expected`); **`tools/smoke.sh` is currently a stub that "forbids running smoke tests"**,
 so this acceptance pass now has to be done by hand (`tools/gen_all.sh` regenerates everything + `tools/diff.sh` compares + a few are run manually).
 They are also a "living document" of grammar style:
 most examples use the rule `|` branch form. According to `manifest.tsv` coverage there are: C **37**,
@@ -130,11 +132,11 @@ evaluation result.
 
 These three are enough to learn the branch syntax:
 
-- `example/or_branch.gram`: the minimal comparison, with three candidates each carrying an action;
+- `example/calculator/or_branch.gram`: the minimal comparison, with three candidates each carrying an action;
   note that fixed literals have keyword boundary checking, so the two letter tokens `B` `C` must be written as `"b c"`.
-- `example/calc_branch.gram`: `|` branches + `%prec`, behaving exactly like
-  `example/calc_prec.gram`, useful for seeing how the two forms correspond.
-- `example/logic.gram`: `expr := expr OR expr | expr AND expr | ...`
+- `example/calculator/calc_branch.gram`: `|` branches + `%prec`, behaving exactly like
+  `example/calculator/calc_prec.gram`, useful for seeing how the two forms correspond.
+- `example/calculator/logic.gram`: `expr := expr OR expr | expr AND expr | ...`
   written in one rule, resolving conflicts with `%left OR` / `%left AND` / `%right NOT`.
 
 The branch form is fully equivalent to "one per line"; the whole rule must end with `;`, and each
@@ -156,7 +158,7 @@ branch carries its own action (a `%tree` grammar may omit all actions).
   reporting `-29` for an unrecognized character and `-28` for an unterminated string.
   Parsing-related constructs (productions, `%tree`, `%sync`, etc.) are ignored with a one-line notice.
 - **Want to use `%copy` to copy an external semantic-value header**: `custom_tree.gram`, paired with
-  `example/lib/parser_value.h` (`%copy file` copies it into the output artifact directory).
+  `example/directives/lib/parser_value.h` (`%copy file` copies it into the output artifact directory).
 - **Want typed semantic values with `%union`**: `union_demo.gram` — the `%union` holds
   three kinds of members: `int` / `double` / struct pointer; `%type <ival> expr term`,
   `%token <ival> NUMBER`, and the actions still write `$$ = $1 + $3;`, with the generator adding members per symbol;
@@ -273,11 +275,12 @@ the `%main` entry point of `main_demo` parses `argv` itself and runs according t
 
 ## 12. Adding Your Own Example
 
-1. Create `example/<名字>.gram`; the `%mode` on the first line determines the mode;
+1. Create `example/<主题>/<名字>.gram` in a suitable themed subdirectory (open a new
+   directory if none fits); the `%mode` on the first line determines the mode;
 2. If you need extra C state (variable table, buffers…), define it yourself in `%code ... %endcode`;
-3. Try generating with `./build/bin/HareParse --grammar-file example/<名字>.gram --out-dir /tmp/<名字>`;
-4. Add a line `名字<TAB>实测支持的档<TAB>固定输入` to [`example/manifest.tsv`](../../example/manifest.tsv), and run
+3. Try generating with `./build/bin/HareParse --grammar-file example/<主题>/<名字>.gram --out-dir /tmp/<名字>`;
+4. Add a line `<主题>/<名字><TAB>实测支持的档<TAB>固定输入` to [`example/manifest.tsv`](../../example/manifest.tsv), and run
    `tools/smoke.sh capture` once (**the script is currently a stub**, so you first have to let it through; or generate + compile + feed
-   input by hand as in [`04-build-and-test.md`](../04-build-and-test.md) §4) to produce `example/<名字>.expected`;
+   input by hand as in [`04-build-and-test.md`](../04-build-and-test.md) §4) to produce `example/<主题>/<名字>.expected` in the same directory;
 5. `make -C source test-smoke` should turn green (**the script is currently a stub**, so before letting it through verify with the manual approach in §4);
    a `.gram` under `example/` that is missing from the manifest reports FAIL.

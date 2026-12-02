@@ -1681,9 +1681,9 @@ One more thing: the students at Nanjing University hand-roll C— in a course, a
 - Development and handover experience is now maintained only in the root `AGENTS.md`; the standalone session-memory directory has been deleted, to avoid old snapshots re-polluting the current scope.
 - Lepus's own half of the map has a unified acceptance: run `sh ci/run.sh` in the repository root (or `--skip-vm-tests` for the fast tier),
   see `lepus/example/samples/interrupt*.mgl` for events / interrupts / timers, and `python lepus/gui/test_qt.py`, `python lepus/car_sim/test_car_qt.py` for the Qt GUI.
-- To relive Chapter 1's plot yourself: `example/pl0.gram` + `--lang gram`, two minutes.
+- To relive Chapter 1's plot yourself: `example/pl0/pl0.gram` + `--lang gram`, two minutes.
 - To do Chapter 8's mining yourself: `sh lepus/lepus-emit/build-target.sh lepus/example/samples/containers.mgl`, then pray you don't run into a creeper.
-- To do Chapter 12's library-function swap yourself: `HareParse example/pl0.gram --out-dir /tmp/pl0_rs --lang rust`, then open `src/parser.rs` and look at the `Result` and `regex` in it — that's what Rust should look like.
+- To do Chapter 12's library-function swap yourself: `HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_rs --lang rust`, then open `src/parser.rs` and look at the `Result` and `regex` in it — that's what Rust should look like.
 - To see what Nanjing University's C— lab looks like: flip to Appendix A and read from Tokens through to Expressions. You'll find that you're not the only one on that map.
 - A few sections were withdrawn. The passages in the main text about workplace, position, colleagues and compensation have been withdrawn as a whole and no longer ship with this document.
 

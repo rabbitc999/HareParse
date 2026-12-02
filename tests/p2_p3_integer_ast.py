@@ -22,14 +22,14 @@ CASES = [
     ("tmp/ielr_split_py.gram", "ielr",
      ["acd", "bcd", "ace", "bce", "fjh", "gjh", "fji", "gji"],
      list("abcdefghij"), 3),
-    ("example/glr_dangling_else.gram", "glr",
+    ("example/glr/glr_dangling_else.gram", "glr",
      ["if cond then other else other", "if cond then other"],
      ["if", "cond", "then", "other", "else"], 3),
-    ("example/pl0.gram", "glr", [PL0], None, 0),
-    ("example/pl0.gram", "earley", [PL0], None, 0),
-    ("example/pl0.gram", "cyk", [PL0], None, 0),
-    ("example/custom_tree.gram", "glr", ["a b c"], None, 0),
-    ("example/glr_expr.gram", "glr", ["1+2*3"], None, 0),
+    ("example/pl0/pl0.gram", "glr", [PL0], None, 0),
+    ("example/pl0/pl0.gram", "earley", [PL0], None, 0),
+    ("example/pl0/pl0.gram", "cyk", [PL0], None, 0),
+    ("example/directives/custom_tree.gram", "glr", ["a b c"], None, 0),
+    ("example/glr/glr_expr.gram", "glr", ["1+2*3"], None, 0),
 ]
 
 

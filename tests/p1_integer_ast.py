@@ -18,18 +18,18 @@ PL0_TOKENS = ["const", "a", "=", "1", ";", "var", "b", ";",
 
 # (文法, 模式, 测试输入列表)
 CASES = [
-    ("example/pl0.gram", "glr", ["const a=1; var b; begin b:=a end."]),
-    ("example/glr_dangling_else.gram", "glr", ["if cond then other else other"]),
-    ("example/c89_subset.gram", "glr", []),
-    ("example/custom_tree.gram", "glr", ["a b c"]),
-    ("example/pl0.gram", "earley", ["const a=1; var b; begin b:=a end."]),
-    ("example/glr_dangling_else.gram", "earley", ["if cond then other else other"]),
-    ("example/c89_subset.gram", "earley", []),
-    ("example/pl0.gram", "cyk", ["const a=1; var b; begin b:=a end."]),
-    ("example/glr_dangling_else.gram", "cyk", ["if cond then other else other"]),
-    ("example/c89_subset.gram", "cyk", []),
-    ("example/pl0.gram", "ielr", ["const a=1; var b; begin b:=a end."]),
-    ("example/c89_subset.gram", "ielr", []),
+    ("example/pl0/pl0.gram", "glr", ["const a=1; var b; begin b:=a end."]),
+    ("example/glr/glr_dangling_else.gram", "glr", ["if cond then other else other"]),
+    ("example/language-subsets/c89_subset.gram", "glr", []),
+    ("example/directives/custom_tree.gram", "glr", ["a b c"]),
+    ("example/pl0/pl0.gram", "earley", ["const a=1; var b; begin b:=a end."]),
+    ("example/glr/glr_dangling_else.gram", "earley", ["if cond then other else other"]),
+    ("example/language-subsets/c89_subset.gram", "earley", []),
+    ("example/pl0/pl0.gram", "cyk", ["const a=1; var b; begin b:=a end."]),
+    ("example/glr/glr_dangling_else.gram", "cyk", ["if cond then other else other"]),
+    ("example/language-subsets/c89_subset.gram", "cyk", []),
+    ("example/pl0/pl0.gram", "ielr", ["const a=1; var b; begin b:=a end."]),
+    ("example/language-subsets/c89_subset.gram", "ielr", []),
 ]
 
 

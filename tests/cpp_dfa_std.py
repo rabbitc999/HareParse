@@ -34,7 +34,7 @@ def compare_parser(generator):
     results = []
     for backend in ("std", "dfa"):
         target = OUT / f"parser-{backend}"
-        run([str(generator), str(ROOT / "example" / "space_demo.gram"),
+        run([str(generator), str(ROOT / "example" / "lexer" / "space_demo.gram"),
              "--lang", "cpp17", "--cpp-lexer", backend, "--out-dir", str(target)],
             stdout=subprocess.DEVNULL)
         binary = target / ("check" + EXE)

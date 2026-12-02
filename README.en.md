@@ -20,7 +20,7 @@ commands instead of "extracting lexemes" with one large regular expression.
 
 ```sh
 make -C source
-./build/bin/HareParse --grammar-file example/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
 make -C build/examples/calc-parser
 ```
 
@@ -51,7 +51,7 @@ Use `--lang lepus` (or `%lang lepus` in the grammar) to generate a self-containe
 `parser.lep` and `RESULT.md` directly from a grammar definition file. Run or compile it with Lepus:
 
 ```sh
-./build/bin/HareParse example/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
+./build/bin/HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
 lepus run build/examples/lepus-parser/parser.lep
 # Enter 1+(2*3) to get 7
 lepus build build/examples/lepus-parser/parser.lep --out build/examples/lepus-parser/parser
@@ -62,7 +62,7 @@ The generated parser provides `Parser::runText`, `Parser::runTokens`, and syntax
 Semantic actions and `%code` / `%main` / `%epilogue` sections must contain Lepus code.
 The default entry point reads one line from standard input; the default semantic value is `float64`.
 See the [Lepus backend reference](doc/23-lepus-backend.md) for APIs, directive limitations and
-regression commands, and [`lepus_ll1.gram`](example/lepus_ll1.gram) for an LL(1) example.
+regression commands, and [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram) for an LL(1) example.
 
 ## Implementation structure
 

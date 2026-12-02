@@ -109,7 +109,7 @@ public:
      * 行号。这里用一行**注释**把文法文件与行号记在生成产物里：
      *
      * ```go
-     * // 在 example/calc.gram 的第 42 行
+     * // 在 example/calculator/calc.gram 的第 42 行
      * result.value = values[0] + values[2]
      * ```
      *

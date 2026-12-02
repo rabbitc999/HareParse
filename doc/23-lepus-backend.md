@@ -18,14 +18,14 @@
 - DD 按产生式声明顺序回溯，选择首个完整匹配，只执行该派生的语义动作。DD 在生成时拒绝左递归。
 
 ```sh
-HareParse example/lepus_lr1.gram --lang lepus --mode ielr --out-dir out/lepus
+HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir out/lepus
 lepus run out/lepus/parser.lep
 # 输入 1+(2*3)，得到 7
 lepus build out/lepus/parser.lep --out parser
 ```
 
-LL(1) 示例见 [`lepus_ll1.gram`](../example/lepus_ll1.gram)，LR(1) 系列示例见
-[`lepus_lr1.gram`](../example/lepus_lr1.gram)。语义动作中的代码须为 Lepus；
+LL(1) 示例见 [`lepus_ll1.gram`](../example/lepus/lepus_ll1.gram)，LR(1) 系列示例见
+[`lepus_lr1.gram`](../example/lepus/lepus_lr1.gram)。语义动作中的代码须为 Lepus；
 原有 C/C++ 文法中的 `#include`、宏和函数调用不会自动翻译。
 
 ## API 与语义值
@@ -70,10 +70,10 @@ LL 模式要求文法直接满足所选预测条件，暂不执行自动左递�
 
 ## C89 子集验证
 
-使用仓库的 [`c89_subset.gram`](../example/c89_subset.gram) 生成 Lepus 解析器。以下是 LALR 模式的命令，IELR 使用 `--mode ielr` 与另一个输出目录。
+使用仓库的 [`c89_subset.gram`](../example/language-subsets/c89_subset.gram) 生成 Lepus 解析器。以下是 LALR 模式的命令，IELR 使用 `--mode ielr` 与另一个输出目录。
 
 ```sh
-HareParse example/c89_subset.gram --lang lepus --mode lalr --out-dir out/c89-lepus
+HareParse example/language-subsets/c89_subset.gram --lang lepus --mode lalr --out-dir out/c89-lepus
 lepus run out/c89-lepus/parser.lep --check
 ```
 

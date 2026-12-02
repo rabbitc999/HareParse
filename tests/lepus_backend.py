@@ -91,7 +91,7 @@ assert(!Parser::runText("@").ok);
 
     for mode in ("ll1", "slr", "lalr", "lr1", "ielr"):
         example = "lepus_ll1" if mode == "ll1" else "lepus_lr1"
-        text = (ROOT / "example" / (example + ".gram")).read_text(encoding="utf-8")
+        text = (ROOT / "example" / "lepus" / (example + ".gram")).read_text(encoding="utf-8")
         expected = 6 if mode == "ll1" else 7
         expression = "1+2+3" if mode == "ll1" else "1+(2*3)"
         execute(text, mode, mode, f'''

@@ -8,7 +8,7 @@ The HareParse command line supports Chinese and English. The code generation tar
 HareParse --help --ui-lang zh
 HareParse --help --ui-lang en
 HareParse --help --ui-lang ja
-HareParse example/calc.gram --lang cpp17 --out-dir build/calc --ui-lang ja
+HareParse example/calculator/calc.gram --lang cpp17 --out-dir build/calc --ui-lang ja
 ```
 
 Display language precedence is an explicit `--ui-lang`, then `HAREPARSE_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`, and finally the Windows user UI language. A Chinese locale selects Chinese and any other locale selects English; `auto` ignores any fixed choice in the tool environment and re-detects the locale. Locale strings such as `zh_CN.UTF-8` are supported; `C` / `POSIX` selects English.

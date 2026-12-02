@@ -205,14 +205,14 @@ The division of labor among the four "places to write user code" (the most commo
 | Standalone compilation units (`.c` / `.h`) | `%copy` | Copied into the artifact directory and added to the Makefile / CMakeLists; include your own headers yourself |
 
 Counterexample: putting a non-`inline` function definition into `%code ... %endcode` → `parser_user.h` is included by multiple `.c` files →
-multiple definition. Positive example: `example/epilogue_demo.gram`.
+multiple definition. Positive example: `example/directives/epilogue_demo.gram`.
 
 ### 4.1 custom + `%union`: semantic values with per-symbol C types
 
 When `%union` is written, `ParserValue_T` is provided by the generator,
 and is **appended after the user's `%code ... %endcode` code**:
   do not start function / type names with `Parser_`, otherwise the calls in actions will fail to find a declaration on the `parser.cpp` side;
-  just switch to another prefix (the one used in `example/union_demo.gram` is `Demo_MakeNode`).
+  just switch to another prefix (the one used in `example/directives/union_demo.gram` is `Demo_MakeNode`).
 - When `%union` is not written, this code is not touched at all: the artifacts are the same as before adding `%union`.
 
 #### Interaction between terminals and the lexer
@@ -312,7 +312,7 @@ The generator inserts a pair of `#line` directives before and after all "code co
 ```c
         case 3u:
         {
-#line 10 "example/calc.gram"
+#line 10 "example/calculator/calc.gram"
             result.value = stack->values[stack->top - 1u + 0u];
 #line 511 "parser.c"
             break;
@@ -350,7 +350,7 @@ Line number source and implementation notes:
    `parser_table.c` / `parser_token.c` / `parser.h`.
 
 Every one of the above can be verified with real error line numbers from `gcc` / `g++`. Example:
-`example/line_demo.gram`.
+`example/directives/line_demo.gram`.
 
 **Python artifacts: a comment instead of `#line`.** Python has no `#line` directive (errors only give the artifact's own line
 number), so the same positions become a comment line `# 语法文件 <grammar file> 行 <N>`, pointing to exactly the same line numbers as
@@ -358,7 +358,7 @@ C's `#line`:
 
 ```python
         if production == 3:
-            # 语法文件 example/calc.gram 行 10
+            # 语法文件 example/calculator/calc.gram 行 10
             result.value = values[0] + values[2]
             return STATUS_OK
 ```
@@ -531,7 +531,7 @@ goes through another branch at the same layer (`generateCsharpProject`, with the
 - When the prefix is empty, the artifact names are `parser.hpp` / `parser.cpp` / `main.cpp` / `parser_user.h`;
 - `%namespace` is C++17-only: pairing it with `--lang c` errors out directly (it does not silently ignore it).
 
-Example `example/namespace_demo.gram`.
+Example `example/directives/namespace_demo.gram`.
 
 ### 8.4 `%cpp_only`: declaring that this grammar can only target C++17
 
@@ -681,7 +681,7 @@ grammar (when it does not use the C-only forms above) produces word-for-word ide
 numbers, error message text, and `%tree`'s tree text all line up. The user bodies all **have no
 `#line`** (Python errors rely on its own traceback), and the demo program prints one extra line
 `解析结果: <repr>` when `result` is not `None` (the C demo only prints it if the user defines
-`PARSER_USER_DEMO_PRINT_VALUE` in `%code ... %endcode`). Example: `example/python_demo.gram`.
+`PARSER_USER_DEMO_PRINT_VALUE` in `%code ... %endcode`). Example: `example/directives/python_demo.gram`.
 
 ### 9.6 LR(k) / LALR(k): second-level ACTION table and k-Token window
 
@@ -977,11 +977,11 @@ for archiving / committing / handing over to other tools; the analysis report be
 
 ```sh
 # 只要文法 + 分析报告（默认 ielr）
-HareParse example/pl0.gram --out-dir /tmp/pl0_gram --lang gram
+HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_gram --lang gram
 ls /tmp/pl0_gram      # pl0.gram  pl0.analysis.md  RESULT.md
 
 # 换模式再导一次：报告就是那一套分析（这里看 LALR 的冲突）
-HareParse example/ielr_demo.gram --out-dir /tmp/ielr_gram --lang gram \
+HareParse example/modes/ielr_demo.gram --out-dir /tmp/ielr_gram --lang gram \
     --mode lalr --teach
 ```
 

@@ -33,6 +33,7 @@ while IFS="$(printf '\t')" read -r name langs input <&3; do
             esac
         fi
         dir="$out/$name.$lang"
+        mkdir -p "$(dirname "$dir")" || exit 2
         if "$gen" --grammar-file "example/$name.gram" --out-dir "$dir" --lang "$lang" \
                </dev/null >"$out/$name.$lang.log" 2>&1; then
             rm -f "$out/$name.$lang.log"

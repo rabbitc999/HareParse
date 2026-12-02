@@ -2,7 +2,7 @@
 
 C99 与 C++17 的 `%token regex`、`%identifier`、`%commit`、`%trivia`
 支持前瞻、词边界、全局忽略大小写和数字反向引用。
-可运行示例为 [regex_extended.gram](../example/regex_extended.gram)。
+可运行示例为 [regex_extended.gram](../example/regex/regex_extended.gram)。
 
 ## 语法与行为
 

@@ -15,7 +15,7 @@ HareParse 从一份**文法定义文件**（`.gram`）生成词法器、解析�
 
 ```sh
 make -C source
-./build/bin/HareParse --grammar-file example/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
 make -C build/examples/calc-parser
 ```
 
@@ -44,7 +44,7 @@ Windows 上可执行文件为 `build/bin/HareParse.exe`。默认目标语言是 
 `parser.lep` 和 `RESULT.md`，可由 Lepus 编译器运行或构建为原生程序：
 
 ```sh
-./build/bin/HareParse example/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
+./build/bin/HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
 lepus run build/examples/lepus-parser/parser.lep
 # 输入 1+(2*3)，输出 7
 lepus build build/examples/lepus-parser/parser.lep --out build/examples/lepus-parser/parser
@@ -55,7 +55,7 @@ lepus build build/examples/lepus-parser/parser.lep --out build/examples/lepus-pa
 语义动作及 `%code` / `%main` / `%epilogue` 中须使用 Lepus 代码。
 默认入口从标准输入读取一行，默认语义值为 `float64`。
 完整 API、指令限制与回归命令见 [Lepus 后端](doc/23-lepus-backend.md)，
-LL(1) 示例见 [`lepus_ll1.gram`](example/lepus_ll1.gram)。
+LL(1) 示例见 [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram)。
 
 ## 实现结构
 

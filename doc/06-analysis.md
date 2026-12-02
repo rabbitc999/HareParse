@@ -12,7 +12,7 @@
 | `source/src/analysis_slr.cpp` | SLR(1)：LR(0) 项集、FOLLOW、ACTION/GOTO、报告 |
 | `source/src/analysis_lalr.cpp` | LALR(1)：LR(1) 项集 + 同心合并 lookahead、ACTION/GOTO、报告；`lr1_detail` 里的 LR(1) 构造被 IELR 复用 |
 | `source/src/analysis_lr1.cpp` | LR(1)：规范 LR(1) 项集、不合并同心状态、ACTION/GOTO、报告 |
-| `source/src/analysis_ielr.cpp` | IELR(1)：LALR 项集 + 冲突驱动的状态拆分、ACTION/GOTO、报告（`example/ielr_split.gram` 用两处冲突的文法验证拆分是迭代的） |
+| `source/src/analysis_ielr.cpp` | IELR(1)：LALR 项集 + 冲突驱动的状态拆分、ACTION/GOTO、报告（`example/modes/ielr_split.gram` 用两处冲突的文法验证拆分是迭代的） |
 | `source/src/mermaid.cpp` | 状态机图示：把 LR 自动机与词法 DFA 画成 Mermaid `flowchart`，并拼成自包含 HTML 页面（由 `%mermaid` / `--mermaid` 独立开关控制，与教学模式无关，见 §5.4） |
 | `source/include/HareParse/analysis.hpp` | 公开数据模型（`AnalysisResult`、`LrItem`、`Lr1Item`、`LrAction` …）与 `Analysis` 入口声明 |
 | `source/include/HareParse/analysis_internal.hpp` | 各实现文件共用的内部声明（`namespace analysis_detail` / `lr1_detail`），非公开 API |
@@ -542,7 +542,7 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
    LALR 同心合并后状态数 = 24
    ```
 
-   差就是同心合并省下来的状态数。`example/ielr_split.gram` 用 `--mode lr1`
+   差就是同心合并省下来的状态数。`example/modes/ielr_split.gram` 用 `--mode lr1`
    是 26 → 24：合并省下 2 个状态，代价是把 `x -> c .` 与 `y -> c .` 的展望符
    并到一起，于是 LALR 报归约/归约冲突、LR(1) 不报。
 
@@ -574,10 +574,10 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
 
 二义表达式文法既能直接 `--mode lr0` 看到完整自动机与冲突本身（冲突就是教学
 素材），也能 `--mode slr --teach` 看「为什么不是 SLR(1)」。真 LR(0) 的文法长
-什么样，见 `example/lr0.gram`（5 个状态、完整项整行
+什么样，见 `example/modes/lr0.gram`（5 个状态、完整项整行
 归约、零冲突，文法里自带 `%mode lr0` / `%teach` / `%mermaid`）。
 
-这两个模式要点：`example/lr0.gram` 无冲突且能解析；二义文法在 `lr0` 下
+这两个模式要点：`example/modes/lr0.gram` 无冲突且能解析；二义文法在 `lr0` 下
 **不开任何开关**也照常生成并报出冲突、加 `--teach` 后报告里多出教学小节、
 `--no-teach` 又能把文法里的 `%teach` 压回去（而 `slr` 在同一条文法上仍然严格）；
 `ielr_split` 在 `lr1` 下生成并解析通过且规范状态数严格多于合并后；没有同心合并
@@ -609,7 +609,7 @@ LR 家族（`lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr`�
   上限调高。
 - **尺寸闸门**：超过 150 状态 / 400 条边 / 120 KB 的图只画一句说明，指回分析
   报告与 `--dump-lr-automaton`。真实文法的自动机确实会大到没法学——
-  `example/c89_subset.gram` 的 LALR 是 340 状态 / 3117 转移，规范 LR(1) 是
+  `example/language-subsets/c89_subset.gram` 的 LALR 是 340 状态 / 3117 转移，规范 LR(1) 是
   1691 状态 / 16586 转移，画出来浏览器也打不开。
 - 产物只有 `mermaid/index.html` / `grammar.html` / `lexer.html` 与
   `grammar.mmd` / `lexer.mmd`（没有正则 Token 时不生成 `lexer.*`），

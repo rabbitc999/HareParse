@@ -20,7 +20,7 @@ def main():
     base = OUT if args.mode == "glr" else OUT / args.mode
     for grammar, driver, out in [
         ("tests/glr_incremental_rust.gram", "glr_incremental_rust.rs", base),
-        ("example/chart_nullable.gram", "glr_forest_nullable.rs", base / "nullable"),
+        ("example/chart/chart_nullable.gram", "glr_forest_nullable.rs", base / "nullable"),
     ]:
         out.mkdir(parents=True, exist_ok=True)
         subprocess.run([

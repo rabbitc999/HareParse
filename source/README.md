@@ -228,7 +228,7 @@ C99 支持 13 种，C++17 / Python / C# / Rust / Go 各支持 16 种；Java / JS
 演示程序认 `--svg <路径>` / `--dot <路径>`：不给开关时输出与从前**逐字相同**。白名单外的
 模式产物里连这些方法都没有（生成期决定，不留运行时开关）。
 
-![LALR(1) 档的语法树（example/pl0.gram，输入 x := 1 + 2 * 3 .）](../image/python-tree-example.svg)
+![LALR(1) 档的语法树（example/pl0/pl0.gram，输入 x := 1 + 2 * 3 .）](../image/python-tree-example.svg)
 
 ![GLR 档的语法图：左边 GSS（金色高亮 = 被接受的节点），下面并排两条歧义路径的结果树](../image/python-syntax-graph-example.svg)
 
@@ -247,8 +247,8 @@ C99 支持 13 种，C++17 / Python / C# / Rust / Go 各支持 16 种；Java / JS
 
 ```sh
 make                          # 构建出 build/bin/HareParse（Windows 下是 .exe）
-./build/bin/HareParse example/calc.gram --out-dir example/calc_out
-# 等价写法：--grammar-file example/calc.gram；不写文件时从标准输入读文法
+./build/bin/HareParse example/calculator/calc.gram --out-dir example/calc_out
+# 等价写法：--grammar-file example/calculator/calc.gram；不写文件时从标准输入读文法
 cd example/calc_out
 make                          # 编译出 libparser.a 与 parser_demo
 printf '1+2*3' | ./parser_demo          # 解析成功 / 解析结果: 7
@@ -300,71 +300,71 @@ term := NUMBER         { $$ = $1; }
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/calc.gram` | 计算器：`+ - * / %`、括号、一元正负号、`sqrt/abs/pow`、变量 `:=` 赋值 | `example/calc_out/` |
-| `example/calc_prec.gram` | 二义表达式文法 + `%left/%right/%prec` 优先级消解 | `example/calc_prec_out/` |
-| `example/calc_branch.gram` | 同上，但候选全部写成一条 `\|` 分支规则 | `example/calc_branch_out/` |
-| `example/or_branch.gram` | `\|` 分支写法的对照示例：每个候选一条分支、各带动作 | `example/or_branch_out/` |
-| `example/logic.gram` | 布尔表达式，`%mode slr` + `%left/%right` 优先级 + `\|` 分支 | `example/logic_out/` |
-| `example/lr0.gram` | 真 LR(0) 文法（5 个状态、无冲突），`%mode lr0` + `%teach` + `%mermaid`，用来讲 LR 自动机、整行归约与[状态机图示](../doc/12-modes.md#状态机图示mermaid) | `example/lr0_out/` |
+| `example/calculator/calc.gram` | 计算器：`+ - * / %`、括号、一元正负号、`sqrt/abs/pow`、变量 `:=` 赋值 | `example/calc_out/` |
+| `example/calculator/calc_prec.gram` | 二义表达式文法 + `%left/%right/%prec` 优先级消解 | `example/calc_prec_out/` |
+| `example/calculator/calc_branch.gram` | 同上，但候选全部写成一条 `\|` 分支规则 | `example/calc_branch_out/` |
+| `example/calculator/or_branch.gram` | `\|` 分支写法的对照示例：每个候选一条分支、各带动作 | `example/or_branch_out/` |
+| `example/calculator/logic.gram` | 布尔表达式，`%mode slr` + `%left/%right` 优先级 + `\|` 分支 | `example/logic_out/` |
+| `example/modes/lr0.gram` | 真 LR(0) 文法（5 个状态、无冲突），`%mode lr0` + `%teach` + `%mermaid`，用来讲 LR 自动机、整行归约与[状态机图示](../doc/12-modes.md#状态机图示mermaid) | `example/lr0_out/` |
 
 ### LL 与树结构
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/pl0_ll1.gram` | PL/0 的 LL(1) 写法（尾递归 + 显式消除左递归） | `example/pl0_ll1_out/` |
-| `example/json.gram` | JSON，LL(1) + `%tree` + `\|` 分支（可选部分用尾链 `%empty`） | `example/json_out/` |
-| `example/ini.gram` | INI 配置（段 + 键值对），LL(1) + `%tree` + `\|` 分支 | `example/ini_out/` |
-| `example/mini_lang.gram` | 迷你语言 let/print/if/while，LL(1) + `%tree` + `\|` 分支 | `example/mini_lang_out/` |
-| `example/ll0_demo.gram` | LL(0) 对照：不看任何 lookahead（每个非终结符只能有一条产生式） | `example/ll0_demo_out/` |
-| `example/llk_demo.gram` | LL(k) 对照：LL(2) 而不是 LL(1) 的文法（`--mode 'LL(1)'` 报冲突、`LL(2)` 通过） | `example/llk_demo_out/` |
+| `example/pl0/pl0_ll1.gram` | PL/0 的 LL(1) 写法（尾递归 + 显式消除左递归） | `example/pl0_ll1_out/` |
+| `example/data-formats/json.gram` | JSON，LL(1) + `%tree` + `\|` 分支（可选部分用尾链 `%empty`） | `example/json_out/` |
+| `example/data-formats/ini.gram` | INI 配置（段 + 键值对），LL(1) + `%tree` + `\|` 分支 | `example/ini_out/` |
+| `example/mini-lang/mini_lang.gram` | 迷你语言 let/print/if/while，LL(1) + `%tree` + `\|` 分支 | `example/mini_lang_out/` |
+| `example/modes/ll0_demo.gram` | LL(0) 对照：不看任何 lookahead（每个非终结符只能有一条产生式） | `example/ll0_demo_out/` |
+| `example/modes/llk_demo.gram` | LL(k) 对照：LL(2) 而不是 LL(1) 的文法（`--mode 'LL(1)'` 报冲突、`LL(2)` 通过） | `example/llk_demo_out/` |
 
 ### LR(1)、LR(k) 与完整语言
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/pl0.gram` | PL/0 左递归写法，`%mode lalr` + `%tree` | `example/pl0_out/` |
-| `example/ielr_demo.gram` | 经典非 LALR 文法（Bison 的 def/param_spec/return_spec），`%mode ielr`，LALR 会报归约/归约冲突 | `example/ielr_demo_out/` |
-| `example/ielr_split.gram` | 非 LALR 且需要**两个**状态拆分才能消解冲突的 LR(1) 文法 | `example/ielr_split_out/` |
-| `example/lrk_demo.gram` | LR(k) 对照：对任何 k 都不是 LALR(k) 的文法（`%mode lrk` / `lalrk`） | `example/lrk_demo_out/` |
-| `example/c89_subset.gram` | C89 子集，`%mode lalr` + `%tree`，规模最大的示例 | `example/c89_subset_out/` |
+| `example/pl0/pl0.gram` | PL/0 左递归写法，`%mode lalr` + `%tree` | `example/pl0_out/` |
+| `example/modes/ielr_demo.gram` | 经典非 LALR 文法（Bison 的 def/param_spec/return_spec），`%mode ielr`，LALR 会报归约/归约冲突 | `example/ielr_demo_out/` |
+| `example/modes/ielr_split.gram` | 非 LALR 且需要**两个**状态拆分才能消解冲突的 LR(1) 文法 | `example/ielr_split_out/` |
+| `example/modes/lrk_demo.gram` | LR(k) 对照：对任何 k 都不是 LALR(k) 的文法（`%mode lrk` / `lalrk`） | `example/lrk_demo_out/` |
+| `example/language-subsets/c89_subset.gram` | C89 子集，`%mode lalr` + `%tree`，规模最大的示例 | `example/c89_subset_out/` |
 
 ### 词法与文本容器
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/lex_demo.gram` | `%token regex` 正则 Token + `%identifier` 标识符识别 + 关键字 | `example/lex_demo_out/` |
-| `example/lexer_only.gram` | `%mode lex`：只导出词法器，产物里没有解析器 | `example/lexer_only_out/` |
-| `example/alias_demo.gram` | `%mode lex` 下的 Token、正则 Token、`%identifier`、`%commit` 与 `%trivia` 别名示例，覆盖六种目标语言 | `example/alias_demo_out/` |
-| `example/commit_demo.gram` | `%commit` 容器：块注释 / 行注释 / 缺省类型 / `skip` 与 `%trivia` 写法，演示六档的 commits 容器与当前位置（C99 / C++17 / Python / C# / Rust / Go 输出逐字一致，Windows 平台行尾 CRLF 除外） | `example/commit_demo_out/` |
-| `example/token_dict_demo.gram` | `%token NAME include "csv"`：把字面量别名表放进 CSV 追加到 Token 上（含带 `%token <ival>` 成员、未导入的对照组行、第 3/4 列噪音） | `example/token_dict_demo_out/` |
+| `example/lexer/lex_demo.gram` | `%token regex` 正则 Token + `%identifier` 标识符识别 + 关键字 | `example/lex_demo_out/` |
+| `example/lexer/lexer_only.gram` | `%mode lex`：只导出词法器，产物里没有解析器 | `example/lexer_only_out/` |
+| `example/lexer/alias_demo.gram` | `%mode lex` 下的 Token、正则 Token、`%identifier`、`%commit` 与 `%trivia` 别名示例，覆盖六种目标语言 | `example/alias_demo_out/` |
+| `example/lexer/commit_demo.gram` | `%commit` 容器：块注释 / 行注释 / 缺省类型 / `skip` 与 `%trivia` 写法，演示六档的 commits 容器与当前位置（C99 / C++17 / Python / C# / Rust / Go 输出逐字一致，Windows 平台行尾 CRLF 除外） | `example/commit_demo_out/` |
+| `example/lexer/token_dict_demo.gram` | `%token NAME include "csv"`：把字面量别名表放进 CSV 追加到 Token 上（含带 `%token <ival>` 成员、未导入的对照组行、第 3/4 列噪音） | `example/token_dict_demo_out/` |
 
 ### 树、语义值与空白 Token
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/custom_tree.gram` | `%tree` + `%copy` 自定义指令示例 | `example/custom_tree_out/` |
-| `example/union_demo.gram` | `%union` + `%type` / `%token <成员>`：按符号分 C 类型的语义值，`$1 + $3` 自动展开成 `values[1].ival` | `example/union_demo_out/` |
-| `example/destructor_demo.gram` | `%destructor <成员> { ... }`：错误恢复弹栈丢语义值时按成员调清理片段（示例用计数器自检「清了几次」） | `example/destructor_demo_out/` |
-| `example/space_demo.gram` | 空白 / 换行当 Token：`%token NL "\n"` + `%token SP "\b"`（`\b` 通配一个空白字符）+ `%space " \t"` | `example/space_demo_out/` |
+| `example/directives/custom_tree.gram` | `%tree` + `%copy` 自定义指令示例 | `example/custom_tree_out/` |
+| `example/directives/union_demo.gram` | `%union` + `%type` / `%token <成员>`：按符号分 C 类型的语义值，`$1 + $3` 自动展开成 `values[1].ival` | `example/union_demo_out/` |
+| `example/directives/destructor_demo.gram` | `%destructor <成员> { ... }`：错误恢复弹栈丢语义值时按成员调清理片段（示例用计数器自检「清了几次」） | `example/destructor_demo_out/` |
+| `example/lexer/space_demo.gram` | 空白 / 换行当 Token：`%token NL "\n"` + `%token SP "\b"`（`\b` 通配一个空白字符）+ `%space " \t"` | `example/space_demo_out/` |
 
 ### 错误恢复
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/error_recovery.gram` | `%mode lalr` + `stmt := error SEMI { yyerrok; }`：坏语句整条丢掉，一次解析报多个错 | `example/error_recovery_out/` |
-| `example/sync_recovery.gram` | `%mode lalr` + `%sync SEMI`：panic mode 恢复，锚点 Token 选在语句分隔符上 | `example/sync_recovery_out/` |
-| `example/ll_follow_recovery.gram` | `%mode ll1`，**不写任何恢复指令**：自顶向下靠 FOLLOW 集恢复（放弃出错那一层构造），坏语句丢掉后继续 | `example/ll_follow_recovery_out/` |
+| `example/recovery/error_recovery.gram` | `%mode lalr` + `stmt := error SEMI { yyerrok; }`：坏语句整条丢掉，一次解析报多个错 | `example/error_recovery_out/` |
+| `example/recovery/sync_recovery.gram` | `%mode lalr` + `%sync SEMI`：panic mode 恢复，锚点 Token 选在语句分隔符上 | `example/sync_recovery_out/` |
+| `example/recovery/ll_follow_recovery.gram` | `%mode ll1`，**不写任何恢复指令**：自顶向下靠 FOLLOW 集恢复（放弃出错那一层构造），坏语句丢掉后继续 | `example/ll_follow_recovery_out/` |
 
 ### 歧义与回溯
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/english-clauses.gram` | 英语句法中的介词短语附着与从句歧义；示例输入得到两棵语法树（GLR，C++17 / Python / C# / Rust / Go） | `example/english-clauses_out/` |
-| `example/english-syntax.gram` | 受控英语句法：主谓宾、定状补、祈使句、虚拟语气与三类从句；Earley / CYK（C++17 / Python / C# / Rust），可切换 GLR | `example/english-syntax_out/` |
-| `example/glr_dangling_else.gram` | 悬垂 else 的两棵语法树（GLR） | `example/glr_dangling_else_out/` |
-| `example/chart_nullable.gram` | Earley / CYK 共用回归文法：空产生式、单元规则、长右部和左递归；用 `--mode cyk` 切换 | `example/chart_nullable_out/` |
+| `example/english/english-clauses.gram` | 英语句法中的介词短语附着与从句歧义；示例输入得到两棵语法树（GLR，C++17 / Python / C# / Rust / Go） | `example/english-clauses_out/` |
+| `example/english/english-syntax.gram` | 受控英语句法：主谓宾、定状补、祈使句、虚拟语气与三类从句；Earley / CYK（C++17 / Python / C# / Rust），可切换 GLR | `example/english-syntax_out/` |
+| `example/glr/glr_dangling_else.gram` | 悬垂 else 的两棵语法树（GLR） | `example/glr_dangling_else_out/` |
+| `example/chart/chart_nullable.gram` | Earley / CYK 共用回归文法：空产生式、单元规则、长右部和左递归；用 `--mode cyk` 切换 | `example/chart_nullable_out/` |
 
-`the man saw the girl with the telescope` 的两种介词短语附着方式（由 [`english-clauses.gram`](../example/english-clauses.gram) 生成）：
+`the man saw the girl with the telescope` 的两种介词短语附着方式（由 [`english-clauses.gram`](../example/english/english-clauses.gram) 生成）：
 
 ![英语句法 GLR 语法图：GSS 与介词短语分别附着在名词短语、动词短语上的两棵结果树](../image/english-clauses-syntax-graph.svg)
 
@@ -372,20 +372,20 @@ term := NUMBER         { $$ = $1; }
 
 | 文法 | 说明 | 产物目录 |
 | --- | --- | --- |
-| `example/if_demo.gram` | `%if` 条件编译：`--define LOG` / `--define TRACE` 控制 `%token`、产生式与动作片段 | `example/if_demo_out/` |
-| `example/epilogue_demo.gram` | `%epilogue`：声明放 `%code`、函数定义贴到 `parser.c` 末尾、语义动作里调用 | `example/epilogue_demo_out/` |
-| `example/main_demo.gram` | `%main`：`--define PROD` 换成生产入口，不传则回落内建 demo main | `example/main_demo_out/` |
-| `example/line_demo.gram` | `#line`：动作 / `%code` / `%epilogue` 的报错都指回 `.gram` 的行号（注释里写了怎么故意写错来看效果） | `example/line_demo_out/` |
-| `example/namespace_demo.gram` | `%namespace myapp`：C++17 产物换成 `myapp_parser.hpp` / `myapp_parser.cpp` / `myapp_main.cpp` / `myapp_parser_user.h`，命名空间 `myapp`（配 `--lang c` 会报错） | `example/namespace_demo_out/` |
-| `example/prefix_demo.gram` | `%prefix Demo`：C99 产物的公开符号前缀从 `Parser` 换成 `Demo`（只对 `--lang c` 生效） | `example/prefix_demo_out/` |
-| `example/code_demo.gram` | `%code ... %endcode`：唯一的用户代码块语法，放 typedef / 宏 / 声明（非 inline 函数定义请用 `%epilogue`） | `example/code_demo_out/` |
-| `example/include_demo.gram` | `include "…"`：`%code include "user.h"` / `%epilogue include "epi.cpp"` / `%main include "main.cpp"`，段正文放外部文件，`.gram` 只留文法 | `example/include_demo_out/` |
-| `example/python_demo.gram` | Python 产物示例（`%class PyCalc` + Python 动作，`--lang python` 生成 `parser.py` / `main.py`） | `example/python_demo_out/` |
+| `example/directives/if_demo.gram` | `%if` 条件编译：`--define LOG` / `--define TRACE` 控制 `%token`、产生式与动作片段 | `example/if_demo_out/` |
+| `example/directives/epilogue_demo.gram` | `%epilogue`：声明放 `%code`、函数定义贴到 `parser.c` 末尾、语义动作里调用 | `example/epilogue_demo_out/` |
+| `example/directives/main_demo.gram` | `%main`：`--define PROD` 换成生产入口，不传则回落内建 demo main | `example/main_demo_out/` |
+| `example/directives/line_demo.gram` | `#line`：动作 / `%code` / `%epilogue` 的报错都指回 `.gram` 的行号（注释里写了怎么故意写错来看效果） | `example/line_demo_out/` |
+| `example/directives/namespace_demo.gram` | `%namespace myapp`：C++17 产物换成 `myapp_parser.hpp` / `myapp_parser.cpp` / `myapp_main.cpp` / `myapp_parser_user.h`，命名空间 `myapp`（配 `--lang c` 会报错） | `example/namespace_demo_out/` |
+| `example/directives/prefix_demo.gram` | `%prefix Demo`：C99 产物的公开符号前缀从 `Parser` 换成 `Demo`（只对 `--lang c` 生效） | `example/prefix_demo_out/` |
+| `example/directives/code_demo.gram` | `%code ... %endcode`：唯一的用户代码块语法，放 typedef / 宏 / 声明（非 inline 函数定义请用 `%epilogue`） | `example/code_demo_out/` |
+| `example/directives/include_demo.gram` | `include "…"`：`%code include "user.h"` / `%epilogue include "epi.cpp"` / `%main include "main.cpp"`，段正文放外部文件，`.gram` 只留文法 | `example/include_demo_out/` |
+| `example/directives/python_demo.gram` | Python 产物示例（`%class PyCalc` + Python 动作，`--lang python` 生成 `parser.py` / `main.py`） | `example/python_demo_out/` |
 
 产物目录不在版本库里（`.gitignore` 忽略），随时可以重新生成。生成任意示例：
 
 ```sh
-./build/bin/HareParse --grammar-file example/calc_prec.gram --out-dir example/calc_prec_out
+./build/bin/HareParse --grammar-file example/calculator/calc_prec.gram --out-dir example/calc_prec_out
 cd example/calc_prec_out && make          # 或 gcc -std=c99 -Wall -Wextra *.c -lm -o parser_demo
 ```
 
@@ -422,7 +422,7 @@ cd example/main_demo_out && printf "1+2*3" | ./parser_demo                    # 
 
 # C# 产物（文法里的用户代码要写成目标语言；示例里 json / pl0 /
 # lexer_only / llk_demo 这几份不写 C 专属用户代码）
-HareParse example/pl0.gram --out-dir /tmp/pl0_cs --lang csharp
+HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_cs --lang csharp
 cd /tmp/pl0_cs && dotnet build
 printf 'x := 1 + 2 * 3 .' | dotnet run
 
@@ -435,7 +435,7 @@ printf 'x := 1 + 2 * 3 .' | dotnet run
       HareParse clear --out-dir 目录
 
   文法文件              直接写在命令行上（等价于 --grammar-file 文件），例如
-                        HareParse example/calc.gram --out-dir out --lang c；
+                        HareParse example/calculator/calc.gram --out-dir out --lang c；
                         不写就从标准输入读整个文法（cat x.gram | HareParse …）；
                         与 --grammar-file 同时给会报「给了两个」
   --out-dir 目录        输出目录（默认 . 当前目录），生成分文件工程；clear 模式下
@@ -565,23 +565,23 @@ make -C source                                    # 产物 build/bin/HareParse�
 make -C source help                               # 打印 make 能做的事
 
 # 运行
-./build/bin/HareParse --grammar-file example/calc.gram --out-dir /tmp/calc_out
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --out-dir /tmp/calc_out
 
 # 小测：生成 + 编译 + 喂输入（demo main 读到换行 / EOF 就解析）
 make -C /tmp/calc_out
 printf '1+2*3' | /tmp/calc_out/parser_demo          # 解析成功 / 解析结果: 7
 
 # 小测：%tree 文法打印语法树
-./build/bin/HareParse --grammar-file example/pl0.gram --out-dir /tmp/pl0_out --lang c
+./build/bin/HareParse --grammar-file example/pl0/pl0.gram --out-dir /tmp/pl0_out --lang c
 make -C /tmp/pl0_out
 printf 'x := 1 + 2 * 3 .' | /tmp/pl0_out/parser_demo
 
 # 小测：C# 产物（不写 C 专属用户代码的文法）
-./build/bin/HareParse example/pl0.gram --out-dir /tmp/pl0_cs --lang csharp
+./build/bin/HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_cs --lang csharp
 dotnet build /tmp/pl0_cs
 printf 'x := 1 + 2 * 3 .' | dotnet run --project /tmp/pl0_cs
 # 小测：文法导出档（--lang gram）——没有代码，只有原文件 + 分析报告
-./build/bin/HareParse example/pl0.gram --out-dir /tmp/pl0_gram --lang gram
+./build/bin/HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_gram --lang gram
 ls /tmp/pl0_gram            # pl0.gram  RESULT.md
 head -n 20 /tmp/pl0_gram/pl0.analysis.md
 ```
@@ -621,7 +621,7 @@ make -C source test-repro     # 同一份文法生成到两个目录，产物与
 | --- | --- | --- |
 | C | **37** | 以清单的 `langs` 列为准；`%namespace`、`%class` 等语言专属写法不在此档 |
 | C++17 | **43** | GLR / Earley / CYK 均有对应示例；Python 专属动作不在此档 |
-| Python | **20** | `--lang python` 只适用于不写 C 专属语义值的文法，`example/python_demo.gram` 是现成例子 |
+| Python | **20** | `--lang python` 只适用于不写 C 专属语义值的文法，`example/directives/python_demo.gram` 是现成例子 |
 | C# | **18** | GLR / Earley / CYK 均可生成；C 专属用户代码仍不适用 |
 | Rust | **17** | `union_demo.gram` 这类 C 语义值文法不适用；支持 GLR / Earley / CYK |
 | Go | **16** | `destructor_demo.gram` 的 `%destructor` 在 Go 下由生成期拒绝；支持 GLR / Earley / CYK |
@@ -727,48 +727,25 @@ GBK(936)，按默认设置直接输出会显示成乱码，所以构建与运行
 │   ├── gen_all.sh           按 manifest 全量生成一遍产物（重构前后逐字节比对用）
 │   ├── smoke.sh             冒烟测试：生成 + 编译 + 喂输入 + 比对（make -C source test-smoke）；**目前是「禁止跑」的桩**
 │   └── make_overview_image.py  重新生成 image/ 里的项目总览图（标准库 + Pillow）
-├── example/                 示例文法（多数示例用规则 `|` 分支写法）
-│   ├── pl0_ll1.gram
-│   ├── pl0.gram
-│   ├── c89_subset.gram     规模最大的示例：C89 子集 + %tree
-│   ├── calc.gram
-│   ├── calc_prec.gram
-│   ├── calc_branch.gram    `|` 分支 + 优先级
-│   ├── or_branch.gram      `|` 分支最小示例
-│   ├── logic.gram          SLR(1) + 优先级 + `|` 分支
-│   ├── lr0.gram            真 LR(0) 文法（5 状态、无冲突）
-│   ├── json.gram           LL(1) + %tree + `|` 分支
-│   ├── ini.gram            LL(1) + %tree + `|` 分支
-│   ├── mini_lang.gram      LL(1) + %tree + `|` 分支
-│   ├── ll0_demo.gram       LL(0) 对照：不看 lookahead 的文法
-│   ├── llk_demo.gram       LL(k) 对照：LL(2) 而不是 LL(1) 的文法
-│   ├── lex_demo.gram
-│   ├── lexer_only.gram     %mode lex：只导出词法器（没有解析器）
-│   ├── alias_demo.gram     %mode lex 的 Token / 正则 / %commit 别名示例
-│   ├── custom_tree.gram    %tree + %copy
-│   ├── union_demo.gram     %union + %type / %token <成员>：按符号分 C 类型
-│   ├── destructor_demo.gram %destructor <成员>：弹栈丢语义值时按成员清理
-│   ├── ielr_demo.gram      非 LALR 文法 + %mode ielr，演示状态拆分
-│   ├── ielr_split.gram     非 LALR 文法，需要两个独立拆分
-│   ├── lrk_demo.gram       LR(k) 对照：对任何 k 都不是 LALR(k) 的文法
-│   ├── error_recovery.gram `error` 产生式 + yyerrok，一次解析报多个错
-│   ├── sync_recovery.gram  %sync panic mode 恢复
-│   ├── ll_follow_recovery.gram  LL(1) 的 FOLLOW 集恢复，不写恢复指令
-│   ├── if_demo.gram        %if 条件编译（--define LOG / TRACE 控制产物）
-│   ├── epilogue_demo.gram  %epilogue：函数定义贴到 parser.c 末尾
-│   ├── main_demo.gram      %main：用自己的 main 替换内建 demo main
-│   ├── line_demo.gram      #line：报错指回 .gram 的示例
-│   ├── namespace_demo.gram %namespace：C++17 命名空间 + 文件名前缀
-│   ├── prefix_demo.gram    %prefix：C99 公开符号前缀
-│   ├── code_demo.gram      %code ... %endcode：用户代码块
-│   ├── include_demo.gram   include "…"：用户代码块 / %epilogue / %main 的正文放外部文件
-│   ├── space_demo.gram     空白 / 换行当 Token：\b 通配 + %space
-│   ├── commit_demo.gram    %commit：注释等不进语法层的文本收进容器
-│   ├── token_dict_demo.gram %token NAME include "csv"：从 CSV 追加字面量别名
-│   ├── python_demo.gram    %class + Python 动作，--lang python 专用示例
-│   ├── manifest.tsv        冒烟清单：每份文法实测支持的语言档 + 固定输入
-│   ├── <名字>.expected     冒烟期望输出（需要按语言分开时是 <名字>.<语言>.expected）
-│   └── lib/parser_value.h  %copy 示例库文件
+├── example/                 示例文法（按主题分子目录，每目录一份 README.md）
+│   ├── calculator/          calc / calc_prec / calc_branch / or_branch / logic：优先级与 `|` 分支
+│   ├── data-formats/        json / ini：LL(1) + %tree + `|` 分支
+│   ├── language-subsets/    c89_subset（规模最大）/ cpp11_subset
+│   ├── pl0/                 pl0（LALR 左递归）/ pl0_ll1（LL(1) 改写）
+│   ├── mini-lang/           mini_lang：let/print/if/while
+│   ├── english/             english-syntax / english-clauses：英语句子结构
+│   ├── glr/                 glr_expr / glr_dangling_else / glr_recovery
+│   ├── chart/               chart_nullable / chart_value_csharp：Earley / CYK
+│   ├── recovery/            error_recovery / sync_recovery / ll_follow_recovery
+│   ├── modes/               lr0 / lrk_demo / ll0_demo / llk_demo / ielr_demo / ielr_split / dd_expr
+│   ├── lexer/               lex_demo / lexer_only / alias_demo / space_demo / commit_demo / token_dict_demo
+│   ├── directives/          code_demo / epilogue_demo / include_demo / main_demo / line_demo /
+│   │                        namespace_demo / prefix_demo / union_demo / destructor_demo /
+│   │                        if_demo / python_demo / custom_tree（lib/ 为 %copy 示例库文件）
+│   ├── regex/               regex_budget / regex_extended / regex_unicode
+│   ├── lepus/               lepus_ll1 / lepus_lr1：Lepus 后端示例
+│   └── manifest.tsv         冒烟清单：name 列为 <主题>/<名字>，加实测语言档 + 固定输入；
+│                            期望输出与文法同目录（<主题>/<名字>.expected）
 ├── lepus/        Lepus 语言：C 风格虚拟机语言（规范、实现与完整回归）
 │   ├── lepus-generator/  C++ 工具链生成器：导出可构建的 Lepus 编译器或带胶水的 VM 工程
 │   ├── lepus-emit/  VM 导出器：把 .quad 导出为 C++、Rust 或嵌入式 C++

@@ -54,7 +54,7 @@ def main():
         run(["g++", "-std=c++17", "-O1", "-Isource/include", "tests/generation_cache.cpp",
              "source/src/generation_cache.cpp", "-o", unit])
         run([unit, base / "unit-cache"])
-        run(["g++", "-std=c++11", "-fsyntax-only", ROOT / "example/cpp11_subset.cpp"])
+        run(["g++", "-std=c++11", "-fsyntax-only", ROOT / "example/language-subsets/cpp11_subset.cpp"])
 
         # 全部十六种模式必须恢复出与从头生成逐字节相同的工程。
         simple = base / "simple.gram"
@@ -88,7 +88,7 @@ def main():
 
         # 真实大文法：C89 子集与新增 C++11 子集，记录总耗时而不设置易波动的性能断言。
         for name in ("c89_subset", "cpp11_subset"):
-            grammar = ROOT / "example" / (name + ".gram")
+            grammar = ROOT / "example" / "language-subsets" / (name + ".gram")
             out = base / (name + "-out")
             _, uncached = generate(grammar, out)
             expected = snapshot(out)
@@ -100,7 +100,7 @@ def main():
                                    cold_seconds=cold, warm_seconds=warm, cache_bytes=cache_bytes))
             print(json.dumps(benchmarks[-1], ensure_ascii=False), flush=True)
             if name == "cpp11_subset":
-                compile_driver(out, (ROOT / "example/cpp11_subset.cpp").read_text(encoding="utf-8"))
+                compile_driver(out, (ROOT / "example/language-subsets/cpp11_subset.cpp").read_text(encoding="utf-8"))
                 # 不能靠吞任意 Token 流通过：破坏类成员语法必须失败。
                 compile_driver(out, "class Broken { public: int ; + };", expected=None)
             else:

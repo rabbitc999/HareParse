@@ -1,15 +1,33 @@
 # HareParse 冒烟测试清单（tools/smoke.sh 读这张表）
 #
+# 示例按主题分子目录组织，每个目录有一份 README.md 说明文件表与运行方式。
+#
 # 列（TAB 分隔）：
-#   name     example/<name>.gram
+#   name     example/<name>.gram（name 可含主题子目录，如 calculator/calc）
 #   langs    这份文法验证过的语言档，逗号分隔，取值：
 #            c / cpp17 / python / csharp / rust / go / java / js
 #   input    喂给演示程序的固定输入（单行；printf '%b' 解 \n 之类的转义）；
 #            留空 = 只做「生成 + 编译」，不跑输入（该文法的输出按语言不同）
 #
-# 期望输出：example/<name>.expected；需要按语言分开时写
-# example/<name>.<lang>.expected（脚本优先用它）。期望文件都是 LF，比对前
+# 期望输出：与文法同目录的 <名字>.expected；需要按语言分开时写
+# <名字>.<lang>.expected（脚本优先用它）。期望文件都是 LF，比对前
 # 会把两侧的 CRLF 归一化（C# / Rust 在 Windows 上是平台行尾）。
+#
+# 目录速览：
+#   calculator/       算术与布尔表达式、优先级、分支
+#   data-formats/     JSON、INI 等数据格式
+#   language-subsets/ C89 / C++11 子集
+#   pl0/              PL/0 经典教学文法
+#   mini-lang/        小型命令式语言
+#   english/          英语句子结构分析
+#   glr/              GLR：歧义、悬挂 else、错误恢复
+#   chart/            Chart 解析模式
+#   recovery/         错误恢复策略
+#   modes/            解析模式演示（LR(0)/LALR/LR(k)/LL(0)/LL(k)/IELR/%dd）
+#   lexer/            词法模式：%commit、token 别名、字典、空白
+#   directives/       生成指令演示（%code/%copy/%include/%namespace 等）
+#   regex/            正则词法能力（预算、扩展、Unicode）
+#   lepus/            Lepus 后端示例（LL(1) / LR(1) 系列）
 #
 # 关于被排除的语言档（都是实测结论，不是猜的）：
 #   - python：%value_type / %union 的文法会被生成期直接拒绝；
@@ -31,51 +49,51 @@
 #     %destructor 在 Go 下由生成期直接拒绝（语义值由 GC 回收）。
 #
 # name	langs	input
-c89_subset	c,cpp17,python,csharp,rust,go	int f(void) { return 1; }
-calc	c,cpp17	1+2*3
-prefix_demo	c	1
-calc_branch	c,cpp17	-2^2
-calc_prec	c,cpp17	2+3*4
-code_demo	c,cpp17	1+2*3
-commit_demo	c,cpp17,python,csharp,rust,go	/* c1 */ 1+2 0x1F @tag #tag // c2
-alias_demo	c,cpp17,python,csharp,rust,go	
-custom_tree	c,cpp17,python	a + b * c
-destructor_demo	c,cpp17	1+2; 3 4;
-dd_expr	c,cpp17,python,csharp,rust,go,java,js	1 + 2
-english-clauses	cpp17,python,csharp,rust,go	the man saw the girl with the telescope
-english-syntax	cpp17,python,csharp,rust	the teacher made the student happy
-chart_nullable	cpp17,python,csharp,rust,go,java,js	a b c b b
-chart_value_csharp	csharp	2 + 3 * 4
-epilogue_demo	c,cpp17	1+2*3
-include_demo	c,cpp17	1+2*3
-error_recovery	c,cpp17	1+2; 3;
-ielr_demo	c,cpp17	int a : int ,
-ielr_split	c,cpp17	a c d
-if_demo	c,cpp17	1+2*3
-ini	c,cpp17,python,csharp,rust,go	[server] host = localhost port = 8080
-glr_dangling_else	cpp17,python,csharp,rust,go	if cond then if cond then other else other
-glr_expr	cpp17	2 + 3 * 4
-glr_recovery	cpp17	1 + + 2 ; 3 ;
-json	c,cpp17,python,csharp,rust,go	{"a": [1,2]}
-lex_demo	c,cpp17	begin x := 1.5 end
-lexer_only	c,cpp17,python	a + 12 if 3.5 (x)
-line_demo	c,cpp17	1+2*3
-ll0_demo	c,cpp17,python,csharp,rust,go	a b
-llk_demo	c,cpp17,python,csharp,rust,go	a b c
-ll_follow_recovery	c,cpp17	1 + 2 ; 3 ;
-logic	c,cpp17	true && !false || 0
-lr0	c,cpp17	a b
-lrk_demo	c,cpp17,python,csharp,rust,go	a b c d
-main_demo	c,cpp17	1+2*3
-mini_lang	c,cpp17,python,csharp,rust,go	let a = 1 + 2 * 3; print a;
-namespace_demo	cpp17	1+2*3
-or_branch	c,cpp17	a or b
-pl0	c,cpp17,python,csharp,rust,go	x := 1 + 2 * 3 .
-pl0_ll1	c,cpp17,python,csharp,rust,go	x := 1 + 2 * 3 .
-python_demo	python	1+2*3
-space_demo	c,cpp17,python,csharp,rust,go	a b
-sync_recovery	c,cpp17	1 + + 2 ; 3
-token_dict_demo	c,cpp17	let num2 + num3 manual_b
-union_demo	c,cpp17	1 + 2 * 3
-regex_budget	cpp17
-cpp11_subset	cpp17
+language-subsets/c89_subset	c,cpp17,python,csharp,rust,go	int f(void) { return 1; }
+calculator/calc	c,cpp17	1+2*3
+directives/prefix_demo	c	1
+calculator/calc_branch	c,cpp17	-2^2
+calculator/calc_prec	c,cpp17	2+3*4
+directives/code_demo	c,cpp17	1+2*3
+lexer/commit_demo	c,cpp17,python,csharp,rust,go	/* c1 */ 1+2 0x1F @tag #tag // c2
+lexer/alias_demo	c,cpp17,python,csharp,rust,go
+directives/custom_tree	c,cpp17,python	a + b * c
+directives/destructor_demo	c,cpp17	1+2; 3 4;
+modes/dd_expr	c,cpp17,python,csharp,rust,go,java,js	1 + 2
+english/english-clauses	cpp17,python,csharp,rust,go	the man saw the girl with the telescope
+english/english-syntax	cpp17,python,csharp,rust	the teacher made the student happy
+chart/chart_nullable	cpp17,python,csharp,rust,go,java,js	a b c b b
+chart/chart_value_csharp	csharp	2 + 3 * 4
+directives/epilogue_demo	c,cpp17	1+2*3
+directives/include_demo	c,cpp17	1+2*3
+recovery/error_recovery	c,cpp17	1+2; 3;
+modes/ielr_demo	c,cpp17	int a : int ,
+modes/ielr_split	c,cpp17	a c d
+directives/if_demo	c,cpp17	1+2*3
+data-formats/ini	c,cpp17,python,csharp,rust,go	[server] host = localhost port = 8080
+glr/glr_dangling_else	cpp17,python,csharp,rust,go	if cond then if cond then other else other
+glr/glr_expr	cpp17	2 + 3 * 4
+glr/glr_recovery	cpp17	1 + + 2 ; 3 ;
+data-formats/json	c,cpp17,python,csharp,rust,go	{"a": [1,2]}
+lexer/lex_demo	c,cpp17	begin x := 1.5 end
+lexer/lexer_only	c,cpp17,python	a + 12 if 3.5 (x)
+directives/line_demo	c,cpp17	1+2*3
+modes/ll0_demo	c,cpp17,python,csharp,rust,go	a b
+modes/llk_demo	c,cpp17,python,csharp,rust,go	a b c
+recovery/ll_follow_recovery	c,cpp17	1 + 2 ; 3 ;
+calculator/logic	c,cpp17	true && !false || 0
+modes/lr0	c,cpp17	a b
+modes/lrk_demo	c,cpp17,python,csharp,rust,go	a b c d
+directives/main_demo	c,cpp17	1+2*3
+mini-lang/mini_lang	c,cpp17,python,csharp,rust,go	let a = 1 + 2 * 3; print a;
+directives/namespace_demo	cpp17	1+2*3
+calculator/or_branch	c,cpp17	a or b
+pl0/pl0	c,cpp17,python,csharp,rust,go	x := 1 + 2 * 3 .
+pl0/pl0_ll1	c,cpp17,python,csharp,rust,go	x := 1 + 2 * 3 .
+directives/python_demo	python	1+2*3
+lexer/space_demo	c,cpp17,python,csharp,rust,go	a b
+recovery/sync_recovery	c,cpp17	1 + + 2 ; 3
+lexer/token_dict_demo	c,cpp17	let num2 + num3 manual_b
+directives/union_demo	c,cpp17	1 + 2 * 3
+regex/regex_budget	cpp17
+language-subsets/cpp11_subset	cpp17

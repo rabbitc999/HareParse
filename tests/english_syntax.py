@@ -12,7 +12,7 @@ from chart_modes import ROOT, build, check_output, command
 
 
 DEMO_SENTENCE = "the teacher made the student happy"
-DEMO_EXPECTED = (ROOT / "example" / "english-syntax.expected").read_text(encoding="utf-8")
+DEMO_EXPECTED = (ROOT / "example" / "english" / "english-syntax.expected").read_text(encoding="utf-8")
 
 
 POSITIVE = (

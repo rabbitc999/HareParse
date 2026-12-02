@@ -5,7 +5,7 @@ HareParse 命令行支持中文和英文。代码生成目标仍由 `--lang cpp1
 ```sh
 HareParse --help --ui-lang zh
 HareParse --help --ui-lang en
-HareParse example/calc.gram --lang cpp17 --out-dir build/calc --ui-lang en
+HareParse example/calculator/calc.gram --lang cpp17 --out-dir build/calc --ui-lang en
 ```
 
 显示语言的优先级为显式 `--ui-lang`、`HAREPARSE_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`，最后查询 Windows 用户 UI 语言。中文区域选择中文，其他区域选择英文；`auto` 忽略工具环境中的固定选择并重新检测区域。支持 `zh_CN.UTF-8` 等区域串；`C` / `POSIX` 选择英文。

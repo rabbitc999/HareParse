@@ -5,10 +5,10 @@
 文法加载、合法性检查、词法编译、目标代码展开和产物组装仍使用当前输入。
 
 ```sh
-HareParse example/cpp11_subset.gram --out-dir out/cpp11 --incremental
-HareParse example/cpp11_subset.gram --out-dir out/cpp11 --incremental
-HareParse example/c89_subset.gram --out-dir out/c89 --cache-dir build/hareparse-cache
-HareParse example/cpp11_subset.gram --out-dir out/cpp11 --incremental --rebuild
+HareParse example/language-subsets/cpp11_subset.gram --out-dir out/cpp11 --incremental
+HareParse example/language-subsets/cpp11_subset.gram --out-dir out/cpp11 --incremental
+HareParse example/language-subsets/c89_subset.gram --out-dir out/c89 --cache-dir build/hareparse-cache
+HareParse example/language-subsets/cpp11_subset.gram --out-dir out/cpp11 --incremental --rebuild
 ```
 
 ## 开关和写盘行为
@@ -67,10 +67,10 @@ LL(0)/LL(1)/LL(k) 的左递归消除可能合并带动作的产生式，本版�
 
 ## 测试文法与测量
 
-- `example/c89_subset.gram`：现有 C89 子集，验证较大 LALR 文法。
-- `example/cpp11_subset.gram`：新 C++11 语法子集，覆盖命名空间、类与继承、模板声明、
+- `example/language-subsets/c89_subset.gram`：现有 C89 子集，验证较大 LALR 文法。
+- `example/language-subsets/cpp11_subset.gram`：新 C++11 语法子集，覆盖命名空间、类与继承、模板声明、
   枚举类、类型别名、`constexpr`、函数、循环、lambda、`auto`、`decltype` 和 `nullptr`。
-- `example/cpp11_subset.cpp`：对应源码，回归中编译生成解析器并解析完整文件，同时测试错误源码被拒绝。
+- `example/language-subsets/cpp11_subset.cpp`：对应源码，回归中编译生成解析器并解析完整文件，同时测试错误源码被拒绝。
 
 C++11 子集不执行名字查找、类型检查、预处理，不是完整 C++11 标准验证器。
 没有右移运算符，嵌套模板的右尖括号使用 `> >`。

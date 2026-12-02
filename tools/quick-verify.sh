@@ -12,19 +12,19 @@
 #                         tmp/isolated/head/build/bin/HareParse.exe
 #
 # 默认这 16 份的挑选依据（覆盖 C99 后端的各个分支）：
-#   calc / calc_prec           普通 LALR、优先级
-#   lrk_demo / ielr_demo       其它 LR 模式
-#   json / ini                 LL(1)、%mode lex 之外常见形态
-#   pl0_ll1                    LL(1)
-#   ll_follow_recovery         LL + %sync（lr_mode=false 那一支）
-#   c89_subset / custom_tree   %tree（tree_mode 两支）
-#   destructor_demo / union_demo %union、%destructor
-#   alias_demo                 同时有 %token regex 与 %commit
-#   commit_demo                只有 %commit（has_regex=false）
-#   space_demo                 %space（跳空白两个分支）
-#   lexer_only                 %mode lex（array_mode=false）
+#   calculator/calc / calculator/calc_prec        普通 LALR、优先级
+#   modes/lrk_demo / modes/ielr_demo              其它 LR 模式
+#   data-formats/json / data-formats/ini          LL(1)、%mode lex 之外常见形态
+#   pl0/pl0_ll1                                   LL(1)
+#   recovery/ll_follow_recovery                   LL + %sync（lr_mode=false 那一支）
+#   language-subsets/c89_subset / directives/custom_tree   %tree（tree_mode 两支）
+#   directives/destructor_demo / directives/union_demo     %union、%destructor
+#   lexer/alias_demo                              同时有 %token regex 与 %commit
+#   lexer/commit_demo                             只有 %commit（has_regex=false）
+#   lexer/space_demo                              %space（跳空白两个分支）
+#   lexer/lexer_only                              %mode lex（array_mode=false）
 #
-# 要临时加几份：把文法名（不含 .gram）追加在参数后面。
+# 要临时加几份：把文法名（不含 .gram，可含主题子目录）追加在参数后面。
 
 set -u
 
@@ -42,9 +42,9 @@ if [ -z "$new" ] || [ -z "$base" ]; then
 fi
 shift 2
 
-grammars="calc calc_prec lrk_demo ielr_demo json ini pl0_ll1 ll_follow_recovery \
-c89_subset custom_tree destructor_demo union_demo alias_demo commit_demo \
-space_demo lexer_only"
+grammars="calculator/calc calculator/calc_prec modes/lrk_demo modes/ielr_demo data-formats/json data-formats/ini pl0/pl0_ll1 recovery/ll_follow_recovery \
+language-subsets/c89_subset directives/custom_tree directives/destructor_demo directives/union_demo lexer/alias_demo lexer/commit_demo \
+lexer/space_demo lexer/lexer_only"
 grammars="$grammars $*"
 
 out="tmp/quick"

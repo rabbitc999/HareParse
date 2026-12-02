@@ -3,7 +3,7 @@
 在正则开头写 `(?u)`，启用按 UTF-8 Unicode 标量值匹配的模式；写 `(?iu)` 或 `(?ui)`
 同时启用 Unicode 简单大小写折叠。也可以分开写成 `(?i)(?u)`。
 该模式支持 C99、C++17 `std` 和 C++17 `dfa`，使用相同的有序运行时。
-完整文法示例见 [regex_unicode.gram](../example/regex_unicode.gram)。
+完整文法示例见 [regex_unicode.gram](../example/regex/regex_unicode.gram)。
 
 ## 模式与字符单位
 

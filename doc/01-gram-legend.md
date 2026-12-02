@@ -1678,9 +1678,9 @@ diff -r tmp/base tmp/after                             # 改口径前后：该�
 - Lepus 自己那半张地图有一套统一验收：仓库根目录跑 `sh ci/run.sh`（或 `--skip-vm-tests` 跑快档），
   事件 / 中断 / 定时器看 `lepus/example/samples/interrupt*.mgl`，Qt GUI 看
   `python lepus/gui/test_qt.py`、`python lepus/car_sim/test_car_qt.py`。
-- 想照着第一章的剧情自己爽一遍：`example/pl0.gram` + `--lang gram`，两分钟。
+- 想照着第一章的剧情自己爽一遍：`example/pl0/pl0.gram` + `--lang gram`，两分钟。
 - 想照着第八章的剧情自己挖矿一遍：`sh lepus/lepus-emit/build-target.sh lepus/example/samples/containers.mgl`，然后祈祷不要遇到苦力怕。
-- 想照着第十二章的剧情自己换库函数一遍：`HareParse example/pl0.gram --out-dir /tmp/pl0_rs --lang rust`，然后打开 `src/parser.rs`，看看里面的 `Result` 和 `regex`——那才是 Rust 该有的样子。
+- 想照着第十二章的剧情自己换库函数一遍：`HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_rs --lang rust`，然后打开 `src/parser.rs`，看看里面的 `Result` 和 `regex`——那才是 Rust 该有的样子。
 - 想看看南大的 C— 实验长什么样：翻到附录 A，从 Tokens 读到 Expressions。你会发现，那张地图上，不止你一个人。
 - 有几段被撤下来了。正文里关于工作单位、岗位、同事与薪酬的段落，已经整体撤下，不再随本文发布。
 

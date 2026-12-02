@@ -198,14 +198,14 @@ C/C++ 代码不再以字符串字面量的形式写在 C++ 里：
 | 独立编译单元（`.c` / `.h`） | `%copy` | 拷进产物目录并进 Makefile / CMakeLists，自己 include 自己的头 |
 
 反例：非 `inline` 的函数定义放进 `%code ... %endcode` → `parser_user.h` 被多个 `.c` 包含 →
-multiple definition。正例：`example/epilogue_demo.gram`。
+multiple definition。正例：`example/directives/epilogue_demo.gram`。
 
 ### 4.1 custom + `%union`：按符号分 C 类型的语义值
 
 写了 `%union` 时，`ParserValue_T` 由生成器给出，
 并且**追加在用户 `%code ... %endcode` 代码之后**：
   函数 / 类型不要用 `Parser_` 开头，否则动作里的调用在 `parser.cpp` 侧会找不到声明；
-  换个前缀即可（`example/union_demo.gram` 用的是 `Demo_MakeNode`）。
+  换个前缀即可（`example/directives/union_demo.gram` 用的是 `Demo_MakeNode`）。
 - 没写 `%union` 时这套代码完全不碰：产物与加 `%union` 之前一样。
 
 #### 终结符与词法器的联动
@@ -308,7 +308,7 @@ typedef union {
 ```c
         case 3u:
         {
-#line 10 "example/calc.gram"
+#line 10 "example/calculator/calc.gram"
             result.value = stack->values[stack->top - 1u + 0u];
 #line 511 "parser.c"
             break;
@@ -347,7 +347,7 @@ typedef union {
    `parser_table.c` / `parser_token.c` / `parser.h` 同理。
 
 上面每一条都能用 `gcc` / `g++` 的真实报错行号核对。示例：
-`example/line_demo.gram`。
+`example/directives/line_demo.gram`。
 
 **Python 产物：注释代替 `#line`。** Python 没有 `#line` 指令（报错只会给产物自己
 的行号），所以同样的位置改成一行注释 `# 语法文件 <文法文件> 行 <N>`，指向的行号与
@@ -355,7 +355,7 @@ C 的 `#line` 完全一致：
 
 ```python
         if production == 3:
-            # 语法文件 example/calc.gram 行 10
+            # 语法文件 example/calculator/calc.gram 行 10
             result.value = values[0] + values[2]
             return STATUS_OK
 ```
@@ -529,7 +529,7 @@ C++17 产物**不是**对 C 产物做文本改写，而是**另一套模板 + �
 - 前缀为空时产物名就是 `parser.hpp` / `parser.cpp` / `main.cpp` / `parser_user.h`；
 - `%namespace` 是 C++17 专属：配 `--lang c` 会直接报错（不静默忽略）。
 
-示例 `example/namespace_demo.gram`。
+示例 `example/directives/namespace_demo.gram`。
 
 ### 8.4 `%cpp_only`：声明这份文法只能出 C++17
 
@@ -695,7 +695,7 @@ import sys
 错误消息文本、`%tree` 的树形文本都对得上。用户正文都**没有
 `#line`**（Python 报错靠自己的 traceback），演示程序在 `result` 不是 `None` 时
 会多打一行 `解析结果: <repr>`（C 演示要用户在 `%code ... %endcode` 里定义
-`PARSER_USER_DEMO_PRINT_VALUE` 才打）。示例：`example/python_demo.gram`。
+`PARSER_USER_DEMO_PRINT_VALUE` 才打）。示例：`example/directives/python_demo.gram`。
 
 ### 9.6 LR(k) / LALR(k)：第二层 ACTION 表与 k Token 窗口
 
@@ -1001,11 +1001,11 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 
 ```sh
 # 只要文法 + 分析报告（默认 ielr）
-HareParse example/pl0.gram --out-dir /tmp/pl0_gram --lang gram
+HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_gram --lang gram
 ls /tmp/pl0_gram      # pl0.gram  pl0.analysis.md  RESULT.md
 
 # 换模式再导一次：报告就是那一套分析（这里看 LALR 的冲突）
-HareParse example/ielr_demo.gram --out-dir /tmp/ielr_gram --lang gram \
+HareParse example/modes/ielr_demo.gram --out-dir /tmp/ielr_gram --lang gram \
     --mode lalr --teach
 ```
 

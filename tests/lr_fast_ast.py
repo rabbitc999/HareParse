@@ -78,7 +78,7 @@ def main():
 
         for mode in ("lalr", "ielr", "lr1"):
             out = root / ("pl0-" + mode)
-            generate(ROOT / "example/pl0.gram", mode, out)
+            generate(ROOT / "example/pl0/pl0.gram", mode, out)
             parser = load_parser(out / "parser.py", f"pl0_{mode}")
             tree = parser().parse_tree("const a=1; var b; begin b:=a end.")
             assert tree is not None and tree.name == "program", mode

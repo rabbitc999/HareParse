@@ -90,7 +90,7 @@ async function cancelClient() {
 async function generation(directory) {
   const manager = new GenerationManager();
   const out = path.join(directory, 'shared out');
-  const options = { grammarFile: path.join(root, 'example/c89_subset.gram'), outputDir: out, mode: 'lalr', lang: 'cpp17', incremental: true };
+  const options = { grammarFile: path.join(root, 'example/language-subsets/c89_subset.gram'), outputDir: out, mode: 'lalr', lang: 'cpp17', incremental: true };
   const first = manager.run(exe, options);
   assert.equal((await manager.run(exe, { ...options, outputDir: path.join(out, '..', 'shared out') })).busy, true);
   manager.dispose(); assert.equal((await first).cancelled, true); assert.equal(manager.tasks.size, 0);

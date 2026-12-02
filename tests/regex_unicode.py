@@ -55,7 +55,7 @@ def main():
     outputs = []
     for backend in ("c", "std", "dfa"):
         target = OUT / backend
-        args = [str(generator), str(ROOT / "example" / "regex_unicode.gram"),
+        args = [str(generator), str(ROOT / "example" / "regex" / "regex_unicode.gram"),
                 "--lang", "c" if backend == "c" else "cpp17", "--out-dir", str(target), "--mermaid"]
         if backend != "c": args += ["--cpp-lexer", backend]
         run(args, stdout=subprocess.DEVNULL)

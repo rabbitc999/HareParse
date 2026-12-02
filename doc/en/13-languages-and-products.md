@@ -47,7 +47,7 @@ The sixth is `--lang go`: the artifacts are a Go module (`go.mod` + `parser.go` 
 
 The seventh and eighth are the narrow DD/Earley/CYK backends. `--lang java` generates a self-contained `Parser.java`, compiled with `javac -encoding UTF-8 Parser.java`; `--lang js` generates `parser.ts` and `package.json`, with erasable TypeScript type annotations in the code, directly executable by Node.js 22+. Both profiles support `%tree`: DD backtracks by production declaration order; Earley performs predict, scan and complete and keeps the first derivation tree; CYK decides using a CNF span table and then recovers the first derivation tree against the original grammar. Semantic actions, `%value_type` / `%union`, `%sync`, `%commit`, `%copy` and user code sections are currently unsupported; other modes are explicitly rejected at generation time, and the full boundary is in the [support matrix](../14-language-mode-support.md).
 
-The C / C++17 / Python profiles are **semantically** consistent: the same grammar and the same input produce byte-identical output (including error message text) (under Windows, C# writes platform CRLF line endings, normalized before comparison): among the grammar-like grammars in `example/`, 36 compile and run with identical results under both the C99 and C++17 targets (`namespace_demo.gram` produces C++17 only, `prefix_demo.gram` produces C99 only); those that avoid C-specific semantic-value syntax (such as `example/python_demo.gram`) also behave the same under Python; and for the lexer-mode examples (`example/lexer_only.gram`) all six profiles can produce a lexer (C#'s Token type names and line/column numbers match C; Rust / Go line/column numbers match C, with lexer regexes going through the official `regex` and the standard-library `regexp` respectively).
+The C / C++17 / Python profiles are **semantically** consistent: the same grammar and the same input produce byte-identical output (including error message text) (under Windows, C# writes platform CRLF line endings, normalized before comparison): among the grammar-like grammars in `example/`, 36 compile and run with identical results under both the C99 and C++17 targets (`namespace_demo.gram` produces C++17 only, `prefix_demo.gram` produces C99 only); those that avoid C-specific semantic-value syntax (such as `example/directives/python_demo.gram`) also behave the same under Python; and for the lexer-mode examples (`example/lexer/lexer_only.gram`) all six profiles can produce a lexer (C#'s Token type names and line/column numbers match C; Rust / Go line/column numbers match C, with lexer regexes going through the official `regex` and the standard-library `regexp` respectively).
 
 In `main.cpp`, a line `using namespace Parser;` is inserted after the last `#include`, so a demo program can also use the C names `Parser_RunText(...)` — the C++17 artifact carries a thin compatibility layer inside the namespace (the names `PARSER_OK` / `ParserError_T` / `Parser_RunText` / `Parser_GetLastError` are all present), wrapping a process-wide shared `Engine` (**not thread-safe**). New code is advised to use `Engine` directly.
 
@@ -90,7 +90,7 @@ engineB.runText("2+3*4", &b);
 
 Two things to note: user code in `%code ... %endcode` and `%epilogue` **still lives in the global scope** (that is the user's own code, and the generator does not rewrite a single character of it); with multiple instances, write it as `static` / `inline` or add your own namespace. The `Parser_RunText` equivalent entry and the `PARSER_*` constants in the compatibility layer are in the same namespace, so including both artifacts at once does not conflict (each carries its own namespace).
 
-Example [`example/namespace_demo.gram`](../../example/namespace_demo.gram): the `alpha` / `beta` artifacts can be included and linked at the same time, each producing its own results (header guards are generated from the prefix, otherwise the second one would be blocked by a guard macro of the same name).
+Example [`example/directives/namespace_demo.gram`](../../example/directives/namespace_demo.gram): the `alpha` / `beta` artifacts can be included and linked at the same time, each producing its own results (header guards are generated from the prefix, otherwise the second one would be blocked by a guard macro of the same name).
 
 ### Grammars That Can Only Produce C++17: `%cpp_only`
 
@@ -140,7 +140,7 @@ All six generators keep the original name and the alias. C99/C++17 use a two-col
 | Memory | Everything is managed by Python itself; no allocator / release hooks |
 
 ```sh
-./build/bin/HareParse --grammar-file example/python_demo.gram --out-dir out --lang python
+./build/bin/HareParse --grammar-file example/directives/python_demo.gram --out-dir out --lang python
 printf '1+2*3' | python3 out/main.py
 ```
 
@@ -162,7 +162,7 @@ expr := expr PLUS term { $$ = $1 + $3; }     # $1 -> values[0]，$$ -> result.va
 
 The semantic value the lexer hands out: a string Token is a `str` with quotes removed and escapes resolved, a numeric Token is `int` / `float`, identifiers and fixed literals are the lexeme text (for example `+`), and the EOF and `error` pseudo-Tokens are `None`. When `result` is not `None`, the demo program prints one extra line `解析结果: <repr>`.
 
-Helper functions / constants inside `%code ... %endcode` are inserted after the `import` in `parser.py` and before the generated constants, and can be called directly from actions (in `example/python_demo.gram` the actions call `py_value` defined by `%code ... %endcode`); the body is normalized according to Python's indentation rules — the **common indentation** of all non-blank lines is stripped and leading tabs are turned into 4 spaces, so writing it indented to match the grammar layout will not produce an `IndentationError`. `%epilogue` (appended to the end of `parser.py`) and `%main` (replacing the demo body of `main.py`) undergo the same normalization.
+Helper functions / constants inside `%code ... %endcode` are inserted after the `import` in `parser.py` and before the generated constants, and can be called directly from actions (in `example/directives/python_demo.gram` the actions call `py_value` defined by `%code ... %endcode`); the body is normalized according to Python's indentation rules — the **common indentation** of all non-blank lines is stripped and leading tabs are turned into 4 spaces, so writing it indented to match the grammar layout will not produce an `IndentationError`. `%epilogue` (appended to the end of `parser.py`) and `%main` (replacing the demo body of `main.py`) undergo the same normalization.
 
 Because the semantic value is a Python object, the Python artifact **does not support** these C-specific spellings, and writing them is an immediate error (no silent ignoring):
 
@@ -179,7 +179,7 @@ C# is an artifact profile on a par with C99 / C++17 / Python / Rust / Go, with i
 
 ```sh
 # C#：dotnet build + dotnet run（目标框架 net8.0，只用标准库）
-./build/bin/HareParse example/json.gram --out-dir /tmp/cs --lang csharp
+./build/bin/HareParse example/data-formats/json.gram --out-dir /tmp/cs --lang csharp
 cd /tmp/cs && dotnet build && printf '{"a": [1, 2]}' | dotnet run
 ```
 
@@ -201,7 +201,7 @@ Rust has its own templates (`source/templates/rust_*`) and backend (`source/src/
 
 ```sh
 # Rust：cargo build（标准库 + 官方的 regex crate；依赖进过本地缓存后可以加 --offline）
-./build/bin/HareParse example/json.gram --out-dir /tmp/rs --lang rust
+./build/bin/HareParse example/data-formats/json.gram --out-dir /tmp/rs --lang rust
 cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 ```
 
@@ -224,7 +224,7 @@ cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 **Standalone DFA lexer (`%rust_lexer dfa` / `--rust-lexer dfa`)**: the default lexer engine depends on the official `regex` crate (the first build needs network access). The `dfa` mode compiles `%token regex` / `%identifier` / `%commit` / `%trivia` into DFA tables at generation time; the artifact then contains only a byte→character-class table, per-rule transition/accept tables, and a table-walking scanner. **`Cargo.toml` no longer depends on `regex`, so the artifact builds fully offline** (similar to the C/C++ DFA backend).
 
 ```sh
-./build/bin/HareParse example/calc.gram --lang rust --rust-lexer dfa --out-dir /tmp/rs-dfa
+./build/bin/HareParse example/calculator/calc.gram --lang rust --rust-lexer dfa --out-dir /tmp/rs-dfa
 cd /tmp/rs-dfa && cargo build --offline
 ```
 
@@ -240,7 +240,7 @@ Go has its own templates (`source/templates/go_*`) and backend (`source/src/code
 
 ```sh
 # Go：go build（只用标准库，没有第三方依赖）
-./build/bin/HareParse example/json.gram --out-dir /tmp/go --lang go
+./build/bin/HareParse example/data-formats/json.gram --out-dir /tmp/go --lang go
 cd /tmp/go && go build && printf '1+2*3' | go run .
 ```
 
@@ -282,7 +282,7 @@ split IELR states. All 16 modes are supported, including DD backtracking, Earley
 | Errors | Stops at the first error; `offset` is a UTF-8 byte offset; no recovery or incremental API |
 
 ```sh
-./build/bin/HareParse example/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
+./build/bin/HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
 lepus run build/examples/lepus-parser/parser.lep
 # Enter 1+(2*3) on standard input to get 7
 lepus build build/examples/lepus-parser/parser.lep --out build/examples/lepus-parser/parser
@@ -322,14 +322,14 @@ left-recursion rewriting are not supported.
 
 See the [Lepus backend reference](../23-lepus-backend.md) for full limitations and
 regression commands, and the runnable examples
-[`lepus_ll1.gram`](../../example/lepus_ll1.gram) and [`lepus_lr1.gram`](../../example/lepus_lr1.gram).
+[`lepus_ll1.gram`](../../example/lepus/lepus_ll1.gram) and [`lepus_lr1.gram`](../../example/lepus/lepus_lr1.gram).
 
 ### Grammar Export (`--lang gram`)
 
 The last profile is not a programming language but the export profile that gives **only the grammar and an analysis report, no code**: the output directory contains only the input `.gram` (exported byte for byte), its analysis report `<grammar name>.analysis.md` (conflict resolution / unresolved conflicts + the full analysis report) and `RESULT.md` (generation info + artifact list + how to use it). There is no parser, no lexer, and no build script.
 
 ```sh
-HareParse example/pl0.gram --out-dir out --lang gram
+HareParse example/pl0/pl0.gram --out-dir out --lang gram
 ls out                          # pl0.gram  pl0.analysis.md  RESULT.md
 head -n 30 out/pl0.analysis.md  # 冲突消解 / 未消解冲突 / 分析报告
 ```

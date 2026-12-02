@@ -5,8 +5,8 @@
 预算支持。固定字面量和内建数字、字符串不属于这个报告的分析范围。
 
 ```sh
-HareParse example/regex_budget.gram --check --lang cpp17
-HareParse example/regex_budget.gram --check --cpp-lexer vm --strict-regex
+HareParse example/regex/regex_budget.gram --check --lang cpp17
+HareParse example/regex/regex_budget.gram --check --cpp-lexer vm --strict-regex
 ```
 
 `--check` 在内存中完成文法分析和产物生成校验，打印正则报告，不创建输出目录，

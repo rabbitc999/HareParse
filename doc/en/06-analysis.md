@@ -14,7 +14,7 @@ This chapter explains the analysis algorithms; backend mode support and incremen
 | `source/src/analysis_slr.cpp` | SLR(1): LR(0) item sets, FOLLOW, ACTION/GOTO, report |
 | `source/src/analysis_lalr.cpp` | LALR(1): LR(1) item sets + merging lookaheads of states with the same core, ACTION/GOTO, report; the LR(1) construction in `lr1_detail` is reused by IELR |
 | `source/src/analysis_lr1.cpp` | LR(1): canonical LR(1) item sets, no merging of states with the same core, ACTION/GOTO, report |
-| `source/src/analysis_ielr.cpp` | IELR(1): LALR item sets + conflict-driven state splitting, ACTION/GOTO, report (`example/ielr_split.gram` uses a grammar with conflicts in two places to verify that splitting is iterative) |
+| `source/src/analysis_ielr.cpp` | IELR(1): LALR item sets + conflict-driven state splitting, ACTION/GOTO, report (`example/modes/ielr_split.gram` uses a grammar with conflicts in two places to verify that splitting is iterative) |
 | `source/src/mermaid.cpp` | State-machine diagrams: draw the LR automaton and the lexical DFA as Mermaid `flowchart`, and assemble them into a self-contained HTML page (controlled by the independent `%mermaid` / `--mermaid` switch, unrelated to teaching mode, see §5.4) |
 | `source/include/HareParse/analysis.hpp` | Public data model (`AnalysisResult`, `LrItem`, `Lr1Item`, `LrAction` …) and the `Analysis` entry-point declarations |
 | `source/include/HareParse/analysis_internal.hpp` | Internal declarations shared by the implementation files (`namespace analysis_detail` / `lr1_detail`), not a public API |
@@ -540,7 +540,7 @@ In other words: teaching mode neither changes the usability of `lr0` / `lr1` nor
    LALR 同心合并后状态数 = 24
    ```
 
-   The difference is the state count saved by merging states with the same core. `example/ielr_split.gram` with `--mode lr1`
+   The difference is the state count saved by merging states with the same core. `example/modes/ielr_split.gram` with `--mode lr1`
    goes 26 → 24: merging saves 2 states, at the cost of merging the lookaheads of `x -> c .` and `y -> c .`
    together, so LALR reports a reduce/reduce conflict while LR(1) does not.
 
@@ -572,10 +572,10 @@ When letting through (`lr0` / `lr1` always, `slr` / `lalr` / `ielr` in teaching 
 
 An ambiguous expression grammar can directly show the complete automaton and the conflicts themselves via `--mode lr0` (the conflicts are the teaching
 material), or show "why it is not SLR(1)" via `--mode slr --teach`. For what a genuine LR(0) grammar looks
-like, see `example/lr0.gram` (5 states, whole-row
+like, see `example/modes/lr0.gram` (5 states, whole-row
 reduce for complete items, zero conflicts, with `%mode lr0` / `%teach` / `%mermaid` built into the grammar).
 
-Key points of these two modes: `example/lr0.gram` has no conflicts and parses; an ambiguous grammar under `lr0`
+Key points of these two modes: `example/modes/lr0.gram` has no conflicts and parses; an ambiguous grammar under `lr0`
 is generated as usual and reports conflicts **without turning on any switch**, gains a teaching section in the report after `--teach`, and
 `--no-teach` can push back the `%teach` in the grammar (while `slr` remains strict on the same grammar);
 `ielr_split` generates and parses successfully under `lr1` with a canonical state count strictly greater than after merging; grammars with no states with the same core
@@ -606,7 +606,7 @@ A few implementation points:
   limits.
 - **Size gate**: a diagram exceeding 150 states / 400 edges / 120 KB draws just one sentence, pointing back to the analysis
   report and `--dump-lr-automaton`. A real grammar's automaton really does get too large to study—
-  `example/c89_subset.gram`'s LALR is 340 states / 3117 transitions, and canonical LR(1) is
+  `example/language-subsets/c89_subset.gram`'s LALR is 340 states / 3117 transitions, and canonical LR(1) is
   1691 states / 16586 transitions; even if drawn, the browser cannot open it.
 - The output artifacts are only `mermaid/index.html` / `grammar.html` / `lexer.html` and
   `grammar.mmd` / `lexer.mmd` (when there are no regex Tokens, `lexer.*` is not generated);

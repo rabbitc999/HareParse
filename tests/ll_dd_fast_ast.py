@@ -16,20 +16,20 @@ NEW = ROOT / "build" / "bin" / "HareParse.exe"
 
 # (文法, 模式, 输入列表, LL(k) 的 k)
 CASES = [
-    ("example/ll0_demo.gram", "ll0", ["a b"], None),
-    ("example/pl0_ll1.gram", "ll1", ["const a = 1; var b; begin b := a end."], None),
-    ("example/calc.gram", "ll1", ["1+2*3", "1+2+3*4"], None),
-    ("example/llk_demo.gram", "ll1", ["a c"], None),
-    ("example/llk_demo.gram", "llk", ["a b c", "a b d", "a c"], 2),
-    ("example/llk_demo.gram", "llk", ["a b c", "a c"], 3),
-    ("example/dd_expr.gram", "dd", ["1 + 2 + 3", "(1 + 2)", "1",
+    ("example/modes/ll0_demo.gram", "ll0", ["a b"], None),
+    ("example/pl0/pl0_ll1.gram", "ll1", ["const a = 1; var b; begin b := a end."], None),
+    ("example/calculator/calc.gram", "ll1", ["1+2*3", "1+2+3*4"], None),
+    ("example/modes/llk_demo.gram", "ll1", ["a c"], None),
+    ("example/modes/llk_demo.gram", "llk", ["a b c", "a b d", "a c"], 2),
+    ("example/modes/llk_demo.gram", "llk", ["a b c", "a c"], 3),
+    ("example/modes/dd_expr.gram", "dd", ["1 + 2 + 3", "(1 + 2)", "1",
                                     "1 +", "(", "1 2"], None),
     ("tmp/dd_nullable_check.gram", "dd", ["a", "b", "c", "ab"], None),
-    ("example/ll_follow_recovery.gram", "ll1", ["1+2;", "1+;"], None),
-    ("example/c89_subset.gram", "llk", [], 2),
-    ("example/pl0.gram", "lalrk", ["const a=1; var b; begin b:=a end."], 2),
-    ("example/pl0.gram", "slrk", ["const a=1; var b; begin b:=a end."], 2),
-    ("example/calc.gram", "lrk", ["1+2*3"], 2),
+    ("example/recovery/ll_follow_recovery.gram", "ll1", ["1+2;", "1+;"], None),
+    ("example/language-subsets/c89_subset.gram", "llk", [], 2),
+    ("example/pl0/pl0.gram", "lalrk", ["const a=1; var b; begin b:=a end."], 2),
+    ("example/pl0/pl0.gram", "slrk", ["const a=1; var b; begin b:=a end."], 2),
+    ("example/calculator/calc.gram", "lrk", ["1+2*3"], 2),
 ]
 
 

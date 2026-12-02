@@ -17,7 +17,7 @@ def main():
     base = OUT if args.mode == "glr" else OUT / args.mode
     for grammar, driver, out in [
         ("tests/glr_semantic_reuse.gram", "glr_semantic_reuse.cpp", base),
-        ("example/chart_nullable.gram", "glr_forest_nullable.cpp", base / "nullable"),
+        ("example/chart/chart_nullable.gram", "glr_forest_nullable.cpp", base / "nullable"),
     ]:
         out.mkdir(parents=True, exist_ok=True)
         subprocess.run([

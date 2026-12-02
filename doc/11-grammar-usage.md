@@ -138,10 +138,10 @@ CSV 内错误带文件行列（相对 `.gram` 目录的路径）：
 ```text
 1.csv:5:2: 第 2 列（字面量）不能为空
 1.csv:9:2: 别名 "x" 已被 token A 使用，不能重复分配给 token B（首次出现于 1.csv:5:2）
-example/calc.gram:8:1: 找不到 CSV 文件 1.csv
+example/calculator/calc.gram:8:1: 找不到 CSV 文件 1.csv
 ```
 
-现成例子：[`example/token_dict_demo.gram`](../example/token_dict_demo.gram)
+现成例子：[`example/lexer/token_dict_demo.gram`](../example/lexer/token_dict_demo.gram)
 （`printf 'let num2 + num3 manual_b' | ./parser_demo` → 打印语法树，
 `A(let)` 与 `NUM(num2)` 都是 CSV 里的别名，`B(manual_b)` 是手写字面量；
 CSV 里未导入的 `B` / `NOT_A_TOKEN` 行一个都没进产物）。
@@ -191,7 +191,7 @@ for entry in engine.commits:      # ParserCommit(line, type, text)
     print(entry.line, entry.type, entry.text)
 ```
 
-`example/commit_demo.gram` 把四种写法放在一起，六档（C / C++17 / Python /
+`example/lexer/commit_demo.gram` 把四种写法放在一起，六档（C / C++17 / Python /
 C# / Rust / Go）生成的输出逐字一致（C# 与 Rust 在 Windows 上是
 CRLF 行尾）。
 
@@ -199,7 +199,7 @@ CRLF 行尾）。
 `%trivia "<模式>"` 完全等价——都是「匹配到的文本不进容器、也不当 Token」，
 共用同一个词法声明序（最长匹配、同长度先声明优先）和同一条「模式不能与
 `%token` 重复」的校验，两种写法生成的词法表与产物**逐字相同**；`%commit skip`
-只为兼容保留。`example/commit_demo.gram` 里两种写法各留了一条（`@tag` 走
+只为兼容保留。`example/lexer/commit_demo.gram` 里两种写法各留了一条（`@tag` 走
 `%commit skip`、`#tag` 走 `%trivia`），两条片段都不会进容器。
 
 #### 块注释正则的重复范围
@@ -336,7 +336,7 @@ expr := expr PLUS term { $$ = $1 + $3; }   /* → result.value.ival = values[1].
 
 指令细节见 [`05-grammar.md`](05-grammar.md) §2，翻译规则见
 [`07-codegen.md`](07-codegen.md) §4.1，完整例子见
-`example/union_demo.gram`。
+`example/directives/union_demo.gram`。
 
 ### `%destructor`：丢弃语义值时按成员清理
 
@@ -378,7 +378,7 @@ C++17 产物里同样）。片段是原样收集的 C 语句，只认 `$$`；写
 **限制**：`--lang python` 下写 `%destructor` 直接报错（Python 的语义值是任意
 对象，靠引用计数回收）。
 
-完整例子与自检：[`example/destructor_demo.gram`](../example/destructor_demo.gram)
+完整例子与自检：[`example/directives/destructor_demo.gram`](../example/directives/destructor_demo.gram)
 （两个计数器分别数「释放了几次堆内存」「丢弃了几个数值」，喂 4 组输入打印计数）。
 
 ### `%tree` 的语法树
@@ -426,7 +426,7 @@ void          Parser_TreeFree(ParserTree_T *pRoot);
 %endcode
 ```
 
-完整示例见 `example/custom_tree.gram`。
+完整示例见 `example/directives/custom_tree.gram`。
 
 ## 冲突处理与优先级
 
@@ -520,11 +520,11 @@ stmt := expr SEMI  { $$ = $1; }
       | error SEMI { yyerrok; $$ = 0; };   /* 坏语句整条丢掉，接着解析下一条 */
 ```
 
-三个示例：[`example/error_recovery.gram`](../example/error_recovery.gram)（`error` +
+三个示例：[`example/recovery/error_recovery.gram`](../example/recovery/error_recovery.gram)（`error` +
 `yyerrok`，`1+2; 3; 4 5; 6 7; 8;` 报 2 条错后仍解析到 8）、
-[`example/sync_recovery.gram`](../example/sync_recovery.gram)（只有 `%sync`，
+[`example/recovery/sync_recovery.gram`](../example/recovery/sync_recovery.gram)（只有 `%sync`，
 `1 + + 2 ; 3` 命中 `;` 锚点后继续）、
-[`example/ll_follow_recovery.gram`](../example/ll_follow_recovery.gram)（LL(1) 的
+[`example/recovery/ll_follow_recovery.gram`](../example/recovery/ll_follow_recovery.gram)（LL(1) 的
 FOLLOW 集恢复，什么恢复指令都没写，坏语句靠 FOLLOW 集丢掉后继续）。
 
 ## 条件编译（%if）
@@ -583,7 +583,7 @@ factor := NUMBER {
   条件表达式写错（括号不配平、运算符缺操作数、非法字符）都会在生成期报错，
   而且**行号指回原文件**（条件为假被丢掉的行不占号）。
 
-示例 [`example/if_demo.gram`](../example/if_demo.gram)：`--define LOG` 打开一个 `!` 后缀
+示例 [`example/directives/if_demo.gram`](../example/directives/if_demo.gram)：`--define LOG` 打开一个 `!` 后缀
 Token 与日志，`--define TRACE` 打开 trace（`TRACE && !QUIET` 控制），
 `--define LOG=off` 与不传等价。
 
@@ -599,7 +599,7 @@ Token 与日志，`--define TRACE` 打开 trace（`TRACE && !QUIET` 控制），
 | 独立编译单元（自己的 `.c` / `.h`） | `%copy` | 拷进产物目录并进 `Makefile` / `CMakeLists.txt` |
 
 反例：把非 `inline` 的函数定义塞进 `%code ... %endcode`——头文件被多个 `.c` 包含，链接时
-就是多份重复定义。正例见 [`example/epilogue_demo.gram`](../example/epilogue_demo.gram)：
+就是多份重复定义。正例见 [`example/directives/epilogue_demo.gram`](../example/directives/epilogue_demo.gram)：
 声明放 `%code ... %endcode`、实现在 `%epilogue`、语义动作里调用它。
 
 Python 产物（`--lang python`）下这张表换成：`%code ... %endcode` 插
@@ -638,7 +638,7 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 - 被 include 的文件**按原样收进产物**：不参与 `%if` 条件编译、不会被当成 `.gram`
   递归解析；文件打不开会在生成期报出解析后的完整路径；
 - 报错定位仍指向 `.gram` 里的那个标记行（不是被包含文件里的行）；
-- 完整例子见 `example/include_demo.gram`（`%code` / `%epilogue` / `%main` 三段都走 include，
+- 完整例子见 `example/directives/include_demo.gram`（`%code` / `%epilogue` / `%main` 三段都走 include，
   c 与 cpp17 两个语言档的输出一致）。
 
 - `%epilogue` 最多一个，且**不能定义 `main`**（会报错并指路 `%main`，检测在条件编译
@@ -664,8 +664,8 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
   与类名别名 `Parser` 保留）。两段正文都按 Python 的缩进规则归一化（去掉公共
   缩进、行首 tab 换成 4 个空格），行首空白之外**一字不改**。
 
-两个示例：[`example/epilogue_demo.gram`](../example/epilogue_demo.gram)（`1+2*3` → 13，
-乘积被 epilogue 里的函数乘了 2）、[`example/main_demo.gram`](../example/main_demo.gram)
+两个示例：[`example/directives/epilogue_demo.gram`](../example/directives/epilogue_demo.gram)（`1+2*3` → 13，
+乘积被 epilogue 里的函数乘了 2）、[`example/directives/main_demo.gram`](../example/directives/main_demo.gram)
 （`--define PROD` 换成生产入口，不传则回落到内建 demo main）。
 
 ## 报错定位（#line）
@@ -675,7 +675,7 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 ```c
         case 3u:
         {
-#line 10 "example/calc.gram"          /* 下一行属于 .gram 第 10 行 */
+#line 10 "example/calculator/calc.gram"          /* 下一行属于 .gram 第 10 行 */
             result.value = stack->values[stack->top - 1u + 0u];
 #line 511 "parser.c"                  /* 行号还给自己 */
             break;
@@ -686,7 +686,7 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 `.gram` 的行号与原文，而不是生成文件里的位置：
 
 ```text
-example/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this function)
+example/calculator/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this function)
    10 | expr := expr PLUS term { $$ = NoSuchGlobal; }
 ```
 
@@ -712,7 +712,7 @@ example/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this fun
   见下面「Python 产物的行标记」；
 - 跨行的动作只标起始行，后面的行由 C 编译器自行递增。
 
-示例 [`example/line_demo.gram`](../example/line_demo.gram) 的注释里写了「怎么故意写错、
+示例 [`example/directives/line_demo.gram`](../example/directives/line_demo.gram) 的注释里写了「怎么故意写错、
 期望看到什么报错」；上面每一条都能用真实的 `gcc` / `g++` 报错行号核对。
 
 ### Python 产物的行标记
@@ -723,7 +723,7 @@ example/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this fun
 
 ```python
         if production == 3:
-            # 语法文件 example/calc.gram 行 10
+            # 语法文件 example/calculator/calc.gram 行 10
             result.value = values[0] + values[2]
             return STATUS_OK
 ```
@@ -745,12 +745,12 @@ example/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this fun
   这一点和 C 的 `#line` 不同——想要精确对应就顺着注释回到 `.gram` 看。
 # 别名示例
 
-`example/alias_demo.gram` 集中演示 `%token`、`%token regex`、`%identifier`、`%commit` 和 `%trivia` 的 `alias` 写法；它是 `%mode lex` 文法，六种目标语言都列入 `example/manifest.tsv`。
+`example/lexer/alias_demo.gram` 集中演示 `%token`、`%token regex`、`%identifier`、`%commit` 和 `%trivia` 的 `alias` 写法；它是 `%mode lex` 文法，六种目标语言都列入 `example/manifest.tsv`。
 
 # CSV 别名表示例
 
-`example/token_dict_demo.gram` 演示 `%token NAME include "csv"`：别名列表放在
-`example/token_dict_kw.csv` / `example/token_dict_num.csv` 里，一条指令追加进来。
+`example/lexer/token_dict_demo.gram` 演示 `%token NAME include "csv"`：别名列表放在
+`example/lexer/token_dict_kw.csv.csv` / `example/lexer/token_dict_num.csv.csv` 里，一条指令追加进来。
 它是 `%tree` 文法（列 `c,cpp17`），细节见上文[用 CSV 维护字面量别名表](#用-csv-维护字面量别名表)。
 
 ## 为 Lepus 编写文法
@@ -758,7 +758,7 @@ example/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this fun
 在文法里写 `%lang lepus`，或在生成命令上指定 `--lang lepus`。例如：
 
 ```sh
-HareParse example/lepus_lr1.gram --lang lepus --mode ielr --out-dir out/lepus
+HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir out/lepus
 lepus run out/lepus/parser.lep
 ```
 

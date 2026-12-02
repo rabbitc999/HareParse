@@ -15,7 +15,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "build" / "bin" / ("HareParse.exe" if os.name == "nt" else "HareParse")
-GRAMMAR = ROOT / "example" / "calc.gram"
+GRAMMAR = ROOT / "example" / "calculator" / "calc.gram"
 
 BUILD_FILES = ("Makefile", "CMakeLists.txt")
 

@@ -154,7 +154,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 - 想让所有符号共用同一个类型，用 `%value_type` 一行声明就够了（见 §2.1）；
   `%union` 是「每个符号一种 C 类型」的进阶写法。
 - `%union` 可以引用用户 `%code` 里定义的类型（生成器把联合体追加在用户代码
-  之后）；完整示例见 `example/union_demo.gram`。
+  之后）；完整示例见 `example/directives/union_demo.gram`。
 - 写了 `%union` 时 `ParserToken_T.value` 本身也是 `ParserValue_T`，词法器按
   `%token <成员>` 把词素直接写进对应成员（数字写解析出的数值，双引号字符串、
   标识符与 `%token regex` 写匹配到的文本），所以终结符的语义值通常不用再写
@@ -206,7 +206,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 运行时只在「真的写过值」的槽位上调 `%destructor`（LL 的语义帧会记录每个槽位属于
 哪个文法符号），所以不会对没初始化的槽位执行 `free` 之类的代码。
 
-完整示例（带计数器自检）见 `example/destructor_demo.gram`；产物形态见
+完整示例（带计数器自检）见 `example/directives/destructor_demo.gram`；产物形态见
 [`08-generated-code.md`](08-generated-code.md) §9.1。
 
 ### `%if` / `%elif` / `%else` / `%endif`：条件编译
@@ -278,7 +278,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 - 条件为假而没进产物的那段代码，出错时 C 编译器也看不到它——这是「按场景裁剪」的
   正常现象。
 
-示例：`example/if_demo.gram`。只想看预处理结果的话可以加
+示例：`example/directives/if_demo.gram`。只想看预处理结果的话可以加
 `--preprocess-only`（不生成产物，打印处理后的文本与行号映射）。
 
 ### `%code` … `%endcode`：用户代码块
@@ -307,7 +307,7 @@ typedef struct MyNode MyNode;
 
 可以放声明、`typedef`、宏、`static inline` 函数；非 `inline`
 的函数定义请用 `%epilogue`（`parser_user.h` 会被多个 `.c` include，重复定义会在链接期炸）。
-示例：`example/code_demo.gram`。
+示例：`example/directives/code_demo.gram`。
 
 ### `%namespace`：C++17 产物的命名空间与文件名前缀
 
@@ -343,7 +343,7 @@ C++17 产物（`--lang cpp17`）的命名空间名与文件名前缀都用这个
 用途是多实例共存：C++ 下同时链接两个生成器产物时，命名空间与文件名都不再撞车
 （细节与注意事项见 [`13-languages-and-products.md`](13-languages-and-products.md)
 的「换掉命名空间与文件名前缀」一节）。示例：
-`example/namespace_demo.gram`。
+`example/directives/namespace_demo.gram`。
 
 ### `%class`：Python 产物的解析器类名（`--lang python`）
 
@@ -391,7 +391,7 @@ Python 产物**不支持**这些 C 专属写法，写了在生成期直接报错
 `%token regex` / `%identifier`、`%tree`、`%sync`、`error` 产生式与
 `yyerrok` / `yyclearin`、`%max_*`、`%expect`、`%left` /
 `%right` / `%nonassoc` / `%prec`、`%teach`、`%mermaid`、`%copy`、`%if`、
-`%main` / `%epilogue`、`%lookahead`。示例：`example/python_demo.gram`。
+`%main` / `%epilogue`、`%lookahead`。示例：`example/directives/python_demo.gram`。
 
 ### `%package` / `%import` / `%class_body`：C#、Rust 与 Go 产物专属
 
@@ -477,17 +477,17 @@ Python 产物**不支持**这些 C 专属写法，写了在生成期直接报错
 
 `lrk` / `lalrk` / `slrk` 都是自底向上、按 k 元组展望符决定归约（三者的表与运行时
 共用一份），`llk` 是自顶向下、按 k 个 Token 决定展开哪条产生式。**SLR(k) 严格弱于
-LR(k)**：它归约时只看左部的 FOLLOW_k，不看上下文——`example/lrk_demo.gram` 上
+LR(k)**：它归约时只看左部的 FOLLOW_k，不看上下文——`example/modes/lrk_demo.gram` 上
 SLR(1) / SLR(2) / SLR(3) 都是 2 个冲突，LR(2) 是 0 个（FOLLOW_k(X) 与 FOLLOW_k(Y)
 恰好相等，加长 k 也分不开）。
 
 **LL(0)。** 零个展望符推不出任何选择信息，所以 `M[A, ε]` 上只能有一条产生式：
 LL(0) 文法就是「每个非终结符恰好一条产生式」，整个语言只剩一条串。它是
 LL(1) ⊆ LL(2) ⊆ … 这条链的起点，写成 `%mode LL(0)` / `%mode ll0` /
-`%lookahead 0`（配 LL 家族）都行，示例见 `example/ll0_demo.gram`。
+`%lookahead 0`（配 LL 家族）都行，示例见 `example/modes/ll0_demo.gram`。
 
 什么时候值得用：**LALR(1) 有冲突、而 LR(k) 没有**的文法。经典例子是
-`example/lrk_demo.gram`（`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`）：
+`example/modes/lrk_demo.gram`（`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`）：
 
 | 模式 | 未消解冲突 |
 | --- | --- |
@@ -498,7 +498,7 @@ LL(1) ⊆ LL(2) ⊆ … 这条链的起点，写成 `%mode LL(0)` / `%mode ll0` 
 
 最后一行值得记住：**LALR(k) 严格弱于 LR(k)**。同心合并丢掉的区分度，加长 k 也补不
 回来——那份信息在合并那一刻就没了。要解掉就别合并状态（`lrk`），或让 IELR 按需
-拆分（`ielr`）；自顶向下那条路可以试 `llk`（示例 `example/llk_demo.gram`：一份
+拆分（`ielr`）；自顶向下那条路可以试 `llk`（示例 `example/modes/llk_demo.gram`：一份
 LL(2) 而不是 LL(1) 的文法）。分析层的构造见 [`06-analysis.md`](06-analysis.md)
 §2.12 / §2.13，产物里多出来的那一层表见 [`07-codegen.md`](07-codegen.md)。
 
@@ -674,7 +674,7 @@ int main(void)
   `Parser_RunText("a\nb\n", &result)` / `engine.runText("a\nb\n", &result)` /
   `engine.run_text("a\nb\n")`。
 
-完整例子见 `example/space_demo.gram`（配 [`09-examples.md`](09-examples.md)）。
+完整例子见 `example/lexer/space_demo.gram`（配 [`09-examples.md`](09-examples.md)）。
 
 ### 词法后处理与占位 Token
 
@@ -846,7 +846,7 @@ CSV、用一条 `%token` 指令追加进来：
 1.csv:5:2: 第 2 列（字面量）不能为空
 1.csv:7:1: 第 1 列（Token 名）不能为空
 1.csv:5:2: 别名 "x" 已被 token A 使用，不能重复分配给 token B（首次出现于 2.csv:3:2）
-example/calc.gram:8:1: 找不到 CSV 文件 1.csv
+example/calculator/calc.gram:8:1: 找不到 CSV 文件 1.csv
 ```
 
 CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这一行本身的
@@ -862,7 +862,7 @@ CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这
 - **不实现**：`%commit include` / `%trivia include` / `%identifier include`、
   整个 Token 表的 CSV 外置、CSV 里的正则列、别名「新建 Token」语义。
 
-示例：`example/token_dict_demo.gram`（含带 `<ival>` 成员的 Token、CSV 里未导入
+示例：`example/lexer/token_dict_demo.gram`（含带 `<ival>` 成员的 Token、CSV 里未导入
 的对照行、第 3 / 第 4 列噪音）。
 
 ### `%commit`：把识别但不进语法层的文本收进容器
@@ -904,7 +904,7 @@ CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这
   所有权细节见
   [`13-languages-and-products.md`](13-languages-and-products.md)。
 
-完整例子见 `example/commit_demo.gram`。
+完整例子见 `example/lexer/commit_demo.gram`。
 
 #### 「匹配即丢」写成 `%trivia`
 
@@ -920,7 +920,7 @@ CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这
 
 两者共用同一个「词法声明序」，所以和 `%token` / `%commit` 的最长匹配、同长度
 先声明优先的规则完全一致；`%trivia` 的模式同样不能与 `%token` 重复。
-`example/commit_demo.gram` 里两种写法各留了一条（`%commit skip "@[A-Za-z]+"`
+`example/lexer/commit_demo.gram` 里两种写法各留了一条（`%commit skip "@[A-Za-z]+"`
 与 `%trivia "#[A-Za-z]+"`），把 `%trivia` 那一行改成 `%commit skip` 重新生成，
 产物与运行结果逐字节相同。
 
@@ -947,8 +947,8 @@ CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这
 | 独立编译单元（自己的 `.c` / `.h`） | `%copy`（拷进产物目录并进 Makefile / CMakeLists） |
 
 反例：把非 `inline` 的函数定义塞进 `%code`——`parser_user.h` 会被多个 `.c`
-包含，链接时就是多份重复定义。正例见 `example/epilogue_demo.gram`（声明在
-`%code`、实现在 `%epilogue`、动作里调用）与 `example/main_demo.gram`。
+包含，链接时就是多份重复定义。正例见 `example/directives/epilogue_demo.gram`（声明在
+`%code`、实现在 `%epilogue`、动作里调用）与 `example/directives/main_demo.gram`。
 
 ## 3. 语义动作
 
@@ -1089,7 +1089,7 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
    命中 `VARIABLE`；有关键字表时先查关键字
 
 关键字边界检查的含义：固定字面量 `"b"` 后面紧跟字母/数字/下划线时不匹配，
-所以 `"bc"` 不会被切成 `b` + `c`，要写成 `"b c"`（见 `example/or_branch.gram`）。
+所以 `"bc"` 不会被切成 `b` + `c`，要写成 `"b c"`（见 `example/calculator/or_branch.gram`）。
 
 固定字面量命中后词素会写进 `pToken->pName`，因此 `%tree` 里显示
 `COLON(:)` 而不是 `COLON(COLON)`。
@@ -1104,7 +1104,7 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
   `def[...]` / `delete[...]`（变量定义与删除）、`$n.int32`（内置的标量类型字段）、
   `max(...)`（内置函数）——写了都在生成期报错，并提示「请在 `%code` 里用 C
   自己实现」。语义值只有 `custom` 一种（`%value_type` / `%union`，见 §2 与 §3）；
-  需要变量表之类的语义，自己在 `%code` / `%epilogue` 里用 C 写，见 `example/calc.gram`。
+  需要变量表之类的语义，自己在 `%code` / `%epilogue` 里用 C 写，见 `example/calculator/calc.gram`。
 - `%space` 只能声明一次，参数只能是空白字符（空格 / `\t` / `\n` / `\v` / `\f` /
   `\r`）或 `\b`（代表全部空白），写成别的字符直接报错；`%space ""` 是合法的
   「一个空白都不跳过」。
@@ -1205,7 +1205,7 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
 - C / C++17 交出去的 Token 词素指向内部复用缓冲，只在下一次取 Token 之前有效；
   Python / C# 侧是普通字符串（不用管）。
 
-示例：`example/lexer_only.gram`（只有词法声明，没有产生式）。
+示例：`example/lexer/lexer_only.gram`（只有词法声明，没有产生式）。
 
 ## 7. 相关实现
 

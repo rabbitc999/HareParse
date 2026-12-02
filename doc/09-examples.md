@@ -2,9 +2,13 @@
 
 示例的目标语言由 manifest 与文法约束决定；完整模式支持范围见 [14 支持矩阵](14-language-mode-support.md)。
 
-`example/` 下共 46 个文法，逐个生成 + 编译一遍就能挡住大部分回归——`make -C source test-smoke` 会按
+`example/` 下共 52 个文法，按主题分入子目录（`calculator/`、`data-formats/`、
+`language-subsets/`、`pl0/`、`mini-lang/`、`english/`、`glr/`、`chart/`、
+`recovery/`、`modes/`、`lexer/`、`directives/`、`regex/`、`lepus/`，每个目录
+带一份 README.md 说明文件表与运行方式），逐个生成 + 编译一遍就能挡住大部分
+回归——`make -C source test-smoke` 会按
 [`example/manifest.tsv`](../example/manifest.tsv) 自动跑这一遍（对不上
-`example/<name>.expected` 就非零退出）；**`tools/smoke.sh` 目前是个「禁止跑冒烟测试」的桩**，
+`example/<主题>/<名字>.expected` 就非零退出）；**`tools/smoke.sh` 目前是个「禁止跑冒烟测试」的桩**，
 这套验收现在要手工走（`tools/gen_all.sh` 全量重生成 + `tools/diff.sh` 比对 + 挑几份手工跑）。
 它们同时也是文法写法的“活文档”：
 大多数示例用规则 `|` 分支写法。按 `manifest.tsv` 的覆盖是：C **37** 份、
@@ -128,11 +132,11 @@ cmake -S . -B build && cmake --build build
 
 想学分支语法看这三份就够：
 
-- `example/or_branch.gram`：最小对照，三个候选各带动作；
+- `example/calculator/or_branch.gram`：最小对照，三个候选各带动作；
   注意固定字面量有关键字边界检查，`B` `C` 两个字母 Token 要写 `"b c"`。
-- `example/calc_branch.gram`：`|` 分支 + `%prec`，和
-  `example/calc_prec.gram` 行为完全一致，可以用来看两种写法怎么对应。
-- `example/logic.gram`：`expr := expr OR expr | expr AND expr | ...`
+- `example/calculator/calc_branch.gram`：`|` 分支 + `%prec`，和
+  `example/calculator/calc_prec.gram` 行为完全一致，可以用来看两种写法怎么对应。
+- `example/calculator/logic.gram`：`expr := expr OR expr | expr AND expr | ...`
   一条规则写完，靠 `%left OR` / `%left AND` / `%right NOT` 消解冲突。
 
 分支写法与“一行一条”完全等价，整条规则必须以 `;` 结束，每个分支各带自己的
@@ -154,7 +158,7 @@ cmake -S . -B build && cmake --build build
   认不出来的字符报 `-29`、字符串没闭合报 `-28`。
   解析相关的写法（产生式、`%tree`、`%sync` 等）会被忽略并提示一句。
 - **想用 `%copy` 拷外部语义值头文件**：`custom_tree.gram`，配套
-  `example/lib/parser_value.h`（`%copy file` 拷进产物目录）。
+  `example/directives/lib/parser_value.h`（`%copy file` 拷进产物目录）。
 - **想用 `%union` 分类型的语义值**：`union_demo.gram`——`%union` 里放了
   `int` / `double` / 结构体指针三种成员，`%type <ival> expr term`、
   `%token <ival> NUMBER`，动作里照旧写 `$$ = $1 + $3;`，生成器按符号补成员；
@@ -270,12 +274,13 @@ printf "/* c1 */ 1+2 0x1F @tag #tag // c2" | ./parser_demo
 
 ## 12. 加自己的示例
 
-1. 新建 `example/<名字>.gram`，首行 `%mode` 决定模式；
+1. 在合适的主题子目录新建 `example/<主题>/<名字>.gram`（没有合适的就开一个新目录，
+   并在 `example/README` 同级的各目录 README 里补一行），首行 `%mode` 决定模式；
 2. 需要额外的 C 状态（变量表、缓冲区……）就在 `%code ... %endcode` 里自己定义；
-3. `./build/bin/HareParse --grammar-file example/<名字>.gram --out-dir /tmp/<名字>` 试生成；
+3. `./build/bin/HareParse --grammar-file example/<主题>/<名字>.gram --out-dir /tmp/<名字>` 试生成；
 4. 在 [`example/manifest.tsv`](../example/manifest.tsv) 加一行
-   `名字<TAB>实测支持的档<TAB>固定输入`，并跑一次
+   `<主题>/<名字><TAB>实测支持的档<TAB>固定输入`，并跑一次
    `tools/smoke.sh capture`（**脚本目前是桩**，得先让它放行；或按 [`04-build-and-test.md`](04-build-and-test.md) §4
-   手工生成 + 编译 + 喂输入）生成 `example/<名字>.expected`；
+   手工生成 + 编译 + 喂输入）生成同目录的 `example/<主题>/<名字>.expected`；
 5. `make -C source test-smoke` 应当变绿（**脚本目前是桩**，放行前按 §4 的手工姿势验），
    `example/` 下漏写 manifest 的 `.gram` 会报 FAIL。

@@ -120,7 +120,7 @@ public:
      * 某段代码是 `.gram` 的哪一行来的：
      *
      * ```python
-     * # 语法文件 example/calc.gram 行 42
+     * # 语法文件 example/calculator/calc.gram 行 42
      * result.value = values[0] + values[2]
      * ```
      *

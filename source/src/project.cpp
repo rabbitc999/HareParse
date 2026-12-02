@@ -2318,7 +2318,7 @@ bool generateLexGoProject(const ProjectRequest &request,
 /**
  * @brief `--lang gram` 导出到产物目录的文法文件名。
  *
- * 沿用输入文件的名字（`example/json.gram` → `json.gram`），这样「原文件导出」
+ * 沿用输入文件的名字（`example/data-formats/json.gram` → `json.gram`），这样「原文件导出」
  * 一眼看得出是哪份文法；没给文件（走内建 default_grammar.gram）时叫
  * `grammar.gram`。
  * @param request 组装入参。

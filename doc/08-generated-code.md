@@ -166,7 +166,7 @@ C 与 C++17 共用的写法。
 产物里凡是**来自 `.gram` 的代码**都带一对 `#line`：
 
 ```c
-#line 10 "example/calc.gram"
+#line 10 "example/calculator/calc.gram"
     result.value = stack->values[...];
 #line 511 "parser.c"
 ```
@@ -184,7 +184,7 @@ C 与 C++17 共用的写法。
 
 ```python
         if production == 3:
-            # 语法文件 example/calc.gram 行 10
+            # 语法文件 example/calculator/calc.gram 行 10
             result.value = values[0] + values[2]
             return STATUS_OK
 ```
@@ -253,7 +253,7 @@ at = engine.current_location()  # 当前 lookahead
 
 验收用的对照：对同一份输入先解析成功、打印某个节点的位置，再喂一条在**同一位置**
 出错的反例，错误消息里的行列号与 `currentLocation()` / `current_location()` 完全
-相等。`example/json.gram` 是现成的 `%tree` 例子（用 `--lang cpp17` / `--lang python`
+相等。`example/data-formats/json.gram` 是现成的 `%tree` 例子（用 `--lang cpp17` / `--lang python`
 生成后按上面的片段取节点位置即可）。
 
 ### 1.6 错误消息格式（六档统一）
@@ -300,7 +300,7 @@ at = engine.current_location()  # 当前 lookahead
   超出按字段容量截断；其余五档的字符串不截断。典型消息（4 个期望 Token）
   在缺省值下都不会被截断。
 
-实跑对照（`example/pl0.gram`，`%mode lalr` + `%tree`，六档同文案）：
+实跑对照（`example/pl0/pl0.gram`，`%mode lalr` + `%tree`，六档同文案）：
 
 ```text
 $ printf 'x := (1 + 2 .' | ./parser_demo
@@ -340,9 +340,9 @@ FIRST / FOLLOW 表 / 自动机 / 冲突明细，动辄几百行，只在排查�
 | `--report 文件` | 把报告另存为 UTF-8 文本（与 `--full-report` 贴进去的那段逐字相同） |
 
 ```sh
-HareParse example/calc.gram --out-dir out --lang c              # 简化版 RESULT.md
-HareParse example/calc.gram --out-dir out --full-report         # RESULT.md 带整份报告
-HareParse example/calc.gram --out-dir out --report calc-report.txt   # 报告单独成文件
+HareParse example/calculator/calc.gram --out-dir out --lang c              # 简化版 RESULT.md
+HareParse example/calculator/calc.gram --out-dir out --full-report         # RESULT.md 带整份报告
+HareParse example/calculator/calc.gram --out-dir out --report calc-report.txt   # 报告单独成文件
 ```
 
 报告内容随 `--mode` 变化（换模式再生成一次就是另一套分析，产生式 / FIRST /
@@ -448,8 +448,8 @@ stmt := error SEMI { LOG_ERR($code, $line, $column, $message, $token); yyerrok; 
   是不是 `%sync` 锚点 → 栈顶那一项该结束了（当前 Token 在它的 FOLLOW 里）或更深处
   有项能取它 → 丢掉 Token」四步对齐，第 3 步就是 FOLLOW 集恢复；
 写法见 [`05-grammar.md` §3.1 / §3.2](05-grammar.md#31-error-产生式yacc-风格的恢复锚点)；
-三个可跑的示例是 `example/error_recovery.gram`、`example/sync_recovery.gram` 与
-`example/ll_follow_recovery.gram`。
+三个可跑的示例是 `example/recovery/error_recovery.gram`、`example/recovery/sync_recovery.gram` 与
+`example/recovery/ll_follow_recovery.gram`。
 
 **LR(k) / LALR(k) 的产物形态（`%mode lrk` / `%mode lalrk`）。** k > 1 时 ACTION
 分两层，产物里多出三张表（C99 是 `s_ParserReduce` / `s_ParserLookaheadCode` /
@@ -752,7 +752,7 @@ typedef struct __ParserToken_T
   不写语义值（数字 Token 因此恒为零值）。C 产物里那几句 `pToken->value = …`
   会被整行删掉——往联合体赋 `int` 编译不过；生成期会打一条 `警告：` 提醒。
 
-完整例子见 `example/union_demo.gram`：生成、编译（C99 与 C++17 两种产物）
+完整例子见 `example/directives/union_demo.gram`：生成、编译（C99 与 C++17 两种产物）
 后依次喂 `1 + 2 * 3` / `(1 + 2) * 3` / `2 * 3 + 4 * 5`，分别得到 7 / 9 / 26。
 
 ### 9.1 `%destructor`：丢弃语义值时调哪段代码
@@ -805,7 +805,7 @@ static uint8_t Parser_DiscardValue(ParserValue_T *pValue, uint16_t symbol)
   另有 `resultDone` 标记「动作跑过没有」。左递归改写的累加槽不记符号——那份所有权
   已经由「上一轮结果」这个身份交给动作了，记上会重复清理。
 
-计数自检见 `example/destructor_demo.gram`：两个 `%destructor` 各加一个计数器，
+计数自检见 `example/directives/destructor_demo.gram`：两个 `%destructor` 各加一个计数器，
 喂 4 组输入打印「清理了几次」，C 与 C++17 两种产物输出一致。
 
 ## 10. Python 产物（`--lang python`）
@@ -938,7 +938,7 @@ C 和 C++ `vm` 必须能通过共享编译器；原生扩展未识别时可以�
 被用户正文替换（外壳的
 `import parser` 与类名别名 `Parser` 保留）。
 
-示例：`example/python_demo.gram`（`%class PyCalc` + LALR + Python 动作）。
+示例：`example/directives/python_demo.gram`（`%class PyCalc` + LALR + Python 动作）。
 
 ### 10.6 用户代码插在哪里：`%code` / `%epilogue` / `%main`
 
@@ -958,7 +958,7 @@ C 和 C++ `vm` 必须能通过共享编译器；原生扩展未识别时可以�
 `#line`，只能用注释），指出这段代码来自 `.gram` 的哪一行；指向的行号与 C 目标的
 `#line` 完全一致（动作 → 动作起始行，`%code` / `%epilogue` / `%main` → 正文第一行）。
 
-示例见 `example/python_demo.gram`（动作里调用
+示例见 `example/directives/python_demo.gram`（动作里调用
 `%code ... %endcode` 定义的 `py_value`）。
 
 ## 11. 词法模式（`%mode lex`）的产物形态
@@ -1021,7 +1021,7 @@ END          "END"        2:1
 ```
 
 最后一行是 Token 总数；有词法错误时打印 `词法错误: code=… line=… column=… message=…`
-并以退出码 1 结束。示例：`example/lexer_only.gram`。
+并以退出码 1 结束。示例：`example/lexer/lexer_only.gram`。
 
 C++17 的公开面与解析产物同名同风格，只是把 `runText` / `run` 换成 `tokenize`：
 
@@ -1138,7 +1138,7 @@ C# 没有可移植的 `#line`（`#line` 只能改行号、不能指到别的文�
 所以「来自 `.gram` 的代码段」前后各插一行注释：
 
 ```csharp
-            // 在 example/calc.gram 的第 10 行
+            // 在 example/calculator/calc.gram 的第 10 行
             result.value = values[0] + values[2];
             // 继续 Parser.cs 的正文
 ```
@@ -1170,7 +1170,7 @@ C# 没有可移植的 `#line`（`#line` 只能改行号、不能指到别的文�
 写成一行就是：
 
 ```sh
-HareParse example/pl0.gram --out-dir out --lang gram     # 只要文法 + 报告
+HareParse example/pl0/pl0.gram --out-dir out --lang gram     # 只要文法 + 报告
 ls out                       # pl0.gram  pl0.analysis.md  RESULT.md
 ```
 
@@ -1216,7 +1216,7 @@ Rust 的语义值在分析栈上**按值拷贝**，所以语义值类型要同�
 | `%union { ival: i32, dval: f64 }` | `pub struct ParserValue { pub ival: i32, pub dval: f64 }`，自带 `#[derive(Clone, Copy, Default, Debug)]` |
 
 **成员要按 Rust 的字段写法写**（`ival: i32`），不是 C 的声明（`int ival;`）——
-所以 `example/union_demo.gram` 这类 C 文法不能直接出 Rust 产物，冒烟清单里也没列。
+所以 `example/directives/union_demo.gram` 这类 C 文法不能直接出 Rust 产物，冒烟清单里也没列。
 `String` / `Vec<T>` / `Box<T>` 这类**非 `Copy`** 类型不适用（编译期会报
 `the trait bound ... Copy ... is not satisfied`）。
 

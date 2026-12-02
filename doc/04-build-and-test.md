@@ -124,7 +124,7 @@ python3 tools/embed_templates.py     # 等价于 make -C source templates
 开发期想直接读磁盘模板（跳过内联）：
 
 ```sh
-SCRIPT_ENGINE_TEMPLATES=templates ./build/bin/HareParse --grammar-file example/calc.gram --out-dir /tmp/calc_out
+SCRIPT_ENGINE_TEMPLATES=templates ./build/bin/HareParse --grammar-file example/calculator/calc.gram --out-dir /tmp/calc_out
 ```
 
 `Utils::loadTemplate` 先查内联表，命中就不读磁盘；设置环境变量后会优先用
@@ -171,7 +171,7 @@ make 也能直接跑：`tools/smoke.sh [smoke|repro|capture] [生成器路径]`�
 ```sh
 # 生成 + 编译（不写 --lang 时是 C++17；加 --lang c 换成 C99 产物）
 # 文法文件也可以直接写在命令行上（等价于 --grammar-file 文件）
-./build/bin/HareParse example/pl0.gram --out-dir /tmp/pl0_out --lang cpp17
+./build/bin/HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_out --lang cpp17
 make -C /tmp/pl0_out
 
 # 喂输入：读到换行（或 EOF）就开始解析，一行一份输入
@@ -196,13 +196,13 @@ IELR / LR(k) / GLR / Earley / CYK / `dd`、`%value_type` / `%union` / `%destruct
 `%copy` / 正则 Token / 条件编译 / `%epilogue` / `%main` / `%space`（空白当 Token）/ `%mode lex`（只出词法器）/ `%commit` / `%trivia`，
 按 `example/manifest.tsv` 的 `langs` 列逐档生成和编译；GLR 示例只走五个支持档。
 另外三份特殊的是
-`example/namespace_demo.gram` 只出 C++17（`%namespace` 是 C++17 专用）、
-`example/prefix_demo.gram` 只出 C99（`%prefix` 只对 C99 产物有意义）、
-`example/python_demo.gram`（`%class` + Python 动作）只出 `--lang python` 产物，
+`example/directives/namespace_demo.gram` 只出 C++17（`%namespace` 是 C++17 专用）、
+`example/directives/prefix_demo.gram` 只出 C99（`%prefix` 只对 C99 产物有意义）、
+`example/directives/python_demo.gram`（`%class` + Python 动作）只出 `--lang python` 产物，
 用下面这条链路验收（Go 档同理：`--lang go` 之后 `go build` + `go run .`）：
 
 ```sh
-./build/bin/HareParse --grammar-file example/python_demo.gram \
+./build/bin/HareParse --grammar-file example/directives/python_demo.gram \
     --out-dir /tmp/pydemo_out --lang python        # 不需要 make
 printf '1+2*3' | python3 /tmp/pydemo_out/main.py   # 解析成功 / 解析结果: 7
 python3 -m py_compile /tmp/pydemo_out/parser.py /tmp/pydemo_out/main.py
@@ -234,18 +234,18 @@ python3 -m py_compile /tmp/pydemo_out/parser.py /tmp/pydemo_out/main.py
 
 ```sh
 for lang in c cpp17; do
-    ./build/bin/HareParse --grammar-file example/calc.gram \
+    ./build/bin/HareParse --grammar-file example/calculator/calc.gram \
         --out-dir /tmp/calc_$lang --lang $lang && make -C /tmp/calc_$lang
     printf '1+2*3' | /tmp/calc_$lang/parser_demo
 done        # 两边都应当是「解析成功 / 解析结果: 7」
 
 # Python 产物同一份输入也要一样（示例文法没写 C 专属语义值时）
-./build/bin/HareParse --grammar-file example/python_demo.gram \
+./build/bin/HareParse --grammar-file example/directives/python_demo.gram \
     --out-dir /tmp/calc_py --lang python
 printf '1+2*3' | python3 /tmp/calc_py/main.py
 
 # C# 产物（用只有 %tree 的示例文法）
-./build/bin/HareParse --grammar-file example/pl0.gram \
+./build/bin/HareParse --grammar-file example/pl0/pl0.gram \
     --out-dir /tmp/pl0_cs --lang csharp && (cd /tmp/pl0_cs && dotnet build)
 printf 'x := 1 + 2 * 3 .' | (cd /tmp/pl0_cs && dotnet run --no-build)
 ```
@@ -258,22 +258,22 @@ printf 'x := 1 + 2 * 3 .' | (cd /tmp/pl0_cs && dotnet run --no-build)
 
 ### LR(k) / LALR(k) 的小测
 
-用 `example/lrk_demo.gram`（`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`，
+用 `example/modes/lrk_demo.gram`（`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`，
 输入是 `a e c` / `a e d` / `b e c` / `b e d` 四个串）核对几件事：
 
 ```sh
 # 1) 冲突数随模式/ k 的变化：lr0 = 9、slr / lalr = 2、lr1 / ielr / lrk = 0、
 #    lalrk 对任何 k 都是 2（LALR(k) 严格弱于 LR(k)）
-./build/bin/HareParse --grammar-file example/lrk_demo.gram --mode lrk \
+./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram --mode lrk \
     --lookahead 2 --teach --report /tmp/lrk2.txt --out-dir /tmp/lrk2
 grep -c "冲突（状态" /tmp/lrk2.txt          # 0
-./build/bin/HareParse --grammar-file example/lrk_demo.gram --mode lalrk \
+./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram --mode lalrk \
     --lookahead 2 --teach --report /tmp/lalrk2.txt --out-dir /tmp/lalrk2
 grep -c "冲突（状态" /tmp/lalrk2.txt        # 2
 
 # 2) 产物能编译、能跑，且 k = 1 / 2 / 3 接受的语言一致
 for k in 1 2 3; do
-    ./build/bin/HareParse --grammar-file example/lrk_demo.gram --mode lrk \
+    ./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram --mode lrk \
         --lookahead $k --out-dir /tmp/lrk_$k && make -C /tmp/lrk_$k
     for s in "a e c" "b e d" "a e"; do
         printf '%s' "$s" | /tmp/lrk_$k/parser_demo >/dev/null 2>&1 \
@@ -282,12 +282,12 @@ for k in 1 2 3; do
 done    # 四个合法串接受、a e / b c e 拒绝
 
 # 3) --dump-slr-tables 能看到第二层的「归约列」（列 = k 元组展望符）
-./build/bin/HareParse --grammar-file example/lrk_demo.gram --mode lrk \
+./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram --mode lrk \
     --lookahead 2 --dump-slr-tables --out-dir /tmp/lrk2 | head -30
 ```
 
 错误恢复（`error` 产生式 / `%sync`）在 k > 1 下也要一起试：把
-`example/error_recovery.gram` 与 `example/sync_recovery.gram` 用
+`example/recovery/error_recovery.gram` 与 `example/recovery/sync_recovery.gram` 用
 `--mode lrk --lookahead 2` 生成，喂文法注释里那几组输入，结果应与 `%mode lalr`
 （k = 1）一致。
 
@@ -297,15 +297,15 @@ done    # 四个合法串接受、a e / b c e 拒绝
 # 1) SLR(k) 与 SLR(1) 的表一样（只差虚拟起始符号名），加长 k 也解不掉
 #    lrk_demo 上的冲突（因为 FOLLOW_k(X) 与 FOLLOW_k(Y) 相等）
 for k in 1 2 3; do
-    ./build/bin/HareParse --grammar-file example/lrk_demo.gram --mode slrk \
+    ./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram --mode slrk \
         --lookahead $k --teach --report /tmp/slrk$k.txt --out-dir /tmp/slrk$k
     echo "SLR($k) 冲突数: $(grep -c '冲突（状态' /tmp/slrk$k.txt)"    # 都是 2
 done
 
 # 2) LL(k)：LL(2) 文法在 LL(1) 下报错、LL(2)/LL(3) 通过
-./build/bin/HareParse --grammar-file example/llk_demo.gram --mode 'LL(1)' \
+./build/bin/HareParse --grammar-file example/modes/llk_demo.gram --mode 'LL(1)' \
     --out-dir /tmp/ll1 --report /tmp/ll1.txt || true      # 文法不是 LL(1)
-./build/bin/HareParse --grammar-file example/llk_demo.gram --mode 'LL(2)' \
+./build/bin/HareParse --grammar-file example/modes/llk_demo.gram --mode 'LL(2)' \
     --out-dir /tmp/ll2 && make -C /tmp/ll2
 for s in "a b c" "a c" "a b"; do
     printf '%s' "$s" | /tmp/ll2/parser_demo >/dev/null 2>&1 \
@@ -314,11 +314,11 @@ done        # a b c / a c 接受；a b 拒绝（还差一个 Token）
 
 # 3) LL(0)：三种写法等价，都接受 `a b`、拒绝 `a`
 for mode in "LL(0)" "ll0"; do
-    ./build/bin/HareParse --grammar-file example/ll0_demo.gram --mode "$mode" \
+    ./build/bin/HareParse --grammar-file example/modes/ll0_demo.gram --mode "$mode" \
         --out-dir "/tmp/ll0_$mode" && make -C "/tmp/ll0_$mode" >/dev/null
     printf 'a b' | "/tmp/ll0_$mode/parser_demo" && echo "  $mode 接受 a b"
 done
-./build/bin/HareParse --grammar-file example/ll0_demo.gram --mode llk \
+./build/bin/HareParse --grammar-file example/modes/ll0_demo.gram --mode llk \
     --lookahead 0 --out-dir /tmp/ll0_k0     # 与上面等价
 ```
 
@@ -339,12 +339,12 @@ done
 
 ```sh
 # k = 5：提醒一句，但照常生成
-./build/bin/HareParse --grammar-file example/llk_demo.gram --mode 'LL(5)' \
+./build/bin/HareParse --grammar-file example/modes/llk_demo.gram --mode 'LL(5)' \
     --out-dir /tmp/ll5
 # 输出里会有一行「提示：k = 5 偏大——…」
 
 # 编码放不下：报错并给出这个文法的上限（不是策略上限，是 64 位列编码放不下）
-./build/bin/HareParse --grammar-file example/calc.gram --mode lrk \
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode lrk \
     --lookahead 1000000000 --out-dir /tmp/lrk_big
 # 错误：k = 1000000000 太大——16 个 Token 的 k 元组列编码放不进 64 位（这个文法最多 k = 15）
 ```
@@ -353,15 +353,15 @@ done
 
 ```sh
 # 条件为真的场景：调试版多几个 Token 与日志
-./build/bin/HareParse --grammar-file example/if_demo.gram \
+./build/bin/HareParse --grammar-file example/directives/if_demo.gram \
     --out-dir out-debug --define LOG --define TRACE
 
 # 条件为假的场景：同上，但压掉 trace（TRACE && !QUIET 为假）
-./build/bin/HareParse --grammar-file example/if_demo.gram \
+./build/bin/HareParse --grammar-file example/directives/if_demo.gram \
     --out-dir out-quiet --define TRACE --define QUIET=1
 
 # 只想看预处理结果（打印处理后的文本 + 行号映射，不生成产物）
-./build/bin/HareParse --grammar-file example/if_demo.gram \
+./build/bin/HareParse --grammar-file example/directives/if_demo.gram \
     --preprocess-only --define LOG
 ```
 

@@ -26,17 +26,17 @@ and a warning is printed on the terminal. So even an ambiguous expression gramma
 `--mode lr0`.
 
 ```sh
-# 真正无冲突的 LR(0) 文法（example/lr0.gram 是 %mode lr0）：5 个状态、整行归约
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr0 \
+# 真正无冲突的 LR(0) 文法（example/modes/lr0.gram 是 %mode lr0）：5 个状态、整行归约
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr0 \
     --dump-lr-automaton --dump-slr-tables
 cd /tmp/lr0 && make && printf "a b" | ./parser_demo        # 3
 
 # 同一份文法用 lr1：归约只出现在展望符上（END），表更小、状态更多
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr1 --mode lr1
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr1 --mode lr1
 
 # 非 LALR(1)、但 LR(1) 的文法：lr1 能干净生成
 # （LALR 也能生成，但会打一条归约/归约冲突的大警告、按「更早的产生式」选一条）
-./build/bin/HareParse --grammar-file example/ielr_split.gram --out-dir /tmp/split --mode lr1
+./build/bin/HareParse --grammar-file example/modes/ielr_split.gram --out-dir /tmp/split --mode lr1
 ```
 
 These two modes' artifacts are **completely identical** to the other modes' (the split-file project, `Makefile` / `CMakeLists.txt`,
@@ -87,19 +87,19 @@ no parse table / parse stack / `RunText` (only `Tokenize`).
 and the report lists a lexical section and the token table (fixed literals / `%token regex` / `%identifier`).
 ```sh
 # C 产物
-./build/bin/HareParse --grammar-file example/lexer_only.gram \
+./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
     --out-dir /tmp/lexer --lang c
 make -C /tmp/lexer
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer/lexer_demo
 
 # C++17 产物（缺省的 --lang 就是 cpp17）
-./build/bin/HareParse --grammar-file example/lexer_only.gram \
+./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
     --out-dir /tmp/lexer17 --lang cpp17
 make -C /tmp/lexer17
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer17/lexer_demo
 
 # Python 产物（不用编译；文法里的 %code ... %endcode 要写 Python）
-./build/bin/HareParse --grammar-file example/lexer_only.gram \
+./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
     --out-dir /tmp/lexerpy --lang python
 printf 'a + 12 if 3.5 (x)' | python3 /tmp/lexerpy/main.py
 ```
@@ -172,7 +172,7 @@ A few conventions:
   `%epilogue`, `%copy`.
 - Lexical errors reuse the fine-grained codes: `-29` an unrecognizable character, `-28` an unterminated string; the CLIs of all three artifacts
   print a one-line note and exit with code 1.
-- Example: [`example/lexer_only.gram`](../../example/lexer_only.gram).
+- Example: [`example/lexer/lexer_only.gram`](../../example/lexer/lexer_only.gram).
 
 ## Teaching Mode (Teaching Hints and Teaching Comparison)
 
@@ -197,8 +197,8 @@ report-layer switch and does not change the artifact content; diagramming the au
 # slr：不开教学模式直接报冲突并中止（用二义表达式文法试）
 # 加上 --teach 才只报不中止，并在报告里说明为什么不是 SLR(1)
 
-# --no-teach 可以压掉文法里的 %teach（example/lr0.gram 自带 %teach）
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr0 --no-teach
+# --no-teach 可以压掉文法里的 %teach（example/modes/lr0.gram 自带 %teach）
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr0 --no-teach
 ```
 
 ## State Machine Diagrams (Mermaid)
@@ -227,22 +227,22 @@ does not automatically produce diagrams.
 - **Just want a peek**: `--dump-mermaid` prints the same source to standard output in Markdown fenced format
   (redirecting with `> diagrams.md` gives you a Markdown with diagrams). It works in any mode;
   when there is no diagram to draw it prints a note and outputs nothing.
-- **Omitted when the diagram is too large**: a real grammar's automaton may be too large to study (`example/c89_subset.gram`'s
+- **Omitted when the diagram is too large**: a real grammar's automaton may be too large to study (`example/language-subsets/c89_subset.gram`'s
   LALR automaton has 340 states and 3117 transitions, and its canonical LR(1) has 1691 states and
   16586 transitions); beyond 150 states / 400 edges / 120 KB the diagram contains only a note,
   and for the full item set families see the analysis report or `--dump-lr-automaton`.
 
 ```sh
-# lr0 + 图示（example/lr0.gram 自带 %mode lr0 与 %mermaid）
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr0
+# lr0 + 图示（example/modes/lr0.gram 自带 %mode lr0 与 %mermaid）
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr0
 ls /tmp/lr0/mermaid/          # index.html grammar.html grammar.mmd
 xdg-open /tmp/lr0/mermaid/index.html     # macOS 用 open，Windows 用 start
 
 # 词法 DFA（%token regex + %identifier）与文法图一起画
-./build/bin/HareParse --grammar-file example/lex_demo.gram --out-dir /tmp/lex --mermaid
+./build/bin/HareParse --grammar-file example/lexer/lex_demo.gram --out-dir /tmp/lex --mermaid
 
 # 只需要源码：打印到标准输出，不用教学模式
-./build/bin/HareParse --grammar-file example/calc.gram --out-dir /tmp/calc \
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --out-dir /tmp/calc \
 --mermaid --dump-mermaid > /tmp/calc_diagrams.md
 ```
 
@@ -252,7 +252,7 @@ When one lookahead is not enough (LALR(1) reports a conflict but a longer window
 mode to `lrk` or `lalrk`, and specify k with `%lookahead N` / `--lookahead N`:
 
 ```sh
-./build/bin/HareParse --grammar-file example/lrk_demo.gram \
+./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram \
     --mode lrk --lookahead 2 --report /tmp/lrk2.txt --out-dir /tmp/lrk2
 ```
 
@@ -266,7 +266,7 @@ mode to `lrk` or `lalrk`, and specify k with `%lookahead N` / `--lookahead N`:
   This makes the number of columns "the number of k-tuples actually used in the grammar", not `Token 数^k`.
 - **The difference between `lrk` and `lalrk` is only whether same-core states are merged**: merging saves states but combines k-tuples
   from different contexts, thereby introducing the kind of reduce/reduce conflict seen in LALR(1) — **which lengthening k cannot remove**
-  (`example/lrk_demo.gram` is not LALR(k) for any k). This boundary is more worth remembering than "bigger k is stronger":
+  (`example/modes/lrk_demo.gram` is not LALR(k) for any k). This boundary is more worth remembering than "bigger k is stronger":
   $\mathrm{LALR}(k)\subsetneq\mathrm{LR}(k)$.
 - Conflict handling matches LR(1): `lrk` reports but does not abort, and `lalrk` is strict by default (`%teach` /
   `%expect` can let it pass); `%prec` is a single-token concept, and when k > 1 it is decided by the **first** token of the k-tuple.
@@ -305,13 +305,13 @@ the object being decided is the grammar **after eliminating direct left recursio
 
 ```sh
 # LL(2) 而不是 LL(1) 的经典小例子
-./build/bin/HareParse --grammar-file example/llk_demo.gram --mode 'LL(2)' \
+./build/bin/HareParse --grammar-file example/modes/llk_demo.gram --mode 'LL(2)' \
     --out-dir /tmp/ll2 && make -C /tmp/ll2
 printf 'a b c' | /tmp/ll2/parser_demo      # 解析成功
 printf 'a b'   | /tmp/ll2/parser_demo      # 解析失败（还差一个 Token）
 
 # LL(0)：不看 lookahead，每个非终结符只能有一条产生式
-./build/bin/HareParse --grammar-file example/ll0_demo.gram --mode LL(0) \
+./build/bin/HareParse --grammar-file example/modes/ll0_demo.gram --mode LL(0) \
     --out-dir /tmp/ll0 && make -C /tmp/ll0
 ```
 
@@ -331,7 +331,7 @@ for C++17 it is `IncrementalCache` + `Engine::runTextIncremental(...)`, for Rust
 `IncrementalCache` + `Parser::run_text_incremental(...)`. The current policy is to reuse the previous state, semantic
 results, error table and `%commit` fragments when the input text is exactly identical, and to fully recompute and refresh the cache when the text changes.
 
-Example grammar: [`example/lrk_demo.gram`](../../example/lrk_demo.gram). For the conflict comparison of the same
+Example grammar: [`example/modes/lrk_demo.gram`](../../example/modes/lrk_demo.gram). For the conflict comparison of the same
 grammar (`lr0` 9 / `slr` 2 / `lalr` 2 / `lr1` 0 / `ielr` 0 / `lrk` 0 / `lalrk` 2) and
 construction details see [`06-analysis.md`](../06-analysis.md) §2.12.
 
@@ -343,7 +343,7 @@ reduce/reduce conflict specific to LALR does it split that state by "the reducti
 enables on that token", then refine for GOTO consistency and rebuild the parse table. Therefore:
 
 - **Power equal to canonical LR(1)**: every LR(1) grammar can be generated, including non-LALR grammars for which LALR(1) reports a
-  reduce/reduce conflict (see `example/ielr_demo.gram`, `example/ielr_split.gram`;
+  reduce/reduce conflict (see `example/modes/ielr_demo.gram`, `example/modes/ielr_split.gram`;
   the latter needs two independent splits: LALR reports a reduce/reduce conflict while IELR generates and parses normally).
 - **Scale close to LALR(1)**: only the truly conflicting states are split, the whole canonical LR(1) table is not expanded,
   and the number of states and the size of the ACTION/GOTO tables are of the same order as LALR, far smaller than canonical LR(1).
@@ -368,8 +368,8 @@ merging, switch to IELR(1). For algorithm details and the formal definition see
 
 `%mode glr` (or `--mode glr`) keeps the **conflict candidates** in the ACTION table cells, and the runtime uses a
 graph-structured stack (GSS) to explore several paths at the same input position together: the rule is "shift together, reduce
-together", which lets an ambiguous grammar (such as `example/glr_dangling_else.gram`,
-`example/english-clauses.gram` and `example/glr_expr.gram`) list **all interpretations**,
+together", which lets an ambiguous grammar (such as `example/glr/glr_dangling_else.gram`,
+`example/english/english-clauses.gram` and `example/glr/glr_expr.gram`) list **all interpretations**,
 rather than picking one by precedence /
 `%prec` as LR does.
 
@@ -429,7 +429,7 @@ multi-result API and Python's syntax-graph plotting), at the cost of one extra l
 These two modes inherit the limitations of GLR's result runtime: they do not support the `error` production and `%destructor`.
 The chart decision strictly checks the entire input and does not do GLR's word-deletion recovery, so it does not support `%sync` either;
 a lexical error returns directly, and a failed syntax decision returns `STATUS_ERR_SYNTAX`. You can use
-[`example/chart_nullable.gram`](../../example/chart_nullable.gram) to check empty productions,
+[`example/chart/chart_nullable.gram`](../../example/chart/chart_nullable.gram) to check empty productions,
 unit rules, long right-hand sides and left recursion; for the English ambiguity example you can use
 `--mode earley` or `--mode cyk` to override the grammar's `%mode glr`, and both modes return two trees.
 
@@ -445,7 +445,7 @@ together, then tries the next one. It suits cases where "the grammar is ambiguou
 the productions are written**".
 
 ```text
-# example/dd_expr.gram（右递归 + 括号 / 加法 / 兜底三条产生式）
+# example/modes/dd_expr.gram（右递归 + 括号 / 加法 / 兜底三条产生式）
 %mode dd
 %tree
 %start expr
@@ -508,14 +508,14 @@ module, with deterministic layout): **syntax-tree plotting** is provided only fo
 **byte-for-byte identical** to before; artifacts of modes outside the whitelist do not even have these methods (decided at generation time).
 
 ```sh
-# LALR(1) 档：语法树（example/pl0.gram，输入 x := 1 + 2 * 3 .）
+# LALR(1) 档：语法树（example/pl0/pl0.gram，输入 x := 1 + 2 * 3 .）
 python main.py --svg tree.svg --dot tree.dot
 
 # GLR 档：语法图（GSS + 各结果树）
 python main.py --svg graph.svg --dot graph.dot
 ```
 
-![Syntax tree of the LALR(1) profile (example/pl0.gram, input x := 1 + 2 * 3 .)](../../image/python-tree-example.svg)
+![Syntax tree of the LALR(1) profile (example/pl0/pl0.gram, input x := 1 + 2 * 3 .)](../../image/python-tree-example.svg)
 
 ![Syntax graph of the GLR profile: on the left the GSS (gold highlight = accepted nodes), below side by side the result trees of the two ambiguous paths](../../image/python-syntax-graph-example.svg)
 
@@ -569,7 +569,7 @@ literal — once declared, those characters are no longer skipped:
 When the lexer encounters whitespace it first checks whether "a fixed literal starting with whitespace / `\b` can match at the current position":
 on a hit it stops and hands over to lexical matching, otherwise it skips by `%space`'s set. So the whitespace-skipping logic and lexical behavior of an old grammar (with no
 whitespace token declared) are unchanged. In a `%token regex` regex you must write `\s`; `\b` has this meaning only in a fixed
-literal. Complete example: `example/space_demo.gram`; for the specification see
+literal. Complete example: `example/lexer/space_demo.gram`; for the specification see
 [`05-grammar.md`](../05-grammar.md).
 
 ### Overriding Built-in Tokens

@@ -99,7 +99,7 @@ void printUsage(const std::string &program)
         << "用法：" << program << " [文法文件] [选项]\n"
         << "       " << program << " clear --out-dir 目录\n"
         << "       文法文件可以直接写在命令行上（等价于 --grammar-file 文件）：\n"
-        << "         " << program << " example/calc.gram --out-dir /tmp/calc --lang c\n"
+        << "         " << program << " example/calculator/calc.gram --out-dir /tmp/calc --lang c\n"
         << "       不写文法文件时从标准输入读（管线里最常见：cat x.gram | "
         << program << " --lang python）\n"
         << "  --out-dir 目录        输出目录（默认 . 当前目录）\n"

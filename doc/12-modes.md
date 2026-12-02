@@ -24,17 +24,17 @@
 冲突本身。
 
 ```sh
-# 真正无冲突的 LR(0) 文法（example/lr0.gram 是 %mode lr0）：5 个状态、整行归约
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr0 \
+# 真正无冲突的 LR(0) 文法（example/modes/lr0.gram 是 %mode lr0）：5 个状态、整行归约
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr0 \
     --dump-lr-automaton --dump-slr-tables
 cd /tmp/lr0 && make && printf "a b" | ./parser_demo        # 3
 
 # 同一份文法用 lr1：归约只出现在展望符上（END），表更小、状态更多
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr1 --mode lr1
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr1 --mode lr1
 
 # 非 LALR(1)、但 LR(1) 的文法：lr1 能干净生成
 # （LALR 也能生成，但会打一条归约/归约冲突的大警告、按「更早的产生式」选一条）
-./build/bin/HareParse --grammar-file example/ielr_split.gram --out-dir /tmp/split --mode lr1
+./build/bin/HareParse --grammar-file example/modes/ielr_split.gram --out-dir /tmp/split --mode lr1
 ```
 
 这两个模式的产物与其它模式**完全一致**（分文件工程、`Makefile` / `CMakeLists.txt`、
@@ -85,19 +85,19 @@ Token 表：固定字面量 / 正则 / `%identifier`）；C / C++17 的构建产
 
 ```sh
 # C 产物
-./build/bin/HareParse --grammar-file example/lexer_only.gram \
+./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
     --out-dir /tmp/lexer --lang c
 make -C /tmp/lexer
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer/lexer_demo
 
 # C++17 产物（缺省的 --lang 就是 cpp17）
-./build/bin/HareParse --grammar-file example/lexer_only.gram \
+./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
     --out-dir /tmp/lexer17 --lang cpp17
 make -C /tmp/lexer17
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer17/lexer_demo
 
 # Python 产物（不用编译；文法里的 %code ... %endcode 要写 Python）
-./build/bin/HareParse --grammar-file example/lexer_only.gram \
+./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
     --out-dir /tmp/lexerpy --lang python
 printf 'a + 12 if 3.5 (x)' | python3 /tmp/lexerpy/main.py
 ```
@@ -170,7 +170,7 @@ for token in tokens:
   `%epilogue`、`%copy`。
 - 词法错误沿用细分码：`-29` 认不出来的字符、`-28` 字符串没有闭合；三份产物的 CLI
   都打印一行说明并以退出码 1 结束。
-- 例子：[`example/lexer_only.gram`](../example/lexer_only.gram)。
+- 例子：[`example/lexer/lexer_only.gram`](../example/lexer/lexer_only.gram)。
 
 ## 教学模式（教学提示与教学对照）
 
@@ -197,8 +197,8 @@ for token in tokens:
 # slr：不开教学模式直接报冲突并中止（用二义表达式文法试）
 # 加上 --teach 才只报不中止，并在报告里说明为什么不是 SLR(1)
 
-# --no-teach 可以压掉文法里的 %teach（example/lr0.gram 自带 %teach）
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr0 --no-teach
+# --no-teach 可以压掉文法里的 %teach（example/modes/lr0.gram 自带 %teach）
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr0 --no-teach
 ```
 
 ## 状态机图示（Mermaid）
@@ -227,22 +227,22 @@ for token in tokens:
 - **只想看一眼**：`--dump-mermaid` 把同样的源码按 Markdown 围栏格式打到标准输出
   （`> diagrams.md` 重定向出去就是一份带图的 Markdown）。它在任何模式下都能用；
   没有可画的图时提示一句、什么也不输出。
-- **图太大就省略**：真实文法的自动机可能大到没法学（`example/c89_subset.gram`
+- **图太大就省略**：真实文法的自动机可能大到没法学（`example/language-subsets/c89_subset.gram`
   的 LALR 自动机有 340 个状态、3117 条转移，规范 LR(1) 有 1691 个状态、
   16586 条转移），超过 150 状态 / 400 条边 / 120 KB 时图里只写一句说明，
   完整项集族看分析报告或 `--dump-lr-automaton`。
 
 ```sh
-# lr0 + 图示（example/lr0.gram 自带 %mode lr0 与 %mermaid）
-./build/bin/HareParse --grammar-file example/lr0.gram --out-dir /tmp/lr0
+# lr0 + 图示（example/modes/lr0.gram 自带 %mode lr0 与 %mermaid）
+./build/bin/HareParse --grammar-file example/modes/lr0.gram --out-dir /tmp/lr0
 ls /tmp/lr0/mermaid/          # index.html grammar.html grammar.mmd
 xdg-open /tmp/lr0/mermaid/index.html     # macOS 用 open，Windows 用 start
 
 # 词法 DFA（%token regex + %identifier）与文法图一起画
-./build/bin/HareParse --grammar-file example/lex_demo.gram --out-dir /tmp/lex --mermaid
+./build/bin/HareParse --grammar-file example/lexer/lex_demo.gram --out-dir /tmp/lex --mermaid
 
 # 只需要源码：打印到标准输出，不用教学模式
-./build/bin/HareParse --grammar-file example/calc.gram --out-dir /tmp/calc \
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --out-dir /tmp/calc \
 --mermaid --dump-mermaid > /tmp/calc_diagrams.md
 ```
 
@@ -252,7 +252,7 @@ xdg-open /tmp/lr0/mermaid/index.html     # macOS 用 open，Windows 用 start
 `lrk` 或 `lalrk`，再用 `%lookahead N` / `--lookahead N` 指定 k：
 
 ```sh
-./build/bin/HareParse --grammar-file example/lrk_demo.gram \
+./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram \
     --mode lrk --lookahead 2 --report /tmp/lrk2.txt --out-dir /tmp/lrk2
 ```
 
@@ -266,7 +266,7 @@ xdg-open /tmp/lr0/mermaid/index.html     # macOS 用 open，Windows 用 start
   这样的列数是「文法里真正用到的 k 元组个数」，不是 `Token 数^k`。
 - **`lrk` 与 `lalrk` 的差别就是合不合并同心状态**：合并省状态，但会把不同上下
   文的 k 元组并到一起，从而引入 LALR(1) 那种归约/归约冲突——**加长 k 也去不掉**
-  （`example/lrk_demo.gram` 对任何 k 都不是 LALR(k)）。这条边界比「k 越大越强」
+  （`example/modes/lrk_demo.gram` 对任何 k 都不是 LALR(k)）。这条边界比「k 越大越强」
   更值得记住：$\mathrm{LALR}(k)\subsetneq\mathrm{LR}(k)$。
 - 冲突处理与 LR(1) 一致：`lrk` 只报不中止，`lalrk` 默认严格（`%teach` /
   `%expect` 可放行）；`%prec` 是单 Token 概念，k > 1 时按 k 元组的**首个** Token 判定。
@@ -305,13 +305,13 @@ xdg-open /tmp/lr0/mermaid/index.html     # macOS 用 open，Windows 用 start
 
 ```sh
 # LL(2) 而不是 LL(1) 的经典小例子
-./build/bin/HareParse --grammar-file example/llk_demo.gram --mode 'LL(2)' \
+./build/bin/HareParse --grammar-file example/modes/llk_demo.gram --mode 'LL(2)' \
     --out-dir /tmp/ll2 && make -C /tmp/ll2
 printf 'a b c' | /tmp/ll2/parser_demo      # 解析成功
 printf 'a b'   | /tmp/ll2/parser_demo      # 解析失败（还差一个 Token）
 
 # LL(0)：不看 lookahead，每个非终结符只能有一条产生式
-./build/bin/HareParse --grammar-file example/ll0_demo.gram --mode LL(0) \
+./build/bin/HareParse --grammar-file example/modes/ll0_demo.gram --mode LL(0) \
     --out-dir /tmp/ll0 && make -C /tmp/ll0
 ```
 
@@ -331,7 +331,7 @@ C++17 是 `IncrementalCache` + `Engine::runTextIncremental(...)`，Rust 是
 `IncrementalCache` + `Parser::run_text_incremental(...)`。当前策略是输入文本完全
 一致时复用上次状态、语义结果、错误表与 `%commit` 片段；文本变化时完整重算并刷新缓存。
 
-示例文法：[`example/lrk_demo.gram`](../example/lrk_demo.gram)。同一份文法的冲突对照
+示例文法：[`example/modes/lrk_demo.gram`](../example/modes/lrk_demo.gram)。同一份文法的冲突对照
 （`lr0` 9 / `slr` 2 / `lalr` 2 / `lr1` 0 / `ielr` 0 / `lrk` 0 / `lalrk` 2）与
 构造细节见 [`06-analysis.md`](06-analysis.md) §2.12。
 
@@ -343,7 +343,7 @@ C++17 是 `IncrementalCache` + `Engine::runTextIncremental(...)`，Rust 是
 分组拆开，再做 goto 一致性细化，然后重建分析表。因此：
 
 - **能力等同规范 LR(1)**：所有 LR(1) 文法都能生成，包括 LALR(1) 会报归约/归约
-  冲突的非 LALR 文法（见 `example/ielr_demo.gram`、`example/ielr_split.gram`；
+  冲突的非 LALR 文法（见 `example/modes/ielr_demo.gram`、`example/modes/ielr_split.gram`；
   后者需要两个独立拆分：LALR 会报归约/归约冲突，IELR 能正常生成并解析）。
 - **规模接近 LALR(1)**：只拆分真正冲突的状态，不展开整张规范 LR(1) 表，
   状态数与 ACTION/GOTO 表规模与 LALR 同量级，远小于规范 LR(1)。
@@ -368,8 +368,8 @@ LR(1) 状态数 / ACTION 表项数 / GOTO 转移数）与 `[IELR 状态拆分]`�
 
 `%mode glr`（或 `--mode glr`）保留 ACTION 表单元里的**冲突候选**，运行时用
 图结构栈（GSS）把同一个输入位置上的多条路径一起探索：规则是「同时移进、同时
-归约」，能让歧义文法（例如 `example/glr_dangling_else.gram`、
-`example/english-clauses.gram` 与 `example/glr_expr.gram`）把**全部解释**都列出来，
+归约」，能让歧义文法（例如 `example/glr/glr_dangling_else.gram`、
+`example/english/english-clauses.gram` 与 `example/glr/glr_expr.gram`）把**全部解释**都列出来，
 而不是像 LR 那样靠优先级 /
 `%prec` 挑一条。
 
@@ -427,7 +427,7 @@ Earley 项集，直接处理左递归、空产生式和二义文法。`%mode cyk
 这两种模式沿用 GLR 结果运行时的限制：不支持 `error` 产生式与 `%destructor`。
 图表判定严格检查整段输入，不做 GLR 的删词恢复，因此也不支持 `%sync`；
 词法错误直接返回，语法判定失败返回 `STATUS_ERR_SYNTAX`。可用
-[`example/chart_nullable.gram`](../example/chart_nullable.gram) 检查空产生式、
+[`example/chart/chart_nullable.gram`](../example/chart/chart_nullable.gram) 检查空产生式、
 单元规则、长右部与左递归；英语歧义示例可用
 `--mode earley` 或 `--mode cyk` 覆盖文法里的 `%mode glr`，两种模式都返回两棵树。
 
@@ -443,7 +443,7 @@ Earley/CYK 的 C++17 / Rust 产物也暴露 GLR 实验增量入口，限制与 G
 决定**」的场合。
 
 ```text
-# example/dd_expr.gram（右递归 + 括号 / 加法 / 兜底三条产生式）
+# example/modes/dd_expr.gram（右递归 + 括号 / 加法 / 兜底三条产生式）
 %mode dd
 %tree
 %start expr
@@ -507,14 +507,14 @@ Python 档的产物自带**自绘 SVG** 的能力（只用标准库、不装第�
 **逐字相同**；白名单外的模式产物里连这些方法都没有（生成期决定）。
 
 ```sh
-# LALR(1) 档：语法树（example/pl0.gram，输入 x := 1 + 2 * 3 .）
+# LALR(1) 档：语法树（example/pl0/pl0.gram，输入 x := 1 + 2 * 3 .）
 python main.py --svg tree.svg --dot tree.dot
 
 # GLR 档：语法图（GSS + 各结果树）
 python main.py --svg graph.svg --dot graph.dot
 ```
 
-![LALR(1) 档的语法树（example/pl0.gram，输入 x := 1 + 2 * 3 .）](../image/python-tree-example.svg)
+![LALR(1) 档的语法树（example/pl0/pl0.gram，输入 x := 1 + 2 * 3 .）](../image/python-tree-example.svg)
 
 ![GLR 档的语法图：左边 GSS（金色高亮 = 被接受的节点），下面并排两条歧义路径的结果树](../image/python-syntax-graph-example.svg)
 
@@ -568,7 +568,7 @@ python main.py --svg graph.svg --dot graph.dot
 词法器遇到空白时先看「以空白 / `\b` 开头的固定字面量能不能在当前位置命中」：
 命中就停手交给词法匹配，否则按 `%space` 的集合跳过。所以旧文法（没声明空白
 Token）的跳空白逻辑与词法行为都不变。`%token regex` 的正则里要写 `\s`，`\b` 只在固定
-字面量里有这个含义。完整例子：`example/space_demo.gram`，规范见
+字面量里有这个含义。完整例子：`example/lexer/space_demo.gram`，规范见
 [`05-grammar.md`](05-grammar.md)。
 
 ### 覆盖内建 Token

@@ -170,7 +170,7 @@ C and C++17.
 In the artifacts, every piece of **code that comes from `.gram`** carries a pair of `#line` directives:
 
 ```c
-#line 10 "example/calc.gram"
+#line 10 "example/calculator/calc.gram"
     result.value = stack->values[...];
 #line 511 "parser.c"
 ```
@@ -189,7 +189,7 @@ the C `#line`:
 
 ```python
         if production == 3:
-            # 语法文件 example/calc.gram 行 10
+            # 语法文件 example/calculator/calc.gram 行 10
             result.value = values[0] + values[2]
             return STATUS_OK
 ```
@@ -260,7 +260,7 @@ at = engine.current_location()  # 当前 lookahead
 
 The acceptance cross-check: parse the same input successfully first and print the location of some node, then feed a
 counterexample that fails at **the same location**; the line and column in the error message must be exactly equal to
-`currentLocation()` / `current_location()`. `example/json.gram` is a ready-made `%tree` example (generate it with
+`currentLocation()` / `current_location()`. `example/data-formats/json.gram` is a ready-made `%tree` example (generate it with
 `--lang cpp17` / `--lang python` and read node locations with the snippets above).
 
 ### 1.6 Error Message Format (uniform across the six targets)
@@ -307,7 +307,7 @@ Rules and sources:
   truncated to the field capacity; the strings of the other five targets are not truncated. Typical messages (with 4
   expected tokens) are never truncated at the default value.
 
-A live comparison (`example/pl0.gram`, `%mode lalr` + `%tree`, the same wording across the six targets):
+A live comparison (`example/pl0/pl0.gram`, `%mode lalr` + `%tree`, the same wording across the six targets):
 
 ```text
 $ printf 'x := (1 + 2 .' | ./parser_demo
@@ -351,9 +351,9 @@ There are two ways to get it, and both yield **the very same text**:
 | `--report FILE` | saves the report as a separate UTF-8 file (word for word identical to what `--full-report` pastes) |
 
 ```sh
-HareParse example/calc.gram --out-dir out --lang c              # brief RESULT.md
-HareParse example/calc.gram --out-dir out --full-report         # RESULT.md carries the full report
-HareParse example/calc.gram --out-dir out --report calc-report.txt   # report as its own file
+HareParse example/calculator/calc.gram --out-dir out --lang c              # brief RESULT.md
+HareParse example/calculator/calc.gram --out-dir out --full-report         # RESULT.md carries the full report
+HareParse example/calculator/calc.gram --out-dir out --report calc-report.txt   # report as its own file
 ```
 
 The report content follows `--mode` (generating again with another mode produces a different analysis:
@@ -462,8 +462,8 @@ The three targets (C99 / C++17 / Python) share the same recovery strategy, with 
   stack should end here (the current token is in its FOLLOW set) or an item deeper down can take it → discard the token.
   Step 3 is precisely FOLLOW-set recovery;
   for how to write it see [`05-grammar.md` §3.1 / §3.2](../05-grammar.md#31-error-产生式yacc-风格的恢复锚点);
-  the three runnable examples are `example/error_recovery.gram`, `example/sync_recovery.gram` and
-  `example/ll_follow_recovery.gram`.
+  the three runnable examples are `example/recovery/error_recovery.gram`, `example/recovery/sync_recovery.gram` and
+  `example/recovery/ll_follow_recovery.gram`.
 
 **Artifact shape for LR(k) / LALR(k) (`%mode lrk` / `%mode lalrk`).** When k > 1 the ACTION table is split into two
 levels and three extra tables appear in the artifacts (C99's `s_ParserReduce` / `s_ParserLookaheadCode` /
@@ -774,7 +774,7 @@ Two things to keep in mind:
   those `pToken->value = …` lines are deleted wholesale — assigning an `int` to the union does not compile; generation
   prints a `警告：` notice about it.
 
-See `example/union_demo.gram` for a complete example: after generating and compiling (both the C99 and C++17 artifacts),
+See `example/directives/union_demo.gram` for a complete example: after generating and compiling (both the C99 and C++17 artifacts),
 feeding `1 + 2 * 3` / `(1 + 2) * 3` / `2 * 3 + 4 * 5` yields 7 / 9 / 26 respectively.
 
 ### 9.1 `%destructor`: Which Code Runs When a Semantic Value Is Discarded
@@ -830,7 +830,7 @@ Two conventions:
   accumulator slot rewritten for left-recursion does not record a symbol — that ownership has already been handed to
   the action under the identity "the previous round's result", and recording it would clean up twice.
 
-For a counting self-check see `example/destructor_demo.gram`: two `%destructor`s each add a counter, and feeding 4
+For a counting self-check see `example/directives/destructor_demo.gram`: two `%destructor`s each add a counter, and feeding 4
 groups of input prints "how many times cleanup ran", with identical output from the C and C++17 artifacts.
 
 ## 10. Python Output Artifacts (`--lang python`)
@@ -966,7 +966,7 @@ syntax tree, and when `result` is not `None` (which usually means semantic actio
 `解析结果: <repr>` is printed. Exit code 0 means parsing succeeded and 1 means it failed. When `%main` is present this
 whole block is replaced by the user body (the shell's `import parser` and the class-name alias `Parser` are kept).
 
-Example: `example/python_demo.gram` (`%class PyCalc` + LALR + Python actions).
+Example: `example/directives/python_demo.gram` (`%class PyCalc` + LALR + Python actions).
 
 ### 10.6 Where User Code Is Inserted: `%code` / `%epilogue` / `%main`
 
@@ -989,7 +989,7 @@ Each body is additionally preceded by a **line marker** comment `# 语法文件 
 pointed at match the C target's `#line` exactly (actions → the line where the action starts, `%code` / `%epilogue` /
 `%main` → the first line of the body).
 
-See `example/python_demo.gram` for an example (the action calls `py_value` defined in
+See `example/directives/python_demo.gram` for an example (the action calls `py_value` defined in
 `%code ... %endcode`).
 
 ## 11. Artifact Shape for Lexical Mode (`%mode lex`)
@@ -1053,7 +1053,7 @@ END          "END"        2:1
 ```
 
 The last line is the total token count; on a lexical error it prints
-`词法错误: code=… line=… column=… message=…` and exits with code 1. Example: `example/lexer_only.gram`.
+`词法错误: code=… line=… column=… message=…` and exits with code 1. Example: `example/lexer/lexer_only.gram`.
 
 C++17's public surface shares the names and style of the parse artifacts, except that `runText` / `run` become
 `tokenize`:
@@ -1177,7 +1177,7 @@ C# has no portable `#line` (`#line` can only change line numbers, not point at a
 inserted before and after each "code segment coming from the `.gram`":
 
 ```csharp
-            // 在 example/calc.gram 的第 10 行
+            // 在 example/calculator/calc.gram 的第 10 行
             result.value = values[0] + values[2];
             // 继续 Parser.cs 的正文
 ```
@@ -1209,7 +1209,7 @@ its analysis report, and `RESULT.md`.
 In one line:
 
 ```sh
-HareParse example/pl0.gram --out-dir out --lang gram     # 只要文法 + 报告
+HareParse example/pl0/pl0.gram --out-dir out --lang gram     # 只要文法 + 报告
 ls out                       # pl0.gram  pl0.analysis.md  RESULT.md
 ```
 
@@ -1255,7 +1255,7 @@ Rust semantic values are **copied by value** on the parse stack, so the semantic
 | `%union { ival: i32, dval: f64 }` | `pub struct ParserValue { pub ival: i32, pub dval: f64 }`, with `#[derive(Clone, Copy, Default, Debug)]` built in |
 
 **Members must be written the Rust way** (`ival: i32`), not as a C declaration (`int ival;`) —
-so C grammars such as `example/union_demo.gram` cannot produce Rust artifacts directly, and they are not listed in the
+so C grammars such as `example/directives/union_demo.gram` cannot produce Rust artifacts directly, and they are not listed in the
 smoke-test checklist. **Non-`Copy`** types such as `String` / `Vec<T>` / `Box<T>` are not applicable (compilation
 reports `the trait bound ... Copy ... is not satisfied`).
 

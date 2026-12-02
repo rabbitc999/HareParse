@@ -31,10 +31,19 @@ def command(args, *, cwd=ROOT, input_text=None, env=None):
     return result
 
 
+EXDIR = {
+    "chart_nullable": "chart",
+    "chart_value_csharp": "chart",
+    "english-clauses": "english",
+    "english-syntax": "english",
+    "glr_expr": "glr",
+}
+
+
 def build(grammar, mode, lang):
     out = ROOT / "tmp" / "chart-mode-tests" / f"{grammar}-{mode}-{lang}"
     out.mkdir(parents=True, exist_ok=True)
-    command([GENERATOR, ROOT / "example" / f"{grammar}.gram",
+    command([GENERATOR, ROOT / "example" / EXDIR[grammar] / f"{grammar}.gram",
              "--out-dir", out, "--lang", lang, "--mode", mode])
     if lang == "python":
         return [sys.executable, out / "main.py"], out
@@ -107,8 +116,8 @@ def main():
     langs = args.langs.split(",")
     if not GENERATOR.exists():
         parser.error(f"build the generator first: {GENERATOR}")
-    english_expected = (ROOT / "example" / "english-clauses.expected").read_text(encoding="utf-8")
-    nullable_expected = (ROOT / "example" / "chart_nullable.expected").read_text(encoding="utf-8")
+    english_expected = (ROOT / "example" / "english" / "english-clauses.expected").read_text(encoding="utf-8")
+    nullable_expected = (ROOT / "example" / "chart" / "chart_nullable.expected").read_text(encoding="utf-8")
     for mode in ("earley", "cyk"):
         for lang in langs:
             if lang not in ("python", "cpp17", "rust", "csharp", "go", "java", "js"):
@@ -134,7 +143,7 @@ def main():
                 raise AssertionError(f"semantic actions failed for {mode}: {output}")
         if "csharp" in langs:
             runner, cwd = build("chart_value_csharp", mode, "csharp")
-            value_expected = (ROOT / "example" / "chart_value_csharp.expected").read_text(encoding="utf-8")
+            value_expected = (ROOT / "example" / "chart" / "chart_value_csharp.expected").read_text(encoding="utf-8")
             check_output(runner, cwd, "2 + 3 * 4", "结果[1]: 20", exact=value_expected)
         if "go" in langs:
             runner, cwd = build("chart_value_csharp", mode, "go")

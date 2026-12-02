@@ -150,7 +150,7 @@ array members, bit-fields, and `const` pointers are all fine. Other rules:
 - To make all symbols share the same type, a one-line `%value_type` declaration suffices (see §2.1);
   `%union` is the advanced form for "one C type per symbol".
 - `%union` may reference types defined in the user `%code` (the generator appends the union after the user code);
-  see `example/union_demo.gram` for a complete example.
+  see `example/directives/union_demo.gram` for a complete example.
 - When `%union` is written, `ParserToken_T.value` itself is also `ParserValue_T`, and the lexer writes the lexeme directly
   into the corresponding member according to `%token <member>` (numbers write the parsed numeric value, while double-quoted
   strings, identifiers, and `%token regex` write the matched text), so the terminal's semantic value usually does not need
@@ -202,7 +202,7 @@ When it is called (the same rules as bison):
 The runtime calls `%destructor` only on slots that "really had a value written" (the LL semantic frame records which grammar
 symbol each slot belongs to), so it never runs code such as `free` on uninitialized slots.
 
-For a complete example (with a counter self-check) see `example/destructor_demo.gram`; for the artifact forms see
+For a complete example (with a counter self-check) see `example/directives/destructor_demo.gram`; for the artifact forms see
 [`08-generated-code.md`](../08-generated-code.md) §9.1.
 
 ### `%if` / `%elif` / `%else` / `%endif`: Conditional Compilation
@@ -273,7 +273,7 @@ A few more conventions:
 - Variable names are **case-sensitive** (`DEBUG` and `debug` are two different variables); a variable that cannot be referenced is false and raises no error;
 - The code that does not enter the artifact because its condition is false is also invisible to the C compiler on error — this is normal for "scenario-based trimming".
 
-Example: `example/if_demo.gram`. If you only want to see the preprocessing result, add
+Example: `example/directives/if_demo.gram`. If you only want to see the preprocessing result, add
 `--preprocess-only` (it generates no artifacts and prints the processed text and the line-number mapping).
 
 ### `%code` … `%endcode`: User Code Blocks
@@ -302,7 +302,7 @@ Rules:
 
 Declarations, `typedef`s, macros, and `static inline` functions can be placed here; for non-`inline`
 function definitions use `%epilogue` (`parser_user.h` is included by several `.c` files, and duplicate definitions will blow up at link time).
-Example: `example/code_demo.gram`.
+Example: `example/directives/code_demo.gram`.
 
 ### `%namespace`: Namespace and File Name Prefix for C++17 Artifacts
 
@@ -338,7 +338,7 @@ Rules:
 Its purpose is multi-instance coexistence: when two generator artifacts are linked together under C++, the namespace and file names no longer
 collide (for details and caveats, see the "Replacing the Namespace and File Name Prefix" section of
 [`13-languages-and-products.md`](../13-languages-and-products.md). Example:
-`example/namespace_demo.gram`.
+`example/directives/namespace_demo.gram`.
 
 ### `%class`: The Parser Class Name of the Python Artifacts (`--lang python`)
 
@@ -386,7 +386,7 @@ All other directives work: `%mode` (all sixteen are supported), `%start`, `%defi
 `%token regex` / `%identifier`, `%tree`, `%sync`, `error` productions and
 `yyerrok` / `yyclearin`, `%max_*`, `%expect`, `%left` /
 `%right` / `%nonassoc` / `%prec`, `%teach`, `%mermaid`, `%copy`, `%if`,
-`%main` / `%epilogue`, `%lookahead`. Example: `example/python_demo.gram`.
+`%main` / `%epilogue`, `%lookahead`. Example: `example/directives/python_demo.gram`.
 
 ### `%package` / `%import` / `%class_body`: Exclusive to the C#, Rust, and Go Artifacts
 
@@ -472,17 +472,17 @@ only one physical lower bound of "error out if the encoding does not fit":
 
 `lrk` / `lalrk` / `slrk` are all bottom-up, deciding the reduction from the k-tuple lookahead (the three share one
 table and runtime), while `llk` is top-down, deciding which production to expand from k tokens. **SLR(k) is strictly weaker than
-LR(k)**: when reducing it looks only at the left-hand side's FOLLOW_k, not the context — on `example/lrk_demo.gram`,
+LR(k)**: when reducing it looks only at the left-hand side's FOLLOW_k, not the context — on `example/modes/lrk_demo.gram`,
 SLR(1) / SLR(2) / SLR(3) all have 2 conflicts, while LR(2) has 0 (FOLLOW_k(X) and FOLLOW_k(Y)
 happen to be equal, so lengthening k does not separate them).
 
 **LL(0).** Zero lookahead symbols yield no choice information, so `M[A, ε]` can have only one production:
 an LL(0) grammar is exactly "each non-terminal has exactly one production", and the whole language has just one string. It is
 the starting point of the chain LL(1) ⊆ LL(2) ⊆ …, and can be written as `%mode LL(0)` / `%mode ll0` /
-`%lookahead 0` (with the LL family); see `example/ll0_demo.gram` for an example.
+`%lookahead 0` (with the LL family); see `example/modes/ll0_demo.gram` for an example.
 
 When it is worth using: grammars where **LALR(1) has conflicts but LR(k) does not**. The classic example is
-`example/lrk_demo.gram` (`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`):
+`example/modes/lrk_demo.gram` (`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`):
 
 | Mode | Unresolved conflicts |
 | --- | --- |
@@ -493,7 +493,7 @@ When it is worth using: grammars where **LALR(1) has conflicts but LR(k) does no
 
 The last row is worth remembering: **LALR(k) is strictly weaker than LR(k)**. The discrimination lost by merging like states
 cannot be recovered by lengthening k — that information was gone the moment they were merged. To fix it, do not merge states (`lrk`), or let IELR
-split them as needed (`ielr`); the top-down route can try `llk` (example `example/llk_demo.gram`: a
+split them as needed (`ielr`); the top-down route can try `llk` (example `example/modes/llk_demo.gram`: a
 LL(2) rather than LL(1) grammar). For the analysis-layer construction see [`06-analysis.md`](../06-analysis.md)
 §2.12 / §2.13, and for the extra table layer in the artifacts see [`07-codegen.md`](../07-codegen.md).
 
@@ -650,7 +650,7 @@ Rule details:
   `Parser_RunText("a\nb\n", &result)` / `engine.runText("a\nb\n", &result)` /
   `engine.run_text("a\nb\n")`.
 
-For a complete example see `example/space_demo.gram` (paired with [`09-examples.md`](../09-examples.md).
+For a complete example see `example/lexer/space_demo.gram` (paired with [`09-examples.md`](../09-examples.md).
 
 ### Lexer post-processing and placeholder tokens
 
@@ -799,7 +799,7 @@ and you should not add a `regex` column to the CSV.
 1.csv:5:2: 第 2 列（字面量）不能为空
 1.csv:7:1: 第 1 列（Token 名）不能为空
 1.csv:5:2: 别名 "x" 已被 token A 使用，不能重复分配给 token B（首次出现于 2.csv:3:2）
-example/calc.gram:8:1: 找不到 CSV 文件 1.csv
+example/calculator/calc.gram:8:1: 找不到 CSV 文件 1.csv
 ```
 
 Errors inside a CSV use a **path relative to the `.gram` directory**; errors in the `%token … include` line itself
@@ -815,7 +815,7 @@ Errors inside a CSV use a **path relative to the `.gram` directory**; errors in 
 - **Not implemented**: `%commit include` / `%trivia include` / `%identifier include`,
   externalizing the whole token table as CSV, a regex column in the CSV, and the "create a new token" semantics for aliases.
 
-Example: `example/token_dict_demo.gram` (including a token with an `<ival>` member, a comparison row not imported from the CSV,
+Example: `example/lexer/token_dict_demo.gram` (including a token with an `<ival>` member, a comparison row not imported from the CSV,
 and column-3 / column-4 noise).
 
 ### `%commit`: Collecting Recognized-but-Not-Parsed Text into a Container
@@ -857,7 +857,7 @@ Grammar-layer parsing rules:
   ownership details see
   [`13-languages-and-products.md`](../13-languages-and-products.md).
 
-For a complete example see `example/commit_demo.gram`.
+For a complete example see `example/lexer/commit_demo.gram`.
 
 #### Writing "Discard on Match" as `%trivia`
 
@@ -873,7 +873,7 @@ so new grammars are advised to write:
 
 The two share one and the same "lexical declaration order", so they are fully consistent with the longest-match and
 equal-length-earlier-declaration-wins rules of `%token` / `%commit`; a `%trivia` pattern likewise cannot duplicate a `%token`.
-In `example/commit_demo.gram` one of each is kept (`%commit skip "@[A-Za-z]+"`
+In `example/lexer/commit_demo.gram` one of each is kept (`%commit skip "@[A-Za-z]+"`
 and `%trivia "#[A-Za-z]+"`); changing the `%trivia` line to `%commit skip` and regenerating
 produces byte-for-byte identical artifacts and run results.
 
@@ -901,8 +901,8 @@ See [the compatibility report](../20-regex-compatibility.md) for actual engine s
 | Standalone compilation units (your own `.c` / `.h`) | `%copy` (copied into the artifact directory and added to Makefile / CMakeLists) |
 
 A counterexample: cramming a non-`inline` function definition into `%code` — `parser_user.h` is included by several `.c`
-files, which at link time means multiple duplicate definitions. For positive examples see `example/epilogue_demo.gram` (declared in
-`%code`, implemented in `%epilogue`, called from an action) and `example/main_demo.gram`.
+files, which at link time means multiple duplicate definitions. For positive examples see `example/directives/epilogue_demo.gram` (declared in
+`%code`, implemented in `%epilogue`, called from an action) and `example/directives/main_demo.gram`.
 
 ## 3. Semantic Actions
 
@@ -1042,7 +1042,7 @@ match order afterwards (longest match first, and equal length by order):
    hitting `VARIABLE`; when a keyword table is present, keywords are looked up first
 
 The meaning of the keyword boundary check: the fixed literal `"b"` does not match when immediately followed by a letter/digit/underscore,
-so `"bc"` is not split into `b` + `c`, and must be written as `"b c"` (see `example/or_branch.gram`).
+so `"bc"` is not split into `b` + `c`, and must be written as `"b c"` (see `example/calculator/or_branch.gram`).
 
 After a fixed literal matches, the lexeme is written into `pToken->pName`, so `%tree` shows
 `COLON(:)` rather than `COLON(COLON)`.
@@ -1057,7 +1057,7 @@ After a fixed literal matches, the lexeme is written into `pToken->pName`, so `%
   `def[...]` / `delete[...]` (variable definition and deletion), `$n.int32` (the built-in scalar type field), and
   `max(...)` (a built-in function) — writing any of them is an error at generation time, suggesting「请在 `%code` 里用 C
   自己实现」. The semantic value has only one kind, `custom` (`%value_type` / `%union`, see §2 and §3);
-  for semantics such as a variable table, write it yourself in C in `%code` / `%epilogue`; see `example/calc.gram`.
+  for semantics such as a variable table, write it yourself in C in `%code` / `%epilogue`; see `example/calculator/calc.gram`.
 - `%space` may be declared only once, and its argument may only be whitespace characters (space / `\t` / `\n` / `\v` / `\f` /
   `\r`) or `\b` (standing for all whitespace); any other character is a direct error; `%space ""` is a valid
   "skip not a single whitespace".
@@ -1156,7 +1156,7 @@ production** (other modes must have rules, otherwise they report「没有找到�
 - The token lexemes handed out by C / C++17 point into an internal reused buffer and are valid only until the next token is taken;
   on the Python / C# side they are ordinary strings (nothing to worry about).
 
-Example: `example/lexer_only.gram` (only lexer declarations, no productions).
+Example: `example/lexer/lexer_only.gram` (only lexer declarations, no productions).
 
 ## 7. Related Implementation
 

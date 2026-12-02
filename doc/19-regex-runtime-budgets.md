@@ -112,4 +112,4 @@ sh ci/run.sh
 
 回归覆盖所有预算维度、取消检查、零宽结果区分、负前瞻传播、长反向引用、107 处分配/扩容失败注入及工作内存释放。生成产物验证 C 的 DFA、C/C++ 的有序与 Unicode 路径、短 Token 不遮蔽资源失败、首个 Token 后出错的位置、运行时分配失败、递归下降的致命失败传播，以及增量失败失效与重试。专项已接入统一 CI。
 
-`example/regex_budget.gram` 展示 `%cpp_lexer vm` 与 Unicode、前瞻、反向引用的组合。其他性能优化、统一兼容性报告和词法状态是后续独立工作，不由此预算 API 隐式提供。
+`example/regex/regex_budget.gram` 展示 `%cpp_lexer vm` 与 Unicode、前瞻、反向引用的组合。其他性能优化、统一兼容性报告和词法状态是后续独立工作，不由此预算 API 隐式提供。

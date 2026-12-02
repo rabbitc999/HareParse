@@ -206,7 +206,7 @@ def main():
                                 cwd=ROOT, capture_output=True)
         assert result.returncode == 1 and not (work / "bad-unicode").exists()
     target = OUT / "example"
-    run([generator, ROOT / "example/regex_budget.gram", "--out-dir", target])
+    run([generator, ROOT / "example/regex/regex_budget.gram", "--out-dir", target])
     binary = target / ("demo" + EXE)
     run(["g++", "-std=c++17", "-I", target, target / "lexer.cpp", target / "main.cpp", "-o", binary])
     result = run([binary], "word-word;")

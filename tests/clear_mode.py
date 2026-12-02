@@ -32,7 +32,7 @@ def command(args, *, succeeds=True):
 
 def generate(out, lang):
     command([
-        GENERATOR, ROOT / "example" / "ll0_demo.gram",
+        GENERATOR, ROOT / "example" / "modes" / "ll0_demo.gram",
         "--out-dir", out, "--lang", lang, "--mode", "ll0",
     ])
 
@@ -83,7 +83,7 @@ def main():
 
         command([GENERATOR, "clear", "--out-dir", WORK / "missing"])
         command([
-            GENERATOR, ROOT / "example" / "ll0_demo.gram",
+            GENERATOR, ROOT / "example" / "modes" / "ll0_demo.gram",
             "--mode", "clear", "--out-dir", out,
         ], succeeds=False)
         command([
