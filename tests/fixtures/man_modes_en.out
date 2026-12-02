@@ -1,0 +1,20 @@
+Modes  (16)
+
+  ll0     
+  ll1     
+  llk     
+  lr0     
+  slr     
+  slrk    
+  lalr    
+  lalrk   
+  lr1     
+  lrk     
+  ielr    
+  glr     
+  earley  
+  cyk     
+  dd      
+  lex     
+
+Usage: <EXE> man lalr

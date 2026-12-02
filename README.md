@@ -61,13 +61,26 @@ LL(1) 示例见 [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram)。
 
 | 位置 | 内容 |
 | --- | --- |
-| [`src/`](src/) | 生成器本体（Rust）：文法读取、各模式前端、代码发射、诊断与报告 |
+| [`src/`](src/) | 生成器本体（Rust）：文法读取、各模式前端、代码发射、诊断与报告；`src/lsp/` 是内嵌的文法文件语言服务器 |
 | [`templates/`](templates/) | 各目标语言的产物模板（构建期由 `include_str!` 内联） |
 | [`example/`](example/) | 示例文法与预期产物 |
-| [`vscode/`](vscode/README.md) | 文法定义文件（`.gram`）的编辑器支持（高亮、补全、诊断） |
+| [`vscode/`](vscode/README.md) | 文法文件的编辑器支持（高亮、补全、诊断），语言服务器走内嵌的 `HareParse lsp` |
 | `library/` | 与生成器并列的通用库（各库各有 README）；`library/transfer` 可把四元式降为目标机代码 |
 
 实现细节见[架构文档](doc/03-architecture.md)，模式与后端的取舍见[支持矩阵](doc/14-language-mode-support.md)。
+
+## 内嵌语言服务器
+
+同一个可执行文件也是文法文件的语言服务器，VS Code 扩展直接用它：
+
+```sh
+HareParse lsp --stdio           # 编辑器用法：Content-Length 帧 + JSON-RPC
+HareParse lsp --check 文法文件   # 一次性校验，输出 文件:行:列: 级别: 消息
+```
+
+诊断、悬停、补全、跳转定义、文档大纲、语义高亮、保守格式化与快速修复都在里面，
+另有 `gram/symbolIndex` 供工作区重命名。实现在 [`src/lsp/`](src/lsp/)，
+编辑器接入说明见 [`library/lsp/README.md`](library/lsp/README.md)。
 
 ## 构建
 

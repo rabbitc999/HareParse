@@ -1,0 +1,31 @@
+[状态机图示] 文法自动机（SLR(1) 状态机）
+```mermaid
+flowchart LR
+    %% 图例：蓝=可移进 黄=可归约 绿=接受 红=未消解冲突；边上写 GOTO 的是非终结符转移
+    START(["开始"]) --> I0
+    I0["I0（开始）<br/>#91;__slr_start -> . s#93;<br/>#91;a -> . a PLUS NUM#93;<br/>#91;a -> . NUM#93;<br/>#91;s -> . a#93;<br/>动作：移进 NUM"]
+    I1["I1（接受）<br/>#91;__slr_start -> s .#93;<br/>动作：接受 END"]
+    I2["I2<br/>#91;a -> a . PLUS NUM#93;<br/>#91;s -> a .#93;<br/>动作：移进 PLUS；归约 P3"]
+    I3["I3<br/>#91;a -> NUM .#93;<br/>动作：归约 P2"]
+    I4["I4<br/>#91;a -> a PLUS . NUM#93;<br/>动作：移进 NUM"]
+    I5["I5<br/>#91;a -> a PLUS NUM .#93;<br/>动作：归约 P1"]
+    I1 --> ACCEPT(["接受"])
+    I0 -->|"NUM"| I3
+    I0 -->|"a #40;GOTO#41;"| I2
+    I0 -->|"s #40;GOTO#41;"| I1
+    I2 -->|"PLUS"| I4
+    I4 -->|"NUM"| I5
+    classDef shiftState fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef reduceState fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef conflictState fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef plainState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class I0 shiftState
+    class I1 acceptState
+    class I2 reduceState
+    class I3 reduceState
+    class I4 shiftState
+    class I5 reduceState
+```
+
+解析完成，解析详情参考 <OUT>\RESULT.md

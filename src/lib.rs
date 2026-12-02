@@ -28,6 +28,7 @@ pub mod i18n;
 pub mod i18n_messages;
 pub mod grammar_loader;
 pub mod grammar_parser;
+pub mod lsp;
 pub mod preprocessor;
 pub mod project;
 pub mod code_gen_python;

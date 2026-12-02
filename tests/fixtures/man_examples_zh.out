@@ -1,0 +1,50 @@
+示例文法  (48)
+
+  language-subsets/c89_subset    c,cpp17,python,csharp,rust,go     输入：int f(void) { return 1; }
+  calculator/calc                c,cpp17                           输入：1+2*3
+  directives/prefix_demo         c                                 输入：1
+  calculator/calc_branch         c,cpp17                           输入：-2^2
+  calculator/calc_prec           c,cpp17                           输入：2+3*4
+  directives/code_demo           c,cpp17                           输入：1+2*3
+  lexer/commit_demo              c,cpp17,python,csharp,rust,go     输入：/* c1 */ 1+2 0x1F @tag #tag // c2
+  lexer/alias_demo               c,cpp17,python,csharp,rust,go     
+  directives/custom_tree         c,cpp17,python                    输入：a + b * c
+  directives/destructor_demo     c,cpp17                           输入：1+2; 3 4;
+  modes/dd_expr                  c,cpp17,python,csharp,rust,go,java,js输入：1 + 2
+  english/english-clauses        cpp17,python,csharp,rust,go       输入：the man saw the girl with the telescope
+  english/english-syntax         cpp17,python,csharp,rust          输入：the teacher made the student happy
+  chart/chart_nullable           cpp17,python,csharp,rust,go,java,js输入：a b c b b
+  chart/chart_value_csharp       csharp                            输入：2 + 3 * 4
+  directives/epilogue_demo       c,cpp17                           输入：1+2*3
+  directives/include_demo        c,cpp17                           输入：1+2*3
+  recovery/error_recovery        c,cpp17                           输入：1+2; 3;
+  modes/ielr_demo                c,cpp17                           输入：int a : int ,
+  modes/ielr_split               c,cpp17                           输入：a c d
+  directives/if_demo             c,cpp17                           输入：1+2*3
+  data-formats/ini               c,cpp17,python,csharp,rust,go     输入：[server] host = localhost port = 8080
+  glr/glr_dangling_else          cpp17,python,csharp,rust,go       输入：if cond then if cond then other else other
+  glr/glr_expr                   cpp17                             输入：2 + 3 * 4
+  glr/glr_recovery               cpp17                             输入：1 + + 2 ; 3 ;
+  data-formats/json              c,cpp17,python,csharp,rust,go     输入：{"a": [1,2]}
+  lexer/lex_demo                 c,cpp17                           输入：begin x := 1.5 end
+  lexer/lexer_only               c,cpp17,python                    输入：a + 12 if 3.5 (x)
+  directives/line_demo           c,cpp17                           输入：1+2*3
+  modes/ll0_demo                 c,cpp17,python,csharp,rust,go     输入：a b
+  modes/llk_demo                 c,cpp17,python,csharp,rust,go     输入：a b c
+  recovery/ll_follow_recovery    c,cpp17                           输入：1 + 2 ; 3 ;
+  calculator/logic               c,cpp17                           输入：true && !false || 0
+  modes/lr0                      c,cpp17                           输入：a b
+  modes/lrk_demo                 c,cpp17,python,csharp,rust,go     输入：a b c d
+  directives/main_demo           c,cpp17                           输入：1+2*3
+  mini-lang/mini_lang            c,cpp17,python,csharp,rust,go     输入：let a = 1 + 2 * 3; print a;
+  directives/namespace_demo      cpp17                             输入：1+2*3
+  calculator/or_branch           c,cpp17                           输入：a or b
+  pl0/pl0                        c,cpp17,python,csharp,rust,go     输入：x := 1 + 2 * 3 .
+  pl0/pl0_ll1                    c,cpp17,python,csharp,rust,go     输入：x := 1 + 2 * 3 .
+  directives/python_demo         python                            输入：1+2*3
+  lexer/space_demo               c,cpp17,python,csharp,rust,go     输入：a b
+  recovery/sync_recovery         c,cpp17                           输入：1 + + 2 ; 3
+  lexer/token_dict_demo          c,cpp17                           输入：let num2 + num3 manual_b
+  directives/union_demo          c,cpp17                           输入：1 + 2 * 3
+  regex/regex_budget             cpp17                             
+  language-subsets/cpp11_subset  cpp17                             

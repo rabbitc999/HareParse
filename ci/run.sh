@@ -36,6 +36,31 @@ cargo build --release
 echo "== cargo test =="
 cargo test
 
+# 语言服务器内嵌在生成器里，所以这一段的冒烟测试要真的把 `HareParse lsp` 拉起来：
+# 单元测试覆盖模型与协议分派，这里覆盖「进程 + Content-Length 帧 + 退出码」。
+#
+# Windows 上 `python3` 常常只是个「去商店装 Python」的转发器，退出码不一定非零，
+# 所以这里真的执行一段代码来判断解释器可用，而不是 `command -v`。
+python=""
+for candidate in python3 python; do
+    if "$candidate" -c "import sys" >/dev/null 2>&1; then
+        python="$candidate"
+        break
+    fi
+done
+
+if [ -n "$python" ]; then
+    echo "== HareParse lsp 冒烟（$python）=="
+    bin=target/release/HareParse
+    [ -f "$bin.exe" ] && bin="$bin.exe"
+    "$python" library/lsp/examples/client.py "$bin" library/lsp/examples/sample.gram \
+        --subcommand lsp
+    "$python" library/lsp/examples/client.py "$bin" library/lsp/examples/sample_broken.gram \
+        --subcommand lsp --expect-errors
+else
+    echo "== HareParse lsp 冒烟：跳过（找不到能用的 python3 / python）=="
+fi
+
 if [ "$lint" = 1 ]; then
     echo "== cargo clippy =="
     cargo clippy --all-targets

@@ -65,6 +65,13 @@ Thumbs.db
 *.tmp
 *.log
 
+# ---- 对拍基线例外 ----
+# 上面两节按「生成产物」与「编译产物」的**文件名**忽略，但 `tests/fixtures/` 下正是
+# 这些名字的期望产物与标准输出基线（`pj_*/parser.c`、`pj_*/RESULT.md`、`cli_*.out` …），
+# 必须入库：少了它们 CI 上只剩半套 fixture，测试会以「文件集合不一致」直接红。
+# gitignore 的规则后写的优先，所以这条必须放在上面那些名字之后。
+!tests/fixtures/**
+
 # VS Code 插件的 F5 调试配置要进仓库（上面的 .vscode/ 规则会忽略它们）
 !/.vscode/
 !/.vscode/launch.json

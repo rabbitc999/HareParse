@@ -1,20 +1,48 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""最小的 LSP 客户端：用真实的 Content-Length 帧驱动 lsp-server。
+"""最小的 LSP 客户端：用真实的 Content-Length 帧驱动语言服务器。
 
 用法：
-    python examples/client.py <lsp-server 可执行文件> <gram 文件>
+    python client.py <可执行文件> <gram 文件> [--subcommand lsp] [--expect-errors]
+
+语言服务器内嵌在生成器里，所以要带 `--subcommand lsp`：
+
+    python client.py build/bin/HareParse.exe sample.gram --subcommand lsp
 
 它会依次发 initialize / initialized / didOpen，打印诊断数量与首条诊断，
 再发 hover / completion / definition / documentSymbol / semanticTokens /
 formatting / codeAction 并打印摘要，最后 shutdown / exit。
 
-返回码：0 正常；1 参数或协议问题；2 干净示例里出现了 error 级诊断。
+返回码：0 正常；1 参数或协议问题；2 干净示例里出现了 error 级诊断
+（加 --expect-errors 时反过来：没有 error 才算失败）。
 """
 import json
 import os
 import subprocess
 import sys
+
+
+def parse_arguments(argv):
+    subcommand = []
+    expect_errors = False
+    positional = []
+    index = 0
+    while index < len(argv):
+        argument = argv[index]
+        if argument == "--expect-errors":
+            expect_errors = True
+        elif argument == "--subcommand":
+            index += 1
+            if index >= len(argv):
+                raise SystemExit("--subcommand 后面要跟子命令名，例如 lsp")
+            subcommand = [argv[index]]
+        elif argument in ("-h", "--help"):
+            print(__doc__)
+            raise SystemExit(0)
+        else:
+            positional.append(argument)
+        index += 1
+    return subcommand, expect_errors, positional
 
 
 def send(proc, payload):
@@ -50,19 +78,20 @@ def request(proc, ident, method, params=None):
 
 
 def main():
-    if len(sys.argv) < 3:
+    subcommand, expect_errors, positional = parse_arguments(sys.argv[1:])
+    if len(positional) < 1:
         print(__doc__)
         return 1
-    expect_errors = "--expect-errors" in sys.argv[3:]
-    server, path = sys.argv[1], sys.argv[2]
+    server = positional[0]
+    path = positional[1] if len(positional) > 1 else "sample.gram"
     if not os.path.exists(server) and os.path.exists(server + ".exe"):
-        server += ".exe"  # Windows 上 MinGW 会补 .exe
+        server += ".exe"  # Windows 上 MinGW / MSVC 会补 .exe
     if not os.path.exists(server):
-        print("找不到 lsp-server：%s（先跑 make）" % server)
+        print("找不到可执行文件：%s（先跑 sh build.sh）" % server)
         return 1
     text = open(path, encoding="utf-8").read()
     uri = "file:///" + os.path.abspath(path).replace("\\", "/")
-    proc = subprocess.Popen([server, "--stdio"], stdin=subprocess.PIPE,
+    proc = subprocess.Popen([server, *subcommand, "--stdio"], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         init = request(proc, 1, "initialize", {"capabilities": {}})

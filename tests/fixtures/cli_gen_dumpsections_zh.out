@@ -1,0 +1,11 @@
+[%epilogue] 有
+int my_helper(void) { return 7; }
+[%main] 共 1 段
+--- %main #1（第 21 行）---
+  printf("%d\n", 0);
+[%union] 第 4 行
+[%code] 共 1 块: 12
+[动作行号]
+  a[0] 第 16 行
+  a[1] 第 17 行
+  s[0] 第 15 行

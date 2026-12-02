@@ -68,14 +68,27 @@ regression commands, and [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram) for an
 
 | Location | Contents |
 | --- | --- |
-| [`src/`](src/) | The generator itself (Rust): grammar loading, per-mode front ends, code emission, diagnostics and reports |
+| [`src/`](src/) | The generator itself (Rust): grammar loading, per-mode front ends, code emission, diagnostics and reports; `src/lsp/` is the embedded language server for grammar files |
 | [`templates/`](templates/) | Output templates per target language (inlined at build time via `include_str!`) |
 | [`example/`](example/) | Example grammars and expected output |
-| [`vscode/`](vscode/README.md) | Editor support for grammar definition files (`.gram`): highlighting, completion, diagnostics |
+| [`vscode/`](vscode/README.md) | Editor support for grammar files (highlighting, completion, diagnostics); the language server is the embedded `HareParse lsp` |
 | `library/` | General libraries alongside the generator (each with its own README); `library/transfer` lowers quadruples to target-machine code |
 
 For implementation details see the [architecture document](doc/03-architecture.md); for the trade-offs
 between modes and backends see the [support matrix](doc/14-language-mode-support.md).
+
+## Embedded language server
+
+The same executable is also the language server for grammar files; the VS Code extension uses it directly:
+
+```sh
+HareParse lsp --stdio           # editor use: Content-Length framing + JSON-RPC
+HareParse lsp --check FILE      # one-shot validation, prints FILE:line:col: level: message
+```
+
+Diagnostics, hover, completion, go-to-definition, document symbols, semantic highlighting, conservative
+formatting and quick fixes all live there, plus `gram/symbolIndex` for workspace rename. The implementation
+is in [`src/lsp/`](src/lsp/); editor wiring is described in [`library/lsp/README.md`](library/lsp/README.md).
 
 ## Build
 

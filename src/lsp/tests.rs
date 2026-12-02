@@ -1,0 +1,622 @@
+//! 语言服务器的单元测试：LSP 帧、文法分析（诊断 / 悬停 / 补全 / 跳转 / 大纲 /
+//! 语义高亮 / 格式化 / 快速修复）与一次完整的服务器会话。
+//!
+//! 每一条都是 C++ 版 `test_lsp.cpp` 的对应用例，回归点在注释里写明——改文法模型
+//! 时先看这些断言，别把老毛病改回来。
+
+use super::grammar::GrammarDocument;
+use super::server::{frame_message, read_message, Server};
+use super::types::{Position, Severity};
+
+const CLEAN_GRAMMAR: &str = r#"/* 计算器（测试用） */
+%mode lalr
+%value_type double
+
+%define NUMBER "[0-9]+"
+%define PLUS "+"
+%define STAR "*"
+%token SEMI
+%left PLUS
+%left STAR
+%start expr
+
+expr := expr PLUS term { $$ = $1 + $3; }
+      | term { $$ = $1; };
+
+term := term STAR NUMBER { $$ = $1 * $3; }
+      | NUMBER { $$ = $1; }
+      | SEMI { $$ = 0; };
+"#;
+
+const BROKEN_GRAMMAR: &str = r#"%mode nope
+%frobnicate 1
+%sync NOSUCH
+
+expr := expr PLUS term;
+expr := term;
+term := MISSING;
+term := term STAR { $$ = $1;
+"#;
+
+/// 段标记与 C99 前缀：`%code` / `%class_body` 的结束标记会被单独扫成一个指令
+/// token，所以指令表里必须有它们，否则编辑器会误报 unknown-directive。
+const SECTION_GRAMMAR: &str = r#"%mode lalr
+%lang c
+%prefix Demo
+%value_type int
+
+%code
+static int demo_helper(void) { return 1; }
+%endcode
+
+%class_body
+static int class_helper(void) { return 2; }
+%endbody
+
+%token NUMBER "[0-9]+"
+%start expr
+
+expr := NUMBER { $$ = $1; };
+"#;
+
+/// `%token NAME include "表.csv"`：CSV 别名表只追加字面量别名，**不新建 Token**。
+/// 回归点：`include` / `alias` 曾被当成 Token 名，于是报出假的 unused-token。
+const TOKEN_INCLUDE_GRAMMAR: &str = r#"%mode lalr
+%value_type int
+%token A include "kw.csv"
+%token <ival> NUM include "numbers.csv" alias "数字"
+%token X "x" alias "艾克斯"
+%start expr
+expr := A NUM X { $$ = $1; };
+"#;
+
+/// 一条恰好叫 include 的规则：同理不能因为名字撞上关键字就被当成关键字。
+const INCLUDE_AS_RULE: &str = r#"%mode lalr
+%token A "a"
+%start include
+include := A { $$ = $1; };
+"#;
+
+/// GLR 与递归下降（dd）是后加的模式，`%glr_max_results` 也是后加的指令：
+/// 三者都必须进「已知值 / 指令表」，否则编辑器会把 `%mode glr` 报成未知取值。
+const GLR_GRAMMAR: &str = "%mode glr\n%glr_max_results 8\n%start expr\n\nexpr := expr PLUS expr;\nexpr := NUMBER;\n";
+
+const DD_GRAMMAR: &str = "%mode dd\n%start expr\n\nexpr := NUMBER PLUS expr;\nexpr := NUMBER;\n";
+
+/// 统计某级别的诊断条数。
+fn count_severity(doc: &GrammarDocument, severity: Severity) -> usize {
+    doc.diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == severity)
+        .count()
+}
+
+/// 诊断里是否出现过这个短码。
+fn has_code(doc: &GrammarDocument, code: &str) -> bool {
+    doc.diagnostics().iter().any(|diagnostic| diagnostic.code == code)
+}
+
+/// 在本文里找第 `occurrence` 次出现的子串，返回它的 0 基位置（找不到返回 0,0）。
+///
+/// 断言里不写死列号，文法里挪个空格测试也不该红。
+fn find_text(text: &str, needle: &str, occurrence: usize) -> Position {
+    let mut from = 0usize;
+    let mut offset = None;
+    for _ in 0..occurrence {
+        match text[from..].find(needle) {
+            Some(index) => {
+                offset = Some(from + index);
+                from += index + 1;
+            }
+            None => return Position::new(0, 0),
+        }
+    }
+    let offset = offset.unwrap_or(0);
+    let line = text[..offset].matches('\n').count();
+    let line_start = text[..offset].rfind('\n').map(|index| index + 1).unwrap_or(0);
+    Position::new(line, offset - line_start)
+}
+
+/// 某个位置上的语义高亮类型（没有命中返回空串）。
+fn semantic_type_at(doc: &GrammarDocument, position: Position) -> String {
+    for token in doc.semantic_tokens() {
+        if token.range.contains(position) {
+            return token.type_name.clone();
+        }
+    }
+    String::new()
+}
+
+/// 某条补全候选是否存在。
+fn has_label(items: &[super::types::CompletionItem], label: &str) -> bool {
+    items.iter().any(|item| item.label == label)
+}
+
+#[test]
+fn frames_messages_with_content_length() {
+    let payload = "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}";
+    let framed = frame_message(payload);
+    assert!(framed.starts_with("Content-Length: "));
+    let mut input = std::io::Cursor::new(framed);
+    let read = read_message(&mut input).expect("读帧失败").expect("应当是完整的一帧");
+    assert_eq!(read, payload);
+
+    // 空流表示「没有更多报文」，不是错误。
+    let mut empty = std::io::Cursor::new(String::new());
+    assert!(read_message(&mut empty).expect("不该报错").is_none());
+
+    // 长度对不上要报错，否则后面的帧会错位。
+    let mut truncated = std::io::Cursor::new("Content-Length: 20\r\n\r\n{}");
+    assert!(read_message(&mut truncated).is_err());
+}
+
+#[test]
+fn clean_grammar_has_no_errors() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(CLEAN_GRAMMAR);
+
+    for diagnostic in doc.diagnostics() {
+        assert_ne!(
+            diagnostic.severity,
+            Severity::Error,
+            "意外诊断：{}",
+            diagnostic.message
+        );
+    }
+    assert_eq!(doc.tokens().len(), 4); // NUMBER / PLUS / STAR / SEMI
+    assert_eq!(doc.rules().len(), 2); // expr / term
+    assert_eq!(doc.rules()[0].alternatives, 2);
+    assert_eq!(doc.rules()[1].alternatives, 3);
+    assert!(doc.symbols().len() > 6);
+    assert!(!doc.semantic_tokens().is_empty());
+    assert!(!doc.format().is_empty());
+    // 格式化要幂等：编辑器里按一次格式化之后不该再变。
+    assert_eq!(doc.format(), doc.format());
+
+    // 悬停：`%mode` 指令与 Token 名
+    let directive_hover = doc.hover(Position::new(1, 2));
+    assert!(directive_hover.found);
+    assert!(directive_hover.markdown.contains("%mode"));
+    let token_hover = doc.hover(Position::new(4, 10));
+    assert!(token_hover.found);
+    assert!(token_hover.markdown.contains("NUMBER"));
+
+    // 补全：行首给指令，规则区给 Token / 非终结符
+    let line_start = doc.completion(Position::new(2, 0));
+    assert!(has_label(&line_start, "%token"));
+    let in_rule = doc.completion(Position::new(13, 9));
+    assert!(has_label(&in_rule, "term"));
+    assert!(has_label(&in_rule, "%empty"));
+
+    // 跳转：规则右部的 NUMBER → %define 行
+    let definition = doc.definition(Position::new(15, 18));
+    assert_eq!(definition.len(), 1);
+    assert_eq!(definition[0].start.line, 4);
+}
+
+#[test]
+fn section_markers_with_include_tail_need_no_terminator() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(
+        "%mode lalr\n\
+         %code include \"user.h\"\n\
+         %start expr\n\
+         expr := NUMBER { $$ = $1; };\n\
+         %epilogue include=\"epi.cpp\"\n\
+         %main include 'main.cpp'\n",
+    );
+    for diagnostic in doc.diagnostics() {
+        assert_ne!(
+            diagnostic.severity,
+            Severity::Error,
+            "include 意外诊断：{}",
+            diagnostic.message
+        );
+    }
+    // NUMBER / VARIABLE / STRING 是生成器内建的默认 Token：直接用它们**不该有提示**。
+    assert!(doc.diagnostics().is_empty());
+    assert_eq!(doc.rules().len(), 1);
+}
+
+#[test]
+fn rejects_disabled_legacy_code_block() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%{{\nint legacy;\n}}%\n");
+    assert!(has_code(&doc, "disabled-user-code"));
+
+    // 补全里不该再把已禁用的写法推销出去。
+    let mut clean = GrammarDocument::new();
+    clean.set_text("");
+    let items = clean.completion(Position::new(0, 0));
+    assert!(!has_label(&items, "%{{"));
+    assert!(has_label(&items, "%code"));
+}
+
+#[test]
+fn section_directives_are_known() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(SECTION_GRAMMAR);
+
+    // 1. 不能有任何错误诊断：这就是 %endcode / %endbody 误报的回归测试。
+    for diagnostic in doc.diagnostics() {
+        assert_ne!(
+            diagnostic.severity,
+            Severity::Error,
+            "意外诊断：{}",
+            diagnostic.message
+        );
+    }
+
+    // 2. 三个指令都要能悬停到说明（%prefix 之前也漏在指令表外）。
+    let prefix_hover = doc.hover(Position::new(2, 2));
+    assert!(prefix_hover.found);
+    assert!(prefix_hover.markdown.contains("%prefix"));
+
+    let end_code_hover = doc.hover(Position::new(7, 2));
+    assert!(end_code_hover.found);
+    assert!(end_code_hover.markdown.contains("%endcode"));
+
+    let end_body_hover = doc.hover(Position::new(11, 2));
+    assert!(end_body_hover.found);
+    assert!(end_body_hover.markdown.contains("%endbody"));
+
+    // 3. 行首补全里应当能补出这三个指令。
+    let items = doc.completion(Position::new(4, 0));
+    assert!(has_label(&items, "%endcode"));
+    assert!(has_label(&items, "%endbody"));
+    assert!(has_label(&items, "%prefix"));
+}
+
+#[test]
+fn token_include_only_appends_aliases() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(TOKEN_INCLUDE_GRAMMAR);
+
+    let unexpected: Vec<&str> = doc
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect();
+    assert!(unexpected.is_empty(), "意外诊断：{unexpected:?}");
+    // 声明出来的只有 A / NUM / X 三个。
+    assert_eq!(doc.tokens().len(), 3);
+    for token in doc.tokens() {
+        assert_ne!(token.name, "include");
+        assert_ne!(token.name, "alias");
+    }
+
+    // CSV 路径记在紧邻的那个 Token 上（%token <ival> NUM include "…" → NUM）。
+    assert_eq!(doc.tokens()[0].csv_path, "kw.csv");
+    assert_eq!(doc.tokens()[1].csv_path, "numbers.csv");
+    assert_eq!(doc.tokens()[1].member, "ival");
+    assert!(doc.tokens()[2].csv_path.is_empty());
+    assert_eq!(doc.tokens()[1].alias, "数字");
+    assert_eq!(doc.tokens()[2].alias, "艾克斯");
+
+    // 语义高亮：include / alias 是关键字，不是函数也不是 Token 名。
+    assert_eq!(
+        semantic_type_at(&doc, find_text(TOKEN_INCLUDE_GRAMMAR, "include", 1)),
+        "keyword"
+    );
+    assert_eq!(
+        semantic_type_at(&doc, find_text(TOKEN_INCLUDE_GRAMMAR, "alias", 1)),
+        "keyword"
+    );
+    assert_eq!(
+        semantic_type_at(&doc, find_text(TOKEN_INCLUDE_GRAMMAR, "NUM", 1)),
+        "type"
+    );
+    // CSV 路径仍然是字符串
+    assert_eq!(
+        semantic_type_at(&doc, find_text(TOKEN_INCLUDE_GRAMMAR, "\"kw.csv\"", 1)),
+        "string"
+    );
+
+    // 悬停：include 给写法与语义说明；Token 给出别名来源与成员。
+    let include_hover = doc.hover(find_text(TOKEN_INCLUDE_GRAMMAR, "include", 1));
+    assert!(include_hover.found);
+    assert!(include_hover.markdown.contains("CSV"));
+    assert!(include_hover.markdown.contains("只追加别名"));
+
+    let alias_hover = doc.hover(find_text(TOKEN_INCLUDE_GRAMMAR, "alias", 1));
+    assert!(alias_hover.found);
+    assert!(alias_hover.markdown.contains("显示名"));
+
+    let csv_token_hover = doc.hover(find_text(TOKEN_INCLUDE_GRAMMAR, "A include", 1));
+    assert!(csv_token_hover.found);
+    assert!(csv_token_hover.markdown.contains("kw.csv"));
+
+    let member_hover = doc.hover(find_text(TOKEN_INCLUDE_GRAMMAR, "NUM", 1));
+    assert!(member_hover.found);
+    assert!(member_hover.markdown.contains("numbers.csv"));
+    assert!(member_hover.markdown.contains("ival"));
+
+    // 补全：`%token NAME ` 之后补 include / alias。位置取 include 左边一格
+    // （= 名字与 include 之间的空白），模拟刚敲完名字。
+    let include_pos = find_text(TOKEN_INCLUDE_GRAMMAR, "include", 1);
+    let after_name = Position::new(include_pos.line, include_pos.column - 1);
+    let items = doc.completion(after_name);
+    assert!(has_label(&items, "include"));
+    assert!(has_label(&items, "alias"));
+    // 行首仍然补 %指令（include 不该挤掉正常的指令补全）。
+    let at_start = doc.completion(Position::new(after_name.line, 0));
+    assert!(has_label(&at_start, "%token"));
+
+    // 大纲与跳转：CSV 来源体现在详情里；`A` 仍能跳到声明处。
+    let outline = doc.symbols();
+    let symbol = outline
+        .iter()
+        .find(|symbol| symbol.name == "A")
+        .expect("大纲里应当有 A");
+    assert!(symbol.detail.contains("kw.csv"));
+    assert!(symbol.detail.contains("include"));
+    let definition = doc.definition(find_text(TOKEN_INCLUDE_GRAMMAR, "A NUM", 1));
+    assert_eq!(definition.len(), 1);
+    assert_eq!(definition[0].start.line, 2); // 第 3 行的 `%token A include "kw.csv"`
+
+    // 反例：一条叫 include 的规则不该被当成关键字。
+    let mut clash = GrammarDocument::new();
+    clash.set_text(INCLUDE_AS_RULE);
+    assert!(clash.diagnostics().is_empty());
+    assert_eq!(clash.tokens().len(), 1);
+    let rule_name = find_text(INCLUDE_AS_RULE, "include", 2);
+    assert_eq!(semantic_type_at(&clash, rule_name), "function");
+    let rule_hover = clash.hover(rule_name);
+    assert!(rule_hover.found);
+    assert!(rule_hover.markdown.contains("非终结符"));
+}
+
+#[test]
+fn broken_grammar_reports_every_problem() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(BROKEN_GRAMMAR);
+    assert!(has_code(&doc, "unknown-directive"));
+    assert!(has_code(&doc, "unknown-value"));
+    assert!(has_code(&doc, "implicit-token"));
+    assert!(has_code(&doc, "unknown-sync"));
+    assert!(has_code(&doc, "unterminated-action"));
+
+    // 未声明 Token 的快速修复：插到指令区末尾。
+    let actions = doc.code_actions();
+    let action = actions
+        .iter()
+        .find(|action| action.title.contains("MISSING"))
+        .expect("应当给 MISSING 一条快速修复");
+    assert!(action.edit.new_text.contains("%token"));
+
+    // --check 文本报告
+    let report = Server::check_text(BROKEN_GRAMMAR, "broken.gram");
+    assert!(report.contains("broken.gram:"));
+    assert!(report.contains("[implicit-token]"));
+}
+
+#[test]
+fn new_modes_and_glr_directive_are_known() {
+    // 1. %mode glr + %glr_max_results：一条错误诊断都不该有。
+    let mut glr = GrammarDocument::new();
+    glr.set_text(GLR_GRAMMAR);
+    for diagnostic in glr.diagnostics() {
+        assert_ne!(
+            diagnostic.severity,
+            Severity::Error,
+            "意外诊断(glr)：{}",
+            diagnostic.message
+        );
+    }
+    // 2. %glr_max_results 要能悬停到说明（漏在指令表外时这里也会失败）。
+    let hover = glr.hover(Position::new(1, 2));
+    assert!(hover.found);
+    assert!(hover.markdown.contains("%glr_max_results"));
+
+    // 3. %mode dd：同样一条错误都不该有。
+    let mut dd = GrammarDocument::new();
+    dd.set_text(DD_GRAMMAR);
+    for diagnostic in dd.diagnostics() {
+        assert_ne!(
+            diagnostic.severity,
+            Severity::Error,
+            "意外诊断(dd)：{}",
+            diagnostic.message
+        );
+    }
+
+    // 4. 图表模式也要被接受。
+    for mode in ["earley", "cyk"] {
+        let mut chart = GrammarDocument::new();
+        chart.set_text(format!("%mode {mode}\n%start expr\nexpr := NUMBER;\n"));
+        assert!(!has_code(&chart, "unknown-value"), "模式 {mode} 被当成未知取值");
+    }
+    let items = dd.completion(Position::new(0, 6));
+    for mode in ["glr", "earley", "cyk", "dd"] {
+        assert!(has_label(&items, mode), "补全里缺模式 {mode}");
+    }
+}
+
+#[test]
+fn example_directive_is_known() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%example \"say \\\"hi\\\"\\nnext\"\n%tree\n%start text\ntext := STRING;\n");
+    assert!(!has_code(&doc, "unknown-directive"));
+    let hover = doc.hover(Position::new(0, 2));
+    assert!(hover.found);
+    assert!(hover.markdown.contains("%example"));
+    assert!(has_label(&doc.completion(Position::new(4, 0)), "%example"));
+}
+
+#[test]
+fn include_and_build_directives_are_known() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(
+        "%include \"base.gram\"\n\
+         %build_files on\n\
+         %cpp_lexer dfa\n\
+         %naming_style snake_case\n\
+         %start text\ntext := A;\n",
+    );
+    assert!(!has_code(&doc, "unknown-directive"));
+    let at_start = doc.completion(Position::new(5, 0));
+    for name in ["%include", "%build_files", "%cpp_lexer", "%naming_style"] {
+        assert!(has_label(&at_start, name), "补全里缺 {name}");
+    }
+    let hover = doc.hover(Position::new(0, 2));
+    assert!(hover.found);
+    assert!(hover.markdown.contains("%include"));
+    // 行内取值补全：`%cpp_lexer` 给 dfa / std，`%build_files` 给 on / off。
+    assert!(has_label(&doc.completion(Position::new(2, 11)), "dfa"));
+    assert!(has_label(&doc.completion(Position::new(1, 13)), "off"));
+    let styles = doc.completion(Position::new(3, 14));
+    assert!(has_label(&styles, "legacy"));
+    assert!(has_label(&styles, "snake_case"));
+}
+
+/// `%include` 链上的声明要被主文档认账：被引文件里声明的 Token 不报「隐式 Token」，
+/// `%sync` 认，补全也把它们列出来（detail 标「来自 %include」）。
+///
+/// 用临时目录真实读写：include 是文件级的，绕开磁盘测不了。
+#[test]
+fn includes_are_credit_to_the_main_document() {
+    let base = std::env::temp_dir().join(format!("hareparse-lsp-include-{}", std::process::id()));
+    std::fs::create_dir_all(&base).expect("建临时目录失败");
+    std::fs::write(
+        base.join("base.gram"),
+        "%token MODULE \"module\"\n%token IMPORT \"import\"\n",
+    )
+    .expect("写被引文法失败");
+
+    let mut doc = GrammarDocument::new();
+    doc.set_base_dir(base.to_string_lossy().into_owned());
+    doc.set_text(
+        "%include \"base.gram\"\n\
+         %sync MODULE\n\
+         %start top\ntop := MODULE module ;\nmodule := IMPORT ;\n",
+    );
+    assert!(!has_code(&doc, "implicit-token"));
+    assert!(!has_code(&doc, "unknown-sync"));
+    assert!(doc.included_tokens().contains("MODULE"));
+    assert!(doc.included_tokens().contains("IMPORT"));
+
+    let items = doc.completion(Position::new(3, 0));
+    let listed = items
+        .iter()
+        .find(|item| item.label == "MODULE")
+        .expect("补全里应当有 MODULE");
+    assert!(listed.detail.contains("%include"));
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn server_session_works_end_to_end() {
+    let mut server = Server::new();
+    let init = server.handle_message(
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+    );
+    assert!(init.starts_with("Content-Length:"));
+    assert!(init.contains("\"capabilities\""));
+    assert!(init.contains("semanticTokensProvider"));
+    assert!(server
+        .handle_message("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}")
+        .is_empty());
+
+    let text: String = BROKEN_GRAMMAR.chars().collect();
+    let escaped = text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+    let open = format!(
+        "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":\
+         {{\"textDocument\":{{\"uri\":\"file:///demo.gram\",\"text\":\"{escaped}\"}}}}}}"
+    );
+    let opened = server.handle_message(&open);
+    assert!(opened.contains("publishDiagnostics"));
+    assert!(opened.contains("implicit-token"));
+
+    let hover = server.handle_message(
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":\
+         {\"textDocument\":{\"uri\":\"file:///demo.gram\"},\"position\":{\"line\":1,\"character\":2}}}",
+    );
+    assert!(hover.contains("contents"));
+
+    let unknown = server.handle_message(
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/unknown\",\"params\":\
+         {\"textDocument\":{\"uri\":\"file:///demo.gram\"}}}",
+    );
+    assert!(unknown.contains("-32601"));
+
+    // 没打开的文档：请求要回错误，通知则静默。
+    let unopened = server.handle_message(
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":\
+         {\"textDocument\":{\"uri\":\"file:///other.gram\"},\"position\":{\"line\":0,\"character\":0}}}",
+    );
+    assert!(unopened.contains("-32602"));
+
+    assert!(server
+        .handle_message("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"shutdown\"}")
+        .contains("\"result\""));
+    assert!(server
+        .handle_message("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}")
+        .is_empty());
+    assert!(server.exit_requested());
+    assert_eq!(server.exit_code(), 0);
+    // 坏报文要回 -32700，而不是把进程弄崩。
+    assert!(!server.handle_message("not json").is_empty());
+    assert!(server.handle_message("not json").contains("-32700"));
+}
+
+#[test]
+fn symbol_index_feeds_workspace_rename() {
+    let mut server = Server::new();
+    let text = "%token A \"a\"\n%start top\ntop := A;\n";
+    let request = format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"gram/symbolIndex\",\"params\":{{\"text\":\"{}\"}}}}",
+        text.replace('\n', "\\n").replace('"', "\\\"")
+    );
+    let response = server.handle_message(&request);
+    assert!(response.contains("\"occurrences\""));
+    assert!(response.contains("\"declaration\":true"));
+    assert!(response.contains("\"incomplete\":false"));
+    // 出现 4 次：`%token` 里的声明、`%start` 的引用、规则左部、规则右部引用。
+    assert_eq!(response.matches("\"priority\":").count(), 4);
+}
+
+#[test]
+fn reports_broken_section_markers() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%code\nint x;\n");
+    assert!(has_code(&doc, "unterminated-section"));
+
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%token A\n%start top\ntop := A { $$ = $1;\n");
+    assert!(has_code(&doc, "unterminated-action"));
+
+    let mut doc = GrammarDocument::new();
+    doc.set_text("/* 没闭合\n%token A\n");
+    assert!(has_code(&doc, "unterminated-comment"));
+
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%token A \"没闭合\n");
+    assert!(has_code(&doc, "unterminated-string"));
+}
+
+#[test]
+fn lex_mode_skips_unused_warnings() {
+    // `%mode lex` 只有词法、没有规则，谈不上「没用到的 Token」。
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%mode lex\n%token A \"a\"\n%token B \"b\"\n");
+    assert!(!has_code(&doc, "unused-token"));
+    assert_eq!(count_severity(&doc, Severity::Error), 0);
+
+    // 解析模式则要提示。
+    let mut doc = GrammarDocument::new();
+    doc.set_text("%mode lalr\n%start top\ntop := A;\n%token A \"a\"\n%token B \"b\"\n");
+    assert!(has_code(&doc, "unused-token"));
+}
+
+#[test]
+fn uri_directory_decodes_file_urls() {
+    // 间接覆盖：`%include` 的补全要靠它把 URI 变成目录。
+    let mut doc = GrammarDocument::new();
+    doc.set_base_dir("");
+    doc.set_text("%include \"\"\n");
+    // 没有目录时给占位符候选，而不是空列表。
+    let items = doc.completion(Position::new(0, 10));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].label, "\"\"");
+}

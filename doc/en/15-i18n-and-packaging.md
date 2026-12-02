@@ -46,7 +46,7 @@ HareParse man --lang en 12        # body language: zh / en / ja / auto (auto-det
 
 ## Embedded Language Server and the Bundled Compiler
 
-The `.gram` language server from `library/lsp` (the `json` / `grammar` / `lsp` sources) is **compiled into
+The `.gram` language server (`json` / `types` / `grammar` / `server` under `src/lsp/`) is **compiled into
 the generator**, so one executable is both the parser generator and the language server:
 
 ```sh
@@ -55,9 +55,7 @@ HareParse lsp --check FILE...      # validate once, print diagnostics to stdout
 HareParse lsp --version            # hareparse-lsp 1.0.0
 ```
 
-Arguments, exit codes and diagnostic format are identical to the separately built
-`build/lsp/lsp-server[.exe]` — `library/lsp` can still be built on its own
-(`make -C library/lsp`), and `lsp --check` exits 0 for a clean grammar and 1 when there are errors.
+`lsp --check` exits 0 for a clean grammar, 1 when there are errors and 2 on bad arguments.
 **The VS Code extension uses this embedded copy by default** and ships the compiler inside the `.vsix`:
 
 | Step | How |

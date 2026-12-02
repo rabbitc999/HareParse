@@ -320,12 +320,12 @@ impl GrammarLoader {
         GramParser::new(source, line_map, base_dir).parse()
     }
 
-    /// 读取并解析 .gram 文件（无条件变量）。
+    /// 读取并解析文法文件（无条件变量）。
     pub fn load_grammar_file(path: &str) -> Result<GrammarConfig> {
         Self::load_grammar_file_with_defines(path, &DefineMap::new())
     }
 
-    /// 读取并解析 .gram 文件（带条件变量）。
+    /// 读取并解析文法文件（带条件变量）。
     ///
     /// 文件级 `%include "…"` 在这里展开（递归、防环、相对路径按包含文件所在
     /// 目录解析，仅展开顶层 include）；段标记上的 `include "…"` 与 %copy

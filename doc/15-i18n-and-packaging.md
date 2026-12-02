@@ -41,7 +41,7 @@ HareParse man --lang en 12        # 正文语言：zh / en / auto（缺省自动
 
 ## 内嵌语言服务器与插件自带的编译器
 
-`library/lsp` 的 `.gram` 语言服务器（`json` / `grammar` / `lsp` 三份源码）**一起编进生成器**，所以同一个可执行文件既是解析器生成器、又是语言服务器：
+`.gram` 语言服务器（`src/lsp/` 下的 `json` / `types` / `grammar` / `server`）**一起编进生成器**，所以同一个可执行文件既是解析器生成器、又是语言服务器：
 
 ```sh
 HareParse lsp --stdio              # 起 LSP（Content-Length 帧 + JSON-RPC）
@@ -49,7 +49,7 @@ HareParse lsp --check FILE...      # 只做一次校验，诊断打到标准输�
 HareParse lsp --version            # hareparse-lsp 1.0.0
 ```
 
-参数、退出码与诊断格式与独立构建的 `build/lsp/lsp-server[.exe]` 完全一致——`library/lsp` 仍然可以单独构建（`make -C library/lsp`），`lsp --check` 干净文法退出 0、有错退出 1。**VS Code 插件默认就用内嵌的这份**，并把编译器打进 `.vsix`：
+`lsp --check` 干净文法退出 0、有错退出 1、参数错误退出 2。**VS Code 插件默认就用内嵌的这份**，并把编译器打进 `.vsix`：
 
 | 环节 | 做法 |
 | --- | --- |

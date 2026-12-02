@@ -1,0 +1,23 @@
+Usage: <EXE> man [TARGET] [OPTION]
+Query the manual embedded in the executable (offline; no repository files are read at run time).
+
+  man                    list every entry: doc pages, grammar directives, modes, languages, examples
+  man <PAGE>             show one doc page: number 01, file 01-overview.md, stem 01-overview, or a title fragment
+  man directives         list every grammar directive (%define / %token / %mode ...)
+  man modes              list the sixteen generation modes
+  man languages          list every target language (--lang values)
+  man examples           list the example grammars under example/
+  man %token             show one directive usage and description
+  man lalr               show one generation mode
+  man python             show one target language
+  man --search <TEXT>    search doc pages, directives, modes, languages and examples
+
+  --json                 print JSON (combinable with any target)
+  --exact                with --search: match the whole string exactly
+  --lang zh/en/ja/auto   UI and document language; same as --ui-lang written before man
+
+Examples:
+  HareParse man 01
+  HareParse man 13 --lang en
+  HareParse man directives --json
+  HareParse man --search lookahead

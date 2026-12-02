@@ -1,0 +1,14 @@
+目标语言  (10)
+
+  c       C99  —  支持 16 种模式中的 13 种
+  cpp17   C++17  —  支持 16 种模式中的 16 种
+  python  Python  —  支持 16 种模式中的 16 种
+  csharp  C#  —  支持 16 种模式中的 16 种
+  rust    Rust  —  支持 16 种模式中的 16 种
+  go      Go  —  支持 16 种模式中的 16 种
+  java    Java  —  支持 16 种模式中的 3 种
+  js      JS/TS  —  支持 16 种模式中的 3 种
+  lepus   Lepus  —  支持 16 种模式中的 16 种
+  gram    文法导出档：只写文法原文与 RESULT.md，不生成解析器
+
+用法：<EXE> man python

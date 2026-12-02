@@ -92,7 +92,8 @@ pub const HELP_BODY_ZH: &str = r#"用法：@@PROGRAM@@ [文法文件] [选项]
   -h, --help            显示本帮助
   --ui-lang zh|en|auto   显示语言；默认自动检测，与 --lang 目标语言独立
   lsp [--stdio|--check FILE...]  内嵌的 `.gram` 语言服务器（编辑器用法；
-                        与 library/lsp 独立构建的 lsp-server 同参数同输出）
+                        诊断 / 悬停 / 补全 / 跳转 / 大纲 / 高亮 / 格式化 /
+                        快速修复，另含 gram/symbolIndex 供工作区重命名）
   man [目标] [--json]   内嵌手册：列出文档页、文法指令、生成模式、目标语言
                         与示例；`man <页>` 显示正文，`man --search <文本>` 搜
                         关键词，`man --help` 看全部用法（--lang 选正文语言）

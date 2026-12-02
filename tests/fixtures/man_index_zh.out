@@ -1,0 +1,35 @@
+HareParse 内嵌手册
+用法：<EXE> man <目标>
+
+文档页  (24)
+    README.md                       仓库文档  [en]
+  01  01-gram-legend.md             01 满级文法与一次大扫除（HareParse 外传）  [en]
+  02  02-overview.md                02 仓库文档总览  [en]
+  03  03-architecture.md            03 总体架构  [en]
+  04  04-build-and-test.md          04 构建、模板与小测
+  05  05-grammar.md                 05 文法定义文件（.gram）规范  [en]
+  06  06-analysis.md                06 文法分析：LL(1) / SLR(1) / LALR(1) / IELR(1)  [en]
+  07  07-codegen.md                 07 代码生成与模板系统  [en]
+  08  08-generated-code.md          08 生成产物与生成代码 API  [en]
+  09  09-examples.md                09 示例导读  [en]
+  10  10-project-examples.md        10 完整工程示例：从文法到能跑的程序  [en]
+  11  11-grammar-usage.md           11 用文法定义文件写文法（用户手册）  [en]
+  12  12-modes.md                   12 生成模式与运行时（用户手册）  [en]
+  13  13-languages-and-products.md  13 目标语言、产物与 API（用户手册）  [en]
+  14  14-language-mode-support.md   14 各语言支持的模式与增量 API  [en]
+  15  15-i18n-and-packaging.md      15 显示语言、内嵌资产与发布  [en]
+  16  16-regex-extensions.md        16 扩展正则表达式
+  17  17-regex-unicode.md           17 Unicode 正则模式
+  18  18-custom-error-messages.md   18 自定义错误提示函数
+  19  19-regex-runtime-budgets.md   19 正则运行时资源预算与结构化结果
+  20  20-regex-compatibility.md     20 正则兼容性与生成前校验
+  21  21-incremental-generation.md  21 二进制增量生成
+  22  22-vscode-workflow.md         22 VS Code 大文法编辑与增量生成
+  23  23-lepus-backend.md           23 Lepus 目标语言
+
+文法指令  (45)   <EXE> man directives
+生成模式  (16)   <EXE> man modes
+目标语言  (10)   <EXE> man languages
+示例文法  (48)   <EXE> man examples
+
+搜关键词：<EXE> man --search <关键词>

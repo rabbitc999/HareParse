@@ -1,0 +1,51 @@
+Usage: <EXE> [grammar file] [options]
+  clear --out-dir DIR  Remove only files registered in the generated manifest
+  zip [out FILE.zip]  Package this executable through the Python 3.11+ release script
+  lsp [--stdio]      The embedded `.gram` language server (stdin/stdout JSON-RPC)
+  man [TARGET]       The embedded manual: doc pages, directives, modes, languages,
+                     examples; `man --help` lists every usage
+
+Input and output:
+  --grammar-file FILE  Grammar input (also accepted as a positional argument)
+  --out-dir DIR        Output directory (default: current directory)
+  --report FILE        Save the analysis report as UTF-8
+  --full-report        Also put the full report into RESULT.md (brief by default)
+  --ui-lang zh|en|auto  Display language (default: system detection)
+  --lang c|cpp17|python|csharp|rust|go|java|js|lepus|gram  Generated language
+                       --lang is independent of --ui-lang; gram exports the grammar and report
+Generation:
+  --mode lex|ll0|ll1|llk|lr0|slr|slrk|lalr|lalrk|lr1|lrk|ielr|glr|earley|cyk|dd
+                       Default: ielr. Overrides the grammar mode
+  --lookahead K        Lookahead length for lrk/lalrk/slrk/llk (default 2; upper limit depends on the terminal count)
+  --namespace NAME     C++17 namespace and filename prefix
+  --naming-style {legacy,snake_case} C/C++ naming style (overrides %naming_style, default: legacy).
+  --cpp-lexer {std,dfa,vm} C++17 lexer engine (command line overrides %cpp_lexer).
+                       std (default): standard-library byte regexes; dfa: proven
+                       ASCII subset with fallback; vm: ordered runtime with budgets.
+                       Unicode rules always use the shared runtime.
+  --rust-lexer {std,dfa} Rust lexer engine (command line overrides %rust_lexer).
+                       std (default): official regex crate; dfa: proven ASCII
+                       subset compiled into standalone DFA tables with no regex
+                       dependency; incompatible rules fall back to regex.
+  --prefix NAME        C99 public symbol prefix
+  --class NAME         Python parser class name
+  --teach / --no-teach Teaching reports
+  --mermaid / --no-mermaid  Mermaid state diagrams
+  --build-files / --no-build-files  Export project build files
+  --define NAME[=VALUE] Conditional preprocessing variable (repeatable)
+  --incremental        Reuse persistent binary analysis caches
+  --cache-dir DIR      Set the cache directory and enable incremental generation
+  --rebuild            Bypass existing analysis caches
+  --no-incremental     Disable analysis cache reads and writes
+  --check              Validate generation in memory and print regex compatibility; write no output
+  --strict-regex       Reject native regexes without proven shared semantics (alias --strict)
+  --syntax-only        Generate a syntax-tree preview without semantic actions
+Inspection:
+  --preprocess-only    Print preprocessed text and original line mapping
+  --dump-sections      Print epilogue/main/code sections and line numbers
+  --dump-lr-automaton   Print LR states, items and transitions
+  --dump-slr-tables     Print ACTION/GOTO tables
+  --dump-mermaid        Print Mermaid diagrams
+  -h, --help            Show this help
+
+Grammar directives and backend limitations: doc/07-grammar-usage.md and doc/10-language-mode-support.md

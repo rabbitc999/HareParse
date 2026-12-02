@@ -5,15 +5,16 @@
 //!
 //! `main.rs` 只做三件事：装控制台守卫、调用 [`run`]、把退出码交给进程。
 //!
-//! # 与 C++ 版的两处已知差异
+//! # 与 C++ 版的一处已知差异
 //!
-//! * `lsp` 子命令：`library/lsp` 是附属模块，没有随本次移植进来，这里直接
-//!   拒绝并说明（C++ 版会启动内嵌语言服务器）。
 //! * 只声明了 `%mode lex`、一条产生式都没有的词法文法，被强行用
 //!   `--mode lr0` 这类解析模式驱动时，C++ 版会因未捕获的 `std::out_of_range`
 //!   直接 abort；Rust 版按「生成器自身一致性错误」走 [`crate::error::fatal_internal`]
 //!   （GLR 家族下窄后端则会照常产出）。两侧都不会给出可用产物，退出码与
 //!   提示文本不同，属已知差异。
+//!
+//! 语言服务器（`HareParse lsp`）由 [`crate::lsp`] 提供，参数、退出码与诊断格式
+//! 与生成器其余子命令同一套风格。
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
@@ -588,14 +589,10 @@ pub fn run() -> i32 {
         }
         return crate::package::package_executable(&program, &output);
     }
-    // `lsp` 是 `library/lsp` 的附属模块（独立的语言服务器）：v1.5.0 的 Rust
-    // 生成器没有把它编进来。这里明确拒绝并指路，而不是假装成功。
+    // `lsp` 内嵌在生成器里：同一个可执行文件既是解析器生成器、又是 `.gram` 语言
+    // 服务器（VS Code 插件就是用 `HareParse lsp --stdio` 启动它的）。
     if arguments.len() > 1 && arguments[1] == "lsp" {
-        write_stderr(i18n::text(
-            "错误：本构建没有内嵌语言服务器（library/lsp 是附属模块，未随生成器一起编译）：\
-             请用 library/lsp 构建独立的 lsp-server，并在 VS Code 设置里把 gram.lspServerPath 指向它\n",
-        ));
-        return 2;
+        return crate::lsp::run_command_line(&arguments[2..]);
     }
     if arguments.len() > 1 && arguments[1] == "man" {
         return crate::manual::run_command_line(&program, &arguments[2..]);

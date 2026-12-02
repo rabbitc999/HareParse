@@ -29,7 +29,7 @@ GramEditor 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工�
 
 | 命令 | 行为 |
 | --- | --- |
-| `Gram: 生成解析器…` | 可从命令面板或 `.gram` 文件编辑器右上角的工具按钮打开。先选语言，再选支持的模式和目录，保存本工作区该文法的配置 |
+| `Gram: 生成解析器…` | 可从命令面板或文法文件编辑器右上角的工具按钮打开。先选语言，再选支持的模式和目录，保存本工作区该文法的配置 |
 | `Gram: 按上次配置增量生成` | 使用记忆的参数再次生成，无需重复选择 |
 | `Gram: 按上次配置强制重新生成` | 使用相同参数并传入 `--rebuild` |
 | `Gram: 选择生成配置…` | 选择设置中的具名预设 |
@@ -81,7 +81,7 @@ GramEditor 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工�
 
 ## 工作区引用与安全重命名
 
-Shift+F12 查找引用、F2 重命名、F12 跳转定义。工作区 `.gram` 文件和递归包含文件
+Shift+F12 查找引用、F2 重命名、F12 跳转定义。工作区文法文件和递归包含文件
 通过原生容错扫描器建立符号索引，缓存未变化文本的结果。已打开的缓冲区优先于
 磁盘内容；字符串、别名、注释和语义代码不作为文法符号引用编辑。
 
@@ -103,17 +103,16 @@ Shift+F12 查找引用、F2 重命名、F12 跳转定义。工作区 `.gram` 文
 ## 验证与后续范围
 
 ```sh
-node vscode/test/smoke.js          # 定位 / 生成 / 预览；LSP 段按下面的说明跳过或接独立服务器
+node vscode/test/smoke.js          # 定位 / LSP / 生成 / 预览，一路走内嵌的 `HareParse lsp`
 node vscode/test/extension-smoke.js
 node vscode/test/p0.js
-make -C library/lsp check          # 语言服务器自己的回归（需要单独构建）
+sh ci/run.sh                       # cargo build + cargo test + client.py 起一次真服务器
 ```
 
-> **v1.5.0 的语言服务器位置变了**：生成器换成 Rust 之后，`library/lsp` 不再编进
-> `HareParse` 二进制，所以 `HareParse lsp` 会以退出码 2 明确拒绝。有两种跑法：
-> 把 `library/lsp` 单独构建出的 `lsp-server` 填进设置 `gram.lspServerPath`，或者
-> 用 `LSP_SERVER=<lsp-server 路径> node vscode/test/smoke.js` 跑 LSP 那一段。
-> 插件其余能力（生成、预览、`--check` 以外的全部命令）都直接走 Rust 版生成器。
+语言服务器（`src/lsp/`）与生成器一起编译，所以 `HareParse lsp --stdio` 直接可用，
+`smoke.js` 不再需要跳过 LSP 段，也不需要 `LSP_SERVER` 兜底。设置
+`gram.lspServerPath` 仍然有效——那是给「服务器单独部署」的场景留的口子，填了之后
+参数回到裸 `--stdio`。
 
 专项验证范围变更、版本乱序、重新打开文档、请求取消后的迟到响应、旧悬停过滤、
 输出目录互斥、进程取消/超时、缓存命中、配置记忆和具名预设；手动校验也覆盖

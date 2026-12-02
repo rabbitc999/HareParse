@@ -36,6 +36,10 @@ sh ci/run.sh         # 门禁：cargo build --release + cargo test
 sh ci/run.sh --lint  # 再加 cargo clippy --all-targets
 ```
 
+文法文件的语言服务器在 `src/lsp/`（`json` / `types` / `grammar` / `server`），与生成器编进
+同一个可执行文件（`HareParse lsp --stdio` / `--check`）。改它之后 `sh ci/run.sh` 会顺带
+用 `library/lsp/examples/client.py` 起一次真服务器做冒烟。
+
 改了 `templates/` / `i18n/messages.tsv` / `doc/` 之后要重跑对应的生成脚本
 （`tools/embed_templates.py` / `tools/gen_i18n.py` / `tools/embed_manual.py`），
 并把产物一起提交——它们在仓库里是**受版本控制的生成文件**。

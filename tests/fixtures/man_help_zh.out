@@ -1,0 +1,24 @@
+用法：<EXE> man [目标] [选项]
+查询构建期内联的手册：离线可用，运行时不读仓库文件。
+
+  man                    列出全部条目：文档页、文法指令、生成模式、目标语言、示例
+  man <页>               显示一页文档正文。页可以写短编号 01、文件名
+                         01-overview.md、去后缀的 01-overview 或标题片段
+  man directives         列出全部文法指令（%define / %token / %mode …）
+  man modes              列出十六种生成模式
+  man languages          列出全部目标语言（--lang 取值）
+  man examples           列出 example/ 下的示例文法
+  man %token             显示一条文法指令的用法与说明
+  man lalr               显示一个生成模式的说明
+  man python             显示一种目标语言的说明
+  man --search <文本>    在文档页、指令、模式、语言与示例里搜关键词
+
+  --json                 输出 JSON（可与任意目标组合）
+  --exact                配 --search：整串精确匹配
+  --lang zh|en|auto      界面与正文语言；等价于写在 man 之前的 --ui-lang
+
+示例：
+  <EXE> man 01
+  <EXE> man 08 --lang en
+  <EXE> man directives --json
+  <EXE> man --search 展望符

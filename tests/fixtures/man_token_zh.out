@@ -1,0 +1,7 @@
+%token
+
+用法：%token A B C
+
+声明没有固定字面量的 Token（由词法层外部产生）
+
+用法：<EXE> man 11-grammar-usage

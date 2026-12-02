@@ -118,7 +118,7 @@ NOT_TOKENS,"这一行也会被忽略",不在文法里,
 - The path is resolved relative to **the directory of the `.gram` file that declares it**, and subdirectories are allowed; the same CSV
   referenced in several places is read only once.
 - A `%token ... include` wrapped in a **false** `%if` branch **does not read the CSV** (conditional compilation runs before expansion).
-- **Editors know this too**: `library/lsp/` and the VS Code extension that follows it
+- **Editors know this too**: the language server (`src/lsp/`) and the VS Code extension that follows it
   treat `include` (and `alias`) as inline keywords of `%token` — it will not wrongly add
   a token called `include`, hovering over `include` shows a syntax note, and hovering over a token name tells you which CSV the aliases
   come from. But the LSP is a plain-text model and **does not open the CSV**: a missing CSV, an empty first column, and

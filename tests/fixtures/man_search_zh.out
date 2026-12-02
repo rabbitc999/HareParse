@@ -1,0 +1,31 @@
+搜索：展望符
+
+文档页
+  03-architecture.md        03 总体架构
+      | `src/analysis*.rs` | `Analysis`、`AnalysisResult`、`LrItem` / `Lr1Item` / `LrAction` / `LrConflict` / `LrResolution` | 十一种分析…
+  04-build-and-test.md      04 构建、模板与小测
+      # 3) --dump-slr-tables 能看到第二层的「归约列」（列 = k 元组展望符）
+  05-grammar.md             05 文法定义文件（.gram）规范
+      | `%lookahead N`（等价命令行 `--lookahead N`） | 展望符长度 k：N 取 **0..INT_MAX**、缺省 **2**——**没有策略上限，…
+  06-analysis.md            06 文法分析：LL(1) / SLR(1) / LALR(1) / IELR(1)
+      LR(1) 项再加一个展望符 $a\in T\cup\{\$\}$，记 $[A\to\alpha\cdot\beta,\ a]$：
+  07-codegen.md             07 代码生成与模板系统
+      归约列——错误发生时窗口常常不在任何展望符集合里（那正是 LR(k) 提前发现错误的
+  08-generated-code.md      08 生成产物与生成代码 API
+      LL(k) 展望符、IELR 状态拆分、Mermaid 图
+  10-project-examples.md    10 完整工程示例：从文法到能跑的程序
+      （空语句只在 `;` / `end` 这些「语句只能为空」的展望符上归约）。
+  11-grammar-usage.md       11 用文法定义文件写文法（用户手册）
+      | `%lookahead N`（或写进模式名 `LL(2)`；命令行 `--lookahead N`） | 展望符长度 k，取 0..INT_MAX、缺省 2；只对 `lrk` …
+  12-modes.md               12 生成模式与运行时（用户手册）
+      | `lr1` | 规范 LR(1) 项集（`[A -> α . β, a]`），**不合并**同心状态 | 只在项自带的展望符上归约 | 讲「展望符…
+  15-i18n-and-packaging.md  15 显示语言、内嵌资产与发布
+      HareParse man --search 展望符      # 全文搜关键词（页正文 / 指令 / 模式 / 语言）
+  21-incremental-generation.md21 二进制增量生成
+      恢复 FIRST/FOLLOW、项集、ACTION/GOTO、展望符集合、冲突诊断及分析报告，跳过重复建表。
+  23-lepus-backend.md       23 Lepus 目标语言
+      - LL(k)、LR(k)、SLR(k) 和 LALR(k) 使用 `%lookahead K` 或 `--lookahead K` 配置窗口，默认是 2；上限取决于该文法的终…
+
+文法指令
+  %lookahead          展望符长度 k，取 0..INT_MAX、缺省 2；
+

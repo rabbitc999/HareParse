@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/rabbitc999/HareParse/master/image/gram-editor-256.png" alt="GramEditor 图标" width="96" align="right" />
 
-给 HareParse 的 `.gram` 文件提供完整的编辑体验：语法高亮、诊断、悬停、补全、
+给 HareParse 的文法文件提供完整的编辑体验：语法高亮、诊断、悬停、补全、
 跳转定义、文档大纲、格式化、快速修复、一键生成解析器，以及 Token / 语法树预览。
 
 **语言服务器内嵌在编译器里**：插件不再单独去找一个 `lsp-server`，而是用
@@ -56,7 +56,7 @@
 
 ## `gram` 语言注册
 
-插件在 `package.json` 里把 `gram` 语言注册齐了，装好之后 `.gram` 文件会自动
+插件在 `package.json` 里把 `gram` 语言注册齐了，装好之后文法文件会自动
 被识别、上色并激活插件：
 
 | 注册项 | 位置 | 内容 |
@@ -133,7 +133,7 @@ sh build.sh              # cargo build --release，生成 build/bin/HareParse[.e
 
 1. 用 VS Code 打开仓库根目录（或直接打开 `vscode/` 目录）；
 2. 按 `F5`，会启动一个"扩展开发宿主"窗口；
-3. 在新窗口里打开任意 `.gram` 文件验证效果。
+3. 在新窗口里打开任意文法文件验证效果。
 
 命令行冒烟测试（不需要 VS Code，直接驱动真实的内嵌语言服务器与生成器；想测独立
 编译的 `lsp-server` 就把路径塞进环境变量 `LSP_SERVER`）：
@@ -239,11 +239,11 @@ vscode/
 
 ## 与语言服务的关系
 
-插件的诊断、补全、悬停、跳转、大纲等能力都来自 `library/lsp` 那份语言服务——
-它现在已经**编进生成器内部**，由 `HareParse lsp --stdio` 暴露；生成与预览则调用
-`HareParse` 的普通命令行。两边同一份代码、同一个二进制，所以编辑器里的诊断与
-生成时的报错天然一致：改 `library/lsp` 或 `src/`，重新 `sh build.sh` 出来的编译器
-同时更新了插件的行为（发布包记得再跑一次 `npm run package`）。
+插件的诊断、补全、悬停、跳转、大纲等能力都来自 `src/lsp/` 那份语言服务——
+它**编在生成器内部**，由 `HareParse lsp --stdio` 暴露；生成与预览则调用
+`HareParse` 的普通命令行。两边同一个二进制，所以编辑器里的诊断与生成时的报错
+天然一致：改 `src/lsp/`，重新 `sh build.sh` 出来的编译器同时更新了插件的行为
+（发布包记得再跑一次 `npm run package`）。
 
 ## 作者与发布者（清单字段）
 
