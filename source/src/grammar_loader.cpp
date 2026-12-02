@@ -2145,6 +2145,10 @@ void parseLookaheadDirective();
      * @brief 解析 %cpp_lexer 指令（C++17 产物的词法引擎：std / dfa）。
      */
     void parseCppLexerDirective();
+    /**
+     * @brief 解析 %rust_lexer 指令（Rust 产物的词法引擎：std / dfa）。
+     */
+    void parseRustLexerDirective();
     /// @brief 解析 C/C++ 产物的 %naming_style 指令。
     void parseNamingStyleDirective();
     /**
@@ -2300,8 +2304,10 @@ void parseLookaheadDirective();
     std::string m_cPrefix;                       ///< %prefix（C99）
     bool m_cPrefixDeclared = false;              ///< 是否声明过 %prefix
     std::string m_cppLexer = "std";              ///< %cpp_lexer（std / dfa）
+    std::string m_rustLexer = "std";             ///< %rust_lexer（std / dfa）
     std::optional<bool> m_snakeCase;             ///< %naming_style 的显式选择。
     bool m_cppLexerDeclared = false;             ///< 是否声明过 %cpp_lexer
+    bool m_rustLexerDeclared = false;            ///< 是否声明过 %rust_lexer
     std::string m_pythonClass;                   ///< %class（空 = 缺省 Parser）
     bool m_pythonClassDeclared = false;          ///< 是否声明过 %class
     std::string m_packageName;                   ///< %package（空 = 没写）
@@ -4448,6 +4454,10 @@ void GramParser::parseStatement()
         {
             parseCppLexerDirective();
         }
+        else if (token == "%rust_lexer")
+        {
+            parseRustLexerDirective();
+        }
         else if (token == "%runtime")
         {
             parseRuntimeDirective();
@@ -4961,6 +4971,8 @@ GrammarConfig GramParser::validateAndBuild()
     config.snakeCase = m_snakeCase.value_or(false);
     config.cppLexer = m_cppLexer;
     config.cppLexerDeclared = m_cppLexerDeclared;
+    config.rustLexer = m_rustLexer;
+    config.rustLexerDeclared = m_rustLexerDeclared;
     for (const std::string &part : m_userCodeParts)
     {
         config.userCode += part;
@@ -5066,6 +5078,16 @@ bool GrammarLoader::splitDefineLiteral(const std::string &text,
     std::vector<std::string> branches;
     std::string current;
     const std::string body = text.substr(1, text.size() - 2);
+    // 语法糖：整个字面量只由管道符组成（"|" / "||" / …）时，管道符是字面值
+    // 而不是候选分隔符——省得为了定义 PIPE 这类 Token 还得写成 "\|"。
+    // 只要 body 非空且每个字符都是 '|'，就整体当成一个候选。
+    if (!body.empty() &&
+        std::all_of(body.begin(), body.end(),
+                    [](char ch) { return ch == '|'; }))
+    {
+        out.assign(1, body);
+        return true;
+    }
     std::size_t index = 0;
     while (index < body.size())
     {
@@ -5479,6 +5501,42 @@ void GramParser::parseCppLexerDirective()
     else if (peekToken() != nullptr)
     {
         fail("%cpp_lexer " + token + " 后有多余内容 '" + peekText() + "'", line);
+    }
+}
+
+void GramParser::parseRustLexerDirective()
+{
+    const std::size_t line =
+        (peekToken() == nullptr) ? 0u : lineOf(peekToken()->start);
+    ++m_pos;
+    const std::string token = peekText();
+    if ((peekToken() == nullptr) || (token == "\n"))
+    {
+        fail("%rust_lexer 后面要写词法引擎：std（缺省，交给 regex crate）"
+             "或 dfa（等价子集使用独立 DFA 表，产物不依赖 regex）",
+             line);
+        return;
+    }
+    if ((token != "std") && (token != "dfa"))
+    {
+        fail("%rust_lexer 只接受 std 或 dfa，实际得到 '" + token + "'", line);
+        return;
+    }
+    if (m_rustLexerDeclared)
+    {
+        fail("%rust_lexer 只能声明一次", line);
+        return;
+    }
+    m_rustLexer = token;
+    m_rustLexerDeclared = true;
+    ++m_pos;
+    if (peekText() == "\n")
+    {
+        ++m_pos;
+    }
+    else if (peekToken() != nullptr)
+    {
+        fail("%rust_lexer " + token + " 后有多余内容 '" + peekText() + "'", line);
     }
 }
 

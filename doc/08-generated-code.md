@@ -74,10 +74,13 @@ C++17 专有的东西时可以在文法里写 `%cpp_only`：再配 `--lang c` �
 Cargo 工程（`Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`）——API、
 产物清单与「语义值必须满足 `Copy + Default + Debug`」这条硬约束见
 [`13-languages-and-products.md`](13-languages-and-products.md#rust-产物--lang-rust)。
-`%package`（crate 名）/ `%import`（`use`）/ `%class_body` 同样生效，
-**`%destructor` 不支持**（靠所有权回收，写了在生成期直接报错）；词法正则用 Rust
-**官方的 `regex` crate**（`Cargo.toml` 里一条 `regex = "1"`，`src/parser.rs` 顶部
-`use regex::Regex;`），产物里没有 DFA 表——见 §14.4。
+`%package`（crate 名）/ `%import`（`use`）/ `%class_body` / `%rust_lexer` 同样生效，
+**`%destructor` 不支持**（靠所有权回收，写了在生成期直接报错）。公开 API 返回
+`ParseResult<T>`（`Result<T, ParserFailure>`），产物里没有 `panic!` / `unwrap()` /
+`expect()`。词法正则缺省用 Rust **官方的 `regex` crate**（`Cargo.toml` 里一条
+`regex = "1"`，`src/parser.rs` 顶部 `use regex::Regex;`）；`%rust_lexer dfa` /
+`--rust-lexer dfa` 时改用生成期 DFA 表、去掉 `regex` 依赖（不兼容的正则整份回退）——
+见 §14.4。
 
 `--lang go` 是第六种：`source/src/code_gen_go.cpp` + `source/templates/go_*` 生成一个
 Go 模块（`go.mod` + `parser.go` / `token.go` / `main.go`）——API、产物清单与
@@ -401,7 +404,7 @@ const ParserError_T *Parser_GetLastError(void);             /* 仍然是最后�
 **动作里能读错误现场**：`$line` / `$column`（当前 lookahead 的行列）、`$token`
 （当前 lookahead 的词素）、`$code` / `$message`（最近一条错误的码与说明，**只在
 error 产生式里有意义**，写在别处生成期直接报错）。典型用法是把 printf 包成
-`%code ... %endcode` 里的宏（动作里不能写字符串字面量），然后在 error 规则里调用：
+`%code ... %endcode` 里的宏，然后在 error 规则里调用（字符串字面量现在也能直接写在动作里，如 `M_BinOp("+", $1, $3)`；之前那条限制已经取消）：
 
 ```gram
 %code
@@ -972,8 +975,8 @@ C 和 C++ `vm` 必须能通过共享编译器；原生扩展未识别时可以�
 | C++17 | `main.cpp` | 同样的 CLI（`liblexer.a` + `lexer_demo`） |
 | Python | `parser.py` / `main.py` | 词法器类 + `tokenize(text)`（返回 `(状态码, Token 列表)`）/ 同样的 CLI |
 | C# | `Parser.cs` / `Token.cs` / `Program.cs` | 同左（`List<Token>`） |
-| Rust | `src/parser.rs` / `src/token.rs` / `src/main.rs` | 词法器 + `engine.tokenize(text)` → `(i32, Vec<Token>)` / 同样的 CLI |
-| 六档 | `Makefile` / `CMakeLists.txt` / `parser.csproj` / `Cargo.toml` | C / C++17 用 Makefile / CMake（`liblexer.a` + `lexer_demo`），C# 用 `dotnet build`，Rust 用 `cargo build`（带官方的 `regex` 依赖），Python 不需要 |
+| Rust | `src/parser.rs` / `src/token.rs` / `src/main.rs` | 词法器 + `engine.tokenize(text)` → `ParseResult<Vec<Token>>` / 同样的 CLI |
+| 六档 | `Makefile` / `CMakeLists.txt` / `parser.csproj` / `Cargo.toml` | C / C++17 用 Makefile / CMake（`liblexer.a` + `lexer_demo`），C# 用 `dotnet build`，Rust 用 `cargo build`（缺省带官方 `regex` 依赖；`%rust_lexer dfa` 时无第三方依赖），Python 不需要 |
 | 六档 | `RESULT.md` | 产物清单 + Token 表 |
 | C / C++17 | `parser_user.h` | 有 `%code ... %endcode` / `%union` 时才生成 |
 
@@ -1191,18 +1194,14 @@ printf '1+2*3' | cargo run --quiet     # 演示程序从标准输入读一行
 
 ```rust
 let mut engine = Parser::new();
-let status = engine.run_text("1+2*3");
-if status == parser::STATUS_OK
+match engine.run_text("1+2*3")
 {
-    println!("{:?}", engine.result());
-}
-else
-{
-    println!("{:?}", engine.last_error());
+    Ok(()) => println!("{:?}", engine.result()),
+    Err(failure) => println!("{}", failure),
 }
 ```
 
-**只用标准库，没有第三方依赖**（`cargo build --offline` 就能过）：分析表写成
+**分析表、语义值计算全用标准库**：分析表写成
 `static _ACTION: &[&[i32]]` 这样的数组常量，运行时只做查表。
 
 ### 14.1 语义值：按值拷贝

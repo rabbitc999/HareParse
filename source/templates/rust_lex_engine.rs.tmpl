@@ -62,6 +62,42 @@ impl std::fmt::Display for ParserError
     }
 }
 
+/// 一次词法分析失败：主状态码 + 本次累积的全部错误。
+#[derive(Clone, Debug)]
+pub struct ParserFailure
+{
+    /// 主状态码（`STATUS_ERR_*`）。
+    pub status: i32,
+    /// 本次词法分析累积的错误。
+    pub errors: Vec<ParserError>,
+}
+
+impl ParserFailure
+{
+    /// 首条错误（通常最有代表性）；没有记录时返回 `None`。
+    pub fn first(&self) -> Option<&ParserError>
+    {
+        self.errors.first()
+    }
+}
+
+impl std::fmt::Display for ParserFailure
+{
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        match self.first()
+        {
+            Some(error) => write!(out, "{}", error),
+            None => write!(out, "词法分析失败：{}", status_name(self.status)),
+        }
+    }
+}
+
+impl std::error::Error for ParserFailure {}
+
+/// 词法分析结果类型：成功 `Ok(Vec<Token>)`，失败 `Err(ParserFailure)`。
+pub type ParseResult<T> = Result<T, ParserFailure>;
+
 /// `%commit` 收集到的一条片段：行号 + 类型 + 原文。
 #[derive(Clone, Debug)]
 pub struct ParserCommit
@@ -184,8 +220,8 @@ impl Parser
 
     /// 把 `text` 切成 Token 列表（末尾带一个 `TOKEN_END`）。
     ///
-    /// 返回 `(状态码, Token 列表)`；状态码不是 `STATUS_OK` 时说明见 `errors()`。
-    pub fn tokenize(&mut self, text: &str) -> (i32, Vec<Token>)
+    /// 成功返回 `Ok(Token 列表)`；失败返回 `Err(ParserFailure)`（详见 `errors()`）。
+    pub fn tokenize(&mut self, text: &str) -> ParseResult<Vec<Token>>
     {
         self.errors.clear();
         self.input = text.chars().collect();
@@ -226,7 +262,10 @@ impl Parser
                 };
                 let (line, column) = (item.line, item.column);
                 self.set_error(code, line, column, why);
-                return (status, tokens);
+                return Err(ParserFailure {
+                    status,
+                    errors: self.errors.clone(),
+                });
             }
             let done = item.kind == TOKEN_END;
             tokens.push(item);
@@ -235,7 +274,7 @@ impl Parser
                 break;
             }
         }
-        (STATUS_OK, tokens)
+        Ok(tokens)
     }
 
     fn peek(&self, offset: usize) -> Option<char>

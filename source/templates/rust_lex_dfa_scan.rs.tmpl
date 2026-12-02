@@ -1,0 +1,57 @@
+{# 可选 DFA 词法器的扫描辅助（%rust_lexer dfa）：字符类查询 + DFA 走表。
+   与表段 rust_lex_dfa.rs 配套；DFA 模式只处理 ASCII 等价子集，按字节走表。
+   本模板自带行尾换行。 #}
+
+/// 一个字节落在哪个字符类（生成期按所有正则的区间表切好的划分）。
+/// DFA 模式只编译 ASCII 等价子集，字节值直接查表即可。
+fn lex_dfa_class(byte: u8) -> usize
+{
+    if (byte as usize) < _LEX_CLASS_MAP.len()
+    {
+        _LEX_CLASS_MAP[byte as usize] as usize
+    }
+    else
+    {
+        0
+    }
+}
+
+/// 从 `start`（UTF-8 字节偏移）起按一张 DFA 走表，返回最长接受前缀的
+/// **字符数**（0 表示这个位置匹配不上）。转移表状态 × 字符类展平。
+fn lex_dfa_scan(trans: &[u16], accept: &[u8], text: &str, start: usize) -> usize
+{
+    let bytes = text.as_bytes();
+    if trans.is_empty() || accept.is_empty()
+    {
+        return 0;
+    }
+    let mut state = 0usize;
+    let mut matched_bytes = 0usize;
+    let mut cursor = start;
+    while cursor < bytes.len()
+    {
+        let cls = lex_dfa_class(bytes[cursor]);
+        let idx = state * _LEX_CLASS_COUNT + cls;
+        if idx >= trans.len()
+        {
+            break;
+        }
+        let target = trans[idx] as usize;
+        if target == 0
+        {
+            break;
+        }
+        state = target;
+        cursor += 1;
+        if state < accept.len() && accept[state] != 0
+        {
+            matched_bytes = cursor - start;
+        }
+    }
+    if matched_bytes == 0
+    {
+        return 0;
+    }
+    // 接受前缀按字节推进，换算成字符数（ASCII 子集里字节数 == 字符数）。
+    text.get(start..start + matched_bytes).map_or(0, |part| part.chars().count())
+}

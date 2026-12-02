@@ -305,13 +305,14 @@ cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 | --- | --- |
 | 文件 | `Cargo.toml` / `src/parser.rs` / `src/token.rs` / `src/main.rs` / `RESULT.md` |
 | crate 名 | `Cargo.toml` 的 `package.name`，缺省 `parser_demo`（`%package` 改它） |
-| 解析入口 | `Parser::new()` + `engine.run_text(&text)` → `STATUS_OK` |
-| 错误 | `engine.errors()` / `engine.last_error()`（`ParserError`）；`status_name(status)` 出文本 |
-| 语法树 | `engine.parse_tree(&text)` → `Option<Tree>`（`Tree::print()` / `child(i)` / `child_count()`） |
+| 公开 API | 全部返回 `ParseResult<T>` = `Result<T, ParserFailure>`；成功 `Ok(T)`，失败 `Err(ParserFailure)`（`status` 状态码 + `errors` 错误列表）。生成产物里没有 `panic!` / `unwrap()` / `expect()` |
+| 解析入口 | `Parser::new()` + `engine.run_text(&text)` → `ParseResult<()>`；增量 `run_text_incremental`、Token 序列 `run` 同理 |
+| 错误 | `Err(failure)` 里 `failure.first()` / `failure.errors`；解析器的 `engine.errors()` / `engine.last_error()` 仍可用；`status_name(status)` 出文本 |
+| 语法树 | `engine.parse_tree(&text)` → `ParseResult<Tree>`（`Tree::print()` / `child(i)` / `child_count()`） |
 | 位置 | `ParserLocation` / `engine.current_location()`（行 / 列 1 起，`offset` 是 UTF-8 字节偏移） |
 | 语义值 | 缺省 `i64`（数字 Token 给整数、其它 Token 给 0）；`%union` → 带 `#[derive(Clone, Copy, Default, Debug)]` 的 `ParserValue` |
 | 报错定位 | 与其它档一致：来自 `.gram` 的代码段前后插 `// 在 <文法文件> 的第 <N> 行` 注释 |
-| 词法正则 | Rust **官方的 `regex` crate**（`Cargo.toml` 里一个 `regex = "1"`；产物里没有 DFA 表，模式原样交给它，`OnceLock` 里各编译一次）；`%identifier` / `%commit` / `%trivia` 同样走 `regex` |
+| 词法正则 | 缺省走 Rust **官方的 `regex` crate**（`Cargo.toml` 里一个 `regex = "1"`；模式原样交给它，`OnceLock` 里各编译一次）；`%rust_lexer dfa` / `--rust-lexer dfa` 见下 |
 | 内存 | 语义值按值拷贝，**不支持 `%destructor`**（由所有权回收，写了生成期直接报错） |
 
 **语义值必须满足 `Copy + Default + Debug`**（分析栈上按值拷贝）：标量
@@ -319,10 +320,26 @@ cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 `derive`，只要成员类型也满足这三条。这是 Rust 档和别的档最大的差别，`RESULT.md`
 里会专门写一段。
 
-三个对 rust 生效的指令：`%package`（crate 名）、`%import`（`use NAME;`，可重复）、
-`%class_body` … `%endbody`（原样插进解析器实现里，放辅助方法 / 字段 / 内部类型）。
-`%code ... %endcode` / `%epilogue` / `%main` 照常用，只是正文要写
-**Rust 自己的代码**（生成器一个字都不改写）。
+**独立 DFA 词法器（`%rust_lexer dfa` / `--rust-lexer dfa`）**：缺省的词法引擎依赖
+官方 `regex` crate（第一次构建要联网拉依赖）。`dfa` 模式在生成期用自带的正则
+编译器把 `%token regex` / `%identifier` / `%commit` / `%trivia` 编译成 DFA 表，
+产物里只放「字节 → 字符类」表 + 每条规则的转移 / 接受表 + 一个按表走的扫描器，
+**`Cargo.toml` 不再有 `regex` 依赖，可完全离线编译**（类似 C/C++ 的 DFA 后端）。
+
+```sh
+./build/bin/HareParse example/calc.gram --lang rust --rust-lexer dfa --out-dir /tmp/rs-dfa
+cd /tmp/rs-dfa && cargo build --offline
+```
+
+与 C++17 一样只优化**已证明等价的 ASCII 子集**：只要有一条正则不属于该子集
+（如 Unicode 属性、`\p{...}`、复杂转义），整份词法器自动回退到 `regex` crate，
+此时 `Cargo.toml` 仍带 `regex = "1"`。`RESULT.md` 的正则兼容性报告会标明每条规则
+的实际引擎。命令行 `--rust-lexer` 优先于文法里的 `%rust_lexer`。
+
+四个对 rust 生效的指令：`%package`（crate 名）、`%import`（`use NAME;`，可重复）、
+`%rust_lexer std|dfa`（词法引擎，见上）、`%class_body` … `%endbody`（原样插进解析器
+实现里，放辅助方法 / 字段 / 内部类型）。`%code ... %endcode` / `%epilogue` / `%main`
+照常用，只是正文要写**Rust 自己的代码**（生成器一个字都不改写）。
 
 只当解析库用时：去掉 `src/main.rs`，把 `src/parser.rs` / `src/token.rs` 当模块加进
 你自己的 crate（产物里的 `%code ... %endcode` 项目都是 `pub`，`use parser::*;` 就能取到）。

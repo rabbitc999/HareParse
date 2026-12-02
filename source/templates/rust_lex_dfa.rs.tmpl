@@ -1,0 +1,64 @@
+{# 可选 DFA 词法器（%rust_lexer dfa）的表段 + 扫描器。
+   变量：
+     class_count    —— 字符类个数
+     class_map      —— 256 项：字节 -> 字符类
+     regex_count    —— %token regex 条数
+     regex_entries  —— %token regex 元信息：token / order
+     commit_count   —— %commit 条数
+     commit_entries —— %commit 元信息：type / alias / placeholder / skip / order
+     rows           —— 每条正则的 DFA 表：kind / label / slot / name /
+                       accept_name / kind_id / trans / accept
+     has_regex / has_identifier / has_commit —— 对应规则是否存在
+   本模板自带行尾换行。 #}
+
+/// 字符类个数（所有正则合起来的划分，转移表按它展平）。
+const _LEX_CLASS_COUNT: usize = {{ class_count }};
+
+/// 0..255 的字节 → 字符类（DFA 模式只编译 ASCII 等价子集，按字节直接查表）。
+static _LEX_CLASS_MAP: &[u16] = &[
+{% for value in class_map %}    {{ value }},
+{% endfor %}];
+
+{% if has_regex %}/// %token regex 的元信息：Token 类型 / 声明序。
+const _REGEX_COUNT: usize = {{ regex_count }};
+static _REGEX_TYPES: &[i32] = &[
+{% for r in regex_entries %}    TOKEN_{{ r.token }},
+{% endfor %}];
+static _REGEX_ORDERS: &[i32] = &[
+{% for r in regex_entries %}    {{ r.order }},
+{% endfor %}];
+{% endif %}{% if has_commit %}/// %commit / %trivia：类型 / 别名 / skip / 声明序。
+static _COMMIT_TYPES: &[&str] = &[
+{% for c in commit_entries %}{% if c.placeholder %}    "",
+{% else %}    {{ c.type }},
+{% endif %}{% endfor %}];
+static _COMMIT_ALIASES: &[&str] = &[
+{% for c in commit_entries %}{% if c.placeholder %}    "",
+{% else %}    {{ c.alias }},
+{% endif %}{% endfor %}];
+static _COMMIT_SKIPS: &[bool] = &[
+{% for c in commit_entries %}    {{ c.skip }},
+{% endfor %}];
+static _COMMIT_ORDERS: &[i32] = &[
+{% for c in commit_entries %}    {{ c.order }},
+{% endfor %}];
+const _COMMIT_COUNT: usize = {{ commit_count }};
+{% endif %}
+{% for dfa in rows %}/// {{ dfa.kind }} · {{ dfa.label }}：slot {{ dfa.slot }}
+static {{ dfa.name }}: &[u16] = &[
+{% for value in dfa.trans %}    {{ value }},
+{% endfor %}];
+static {{ dfa.accept_name }}: &[u8] = &[
+{% for value in dfa.accept %}    {{ value }},
+{% endfor %}];
+
+{% endfor %}/// 按 (规则种类, 规则号) 取一张 DFA 的转移表与接受表。
+/// kind：0 = %token regex，1 = %identifier，2 = %commit。
+fn _lex_dfa_table(kind: u8, index: usize) -> (&'static [u16], &'static [u8])
+{
+    match (kind, index)
+    {
+{% for dfa in rows %}        ({{ dfa.kind_id }}, {{ dfa.slot }}) => ({{ dfa.name }}, {{ dfa.accept_name }}),
+{% endfor %}        _ => (&[], &[]),
+    }
+}

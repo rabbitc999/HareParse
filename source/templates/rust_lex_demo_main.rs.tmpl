@@ -11,7 +11,21 @@ fn main()
 {
     let text = read_all();
     let mut lexer = Parser::new();
-    let (status, tokens) = lexer.tokenize(&text);
+    let tokens = match lexer.tokenize(&text)
+    {
+        Ok(tokens) => tokens,
+        Err(failure) => {
+            match failure.first()
+            {
+                Some(error) => println!(
+                    "词法错误: code={} line={} column={} message={}",
+                    error.code, error.line, error.column, error.message
+                ),
+                None => println!("词法错误: {}", parser::status_name(failure.status)),
+            }
+            std::process::exit(1);
+        }
+    };
     for item in &tokens
     {
         println!(
@@ -21,18 +35,6 @@ fn main()
             item.line,
             item.column
         );
-    }
-    if status != parser::STATUS_OK
-    {
-        match lexer.last_error()
-        {
-            Some(error) => println!(
-                "词法错误: code={} line={} column={} message={}",
-                error.code, error.line, error.column, error.message
-            ),
-            None => println!("词法错误: {}", parser::status_name(status)),
-        }
-        std::process::exit(1);
     }
     println!("共 {} 个 Token", tokens.len() - 1);
     std::process::exit(0);

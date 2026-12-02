@@ -91,6 +91,16 @@ struct ProjectRequest
      * 只对 `--lang cpp17` 有意义。
      */
     std::string cppLexer = "std";
+    /**
+     * @brief Rust 产物的词法引擎（`%rust_lexer` / `--rust-lexer`）。
+     *
+     * `std`（缺省）使用官方 `regex` crate；`dfa` 用等价 ASCII 子集的 DFA 表，
+     * 产物不再依赖 `regex` crate；不兼容的正则整份回退 `regex`。
+     * 只对 `--lang rust` 有意义。
+     */
+    std::string rustLexer = "std";
+    /// 生成期回填：Rust DFA 是否真正启用（规则全兼容）；Cargo.toml 据此决定是否去掉 regex 依赖。
+    mutable bool rustDfaActive = false;
     bool snakeCase = false; ///< 使用下划线风格生成 C/C++ 接口。
     /**
      * @brief Python 产物的解析器类名（`%class` / `--class`）。

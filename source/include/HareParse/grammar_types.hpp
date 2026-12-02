@@ -284,6 +284,14 @@ struct GrammarConfig
      * `vm` 使用支持预算的有序运行时。显式 Unicode 规则始终使用共享运行时。
      */
     std::string cppLexer = "std";
+    /**
+     * @brief `%rust_lexer std | dfa`：Rust 产物的词法引擎（`--rust-lexer`）。
+     *
+     * `std`（缺省）使用官方 `regex` crate；`dfa` 仅优化等价 ASCII 子集，
+     * 编译成独立 DFA 表（产物不再依赖 `regex` crate），其余回退 `regex`。
+     */
+    std::string rustLexer = "std";
+    bool rustLexerDeclared = false;                         ///< 是否写了 %rust_lexer
     bool snakeCase = false;                                  ///< %naming_style 指定下划线风格。
     bool cppLexerDeclared = false;                          ///< 是否写了 %cpp_lexer
     /**

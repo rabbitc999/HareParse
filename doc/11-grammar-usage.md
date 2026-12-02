@@ -80,6 +80,7 @@ initializer := assignment_expression        { $$ = $1; }
 | `%token regex NAME "正则"` | 用正则定义 Token（C 使用 DFA 或共享有序运行时；C++ 支持 `std` / `dfa` / `vm`，Unicode 规则使用共享运行时；其他目标使用原生库。逐规则选择见 [兼容性报告](20-regex-compatibility.md)） |
 | `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
 | `%cpp_lexer std\|dfa\|vm` | C++17 词法引擎，命令行 `--cpp-lexer` 优先。`std`（缺省）使用标准库字节正则；`dfa` 只优化已证明等价的 ASCII 子集，其余回退标准库；`vm` 将全部规则编译到支持资源预算的有序运行时。显式 `(?u)` 规则始终使用共享运行时。非 C++ 目标不接受文法中的此指令。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
+| `%rust_lexer std\|dfa` | Rust 产物词法引擎，命令行 `--rust-lexer` 优先。`std`（缺省）用官方 `regex` crate；`dfa` 把已证明等价的 ASCII 子集编译成独立 DFA 表，产物不再依赖 `regex`（可离线编译），其余正则整份回退 `regex`。非 Rust 目标不接受此指令。 |
 | `%identifier "正则"` | 声明标识符正则，生成标识符识别与关键字查表接口 |
 | `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**六档都支持**（C99 / C++17 / Python / C# / Rust / Go），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |
 | `%trivia keep "模式"` | 保留注释匹配的完整原文和输入位置，语法分析仍跳过它 |

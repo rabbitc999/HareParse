@@ -35,6 +35,8 @@
 #include "HareParse/code_gen.hpp"
 #include "HareParse/chart_grammar.hpp"
 #include "HareParse/grammar_types.hpp"
+#include "HareParse/regex_compatibility.hpp"
+#include "HareParse/regex_dfa.hpp"
 #include "HareParse/utils.hpp"
 
 // Rust 产物模板（source/templates/rust_*.tmpl）走 library/template 的模板引擎
@@ -158,6 +160,66 @@ struct RustExpandProdRow
     std::vector<RustExpandStepRow> steps;    ///< 压栈步骤
 };
 
+/* ---------------- 可选 DFA 词法器（%rust_lexer dfa） ---------------- */
+
+/**
+ * @brief 一条正则规则编译出的 DFA 表（`rust_lex_dfa.rs` 的 dfas 元素）。
+ */
+struct RustLexDfaRow
+{
+    std::string kind;        ///< "Regex" / "Identifier" / "Commit"
+    std::string label;       ///< 注释里的名字
+    std::string slot;        ///< 规则号（%token regex 是它在表中的下标）
+    std::string order;       ///< 词法声明序
+    std::string name;        ///< 转移表常量名（生成期算好）
+    std::string accept_name; ///< 接受表常量名（生成期算好）
+    std::string kind_id;     ///< 规则种类编号（"0" regex / "1" identifier / "2" commit）
+    bool isRegex = false;    ///< 是不是 %token regex 行
+    bool isCommit = false;   ///< 是不是 %commit / %trivia 行
+    bool isIdentifier = false; ///< 是不是 %identifier 行
+    std::vector<long long> trans; ///< 转移表（状态 × 字符类展平）
+    std::vector<long long> accept; ///< 每状态是否接受（0 / 1）
+};
+
+/**
+ * @brief 一条 `%token regex` 的元信息（DFA 只给长度，类型/声明序靠它）。
+ */
+struct RustRegexEntry
+{
+    std::string token;       ///< Token 名（模板拼出 TOKEN_xxx）
+    std::string order;       ///< 词法声明序
+};
+
+/**
+ * @brief 一条 `%commit` 的元信息（DFA 只给长度，类型/别名/skip 靠它）。
+ */
+struct RustCommitEntry
+{
+    std::string type;        ///< 带引号的类型字符串
+    std::string alias;       ///< 带引号的别名字符串
+    bool placeholder = false;///< 占位行（没有 commit 规则时补一条）
+    bool skip = false;       ///< 是不是 skip（trivia）
+    std::string order;       ///< 词法声明序
+};
+
+/**
+ * @brief 可选 DFA 词法器的全部数据。
+ */
+struct RustLexDfaData
+{
+    bool enabled = false;              ///< 是否走 DFA（所有规则都兼容时为 true）
+    bool hasRegex = false;             ///< 有没有 %token regex
+    bool hasIdentifier = false;        ///< 有没有 %identifier
+    bool hasCommit = false;            ///< 有没有 %commit / %trivia
+    int classCount = 0;                ///< 字符类个数
+    std::vector<long long> classMap;   ///< 0..255 的码点 -> 字符类
+    std::vector<RustRegexEntry> regexEntries;
+    std::vector<RustCommitEntry> commitEntries;
+    std::vector<RustLexDfaRow> rows;   ///< 每条正则的 DFA 表
+    std::string tables;                ///< 表段正文（模板渲染结果）
+    std::string skipHelpers;           ///< 字符类 / 扫描辅助函数
+};
+
 } // namespace
 } // namespace HareParse
 
@@ -227,6 +289,32 @@ TEMPLATE_MODEL(HareParse::RustExpandStepRow,
 TEMPLATE_MODEL(HareParse::RustExpandProdRow,
                tmpl::field("id", &HareParse::RustExpandProdRow::id),
                tmpl::field("steps", &HareParse::RustExpandProdRow::steps));
+
+TEMPLATE_MODEL(HareParse::RustLexDfaRow,
+               tmpl::field("kind", &HareParse::RustLexDfaRow::kind),
+               tmpl::field("label", &HareParse::RustLexDfaRow::label),
+               tmpl::field("slot", &HareParse::RustLexDfaRow::slot),
+               tmpl::field("order", &HareParse::RustLexDfaRow::order),
+               tmpl::field("name", &HareParse::RustLexDfaRow::name),
+               tmpl::field("accept_name", &HareParse::RustLexDfaRow::accept_name),
+               tmpl::field("kind_id", &HareParse::RustLexDfaRow::kind_id),
+               tmpl::field("is_regex", &HareParse::RustLexDfaRow::isRegex),
+               tmpl::field("is_commit", &HareParse::RustLexDfaRow::isCommit),
+               tmpl::field("is_identifier",
+                           &HareParse::RustLexDfaRow::isIdentifier),
+               tmpl::field("trans", &HareParse::RustLexDfaRow::trans),
+               tmpl::field("accept", &HareParse::RustLexDfaRow::accept));
+
+TEMPLATE_MODEL(HareParse::RustRegexEntry,
+               tmpl::field("token", &HareParse::RustRegexEntry::token),
+               tmpl::field("order", &HareParse::RustRegexEntry::order));
+
+TEMPLATE_MODEL(HareParse::RustCommitEntry,
+               tmpl::field("type", &HareParse::RustCommitEntry::type),
+               tmpl::field("alias", &HareParse::RustCommitEntry::alias),
+               tmpl::field("placeholder", &HareParse::RustCommitEntry::placeholder),
+               tmpl::field("skip", &HareParse::RustCommitEntry::skip),
+               tmpl::field("order", &HareParse::RustCommitEntry::order));
 
 namespace HareParse
 {
@@ -1107,6 +1195,209 @@ std::vector<RustLexRuleRow> rustLexRules(
 }
 
 /**
+ * @brief 判断一条规则能否走 Rust 的独立 DFA 快速路径。
+ *
+ * 与 C++17 共用同一套「已证明与标准正则等价的 ASCII 子集」判断：这些模式的
+ * 语义与 DFA 的最长接受完全一致，且只用到单字节字符，可以直接按字节走表。
+ * @param pattern 正则文本。
+ * @return 可用 DFA 时返回 true。
+ */
+bool rustLexDfaCompatible(const std::string &pattern)
+{
+    return RegexCompatibility::cppDfaCompatible(pattern);
+}
+
+/**
+ * @brief 组装 Rust 独立 DFA 词法器（`%rust_lexer dfa`）。
+ *
+ * 生成期用 `RegexDfa::compileAll` 把 %token regex / %identifier / %commit 的
+ * 正则编译成 DFA 表，产物里只放字节→字符类表 + 转移 / 接受表 + 一个按表走
+ * 的扫描器（不再依赖 `regex` crate）。只要有一条规则不属于已证明等价的 ASCII
+ * 子集，整份词法器就回退到 regex crate，保证行为一致。
+ * @param request 组装入参。
+ * @param data 输出数据（成功时写入）。
+ * @param error 出错时写入错误说明。
+ * @return 成功返回 true。
+ */
+bool buildRustLexDfa(const ProjectRequest &request, RustLexDfaData &data,
+                     Error &error)
+{
+    const LexSpec emptyLex;
+    const LexSpec &lexSpec =
+        (request.lexSpec == nullptr) ? emptyLex : *request.lexSpec;
+
+    // 收集所有需要编译的正则：%token regex + %identifier + %commit。
+    std::vector<std::pair<std::string, std::string>> entries;
+    for (const auto &entry : lexSpec.regex)
+    {
+        entries.emplace_back(entry.first, entry.second);
+    }
+    std::vector<std::pair<std::string, std::string>> patterns = entries;
+    if (lexSpec.identifier.has_value())
+    {
+        patterns.emplace_back("__identifier__", *lexSpec.identifier);
+    }
+    for (std::size_t index = 0u; index < lexSpec.commits.size(); ++index)
+    {
+        patterns.emplace_back("__commit" + std::to_string(index) + "__",
+                              lexSpec.commits[index].pattern);
+    }
+
+    // 只要有一条不属于等价 ASCII 子集就整份回退 regex crate。
+    for (const auto &pattern : patterns)
+    {
+        if (!rustLexDfaCompatible(pattern.second))
+        {
+            data.enabled = false;
+            return true;
+        }
+    }
+    data.enabled = true;
+    data.hasRegex = !entries.empty();
+    data.hasIdentifier = lexSpec.identifier.has_value();
+    data.hasCommit = !lexSpec.commits.empty();
+
+    data.skipHelpers = tmpl::renderValues(
+        Utils::loadTemplate("rust_lex_dfa_scan.rs"), {});
+
+    // 没有正则规则：只需字符类表与扫描器（都退化成空/最小），不生成 DFA 行。
+    if (patterns.empty())
+    {
+        data.tables = tmpl::renderValues(
+            Utils::loadTemplate("rust_lex_dfa.rs"),
+            {{"class_count", 1},
+             {"class_map", tmpl::encode(std::vector<long long>(256, 0))},
+             {"regex_count", 0},
+             {"regex_entries", tmpl::encode(data.regexEntries)},
+             {"commit_count", 0},
+             {"commit_entries", tmpl::encode(data.commitEntries)},
+             {"rows", tmpl::encode(data.rows)},
+             {"has_regex", false},
+             {"has_identifier", false},
+             {"has_commit", false}});
+        return true;
+    }
+
+    RegexCompileResult compiled;
+    if (!RegexDfa::compileAll(patterns, compiled, error))
+    {
+        return false;
+    }
+    data.classCount = static_cast<int>(compiled.cells.size());
+
+    // 0..255 字节 -> 字符类（DFA 模式只处理 ASCII，高字节一律落陷阱类）。
+    for (int code = 0; code < 256; ++code)
+    {
+        data.classMap.push_back(static_cast<long long>(compiled.byteMap[
+            static_cast<std::size_t>(code)]));
+    }
+
+    // 元信息：%token regex 的 Token / 声明序。
+    for (const auto &entry : entries)
+    {
+        RustRegexEntry row;
+        row.token = entry.first;
+        const auto orderIt = lexSpec.tokenLexOrder.find(entry.first);
+        const int fallback = static_cast<int>(data.regexEntries.size());
+        row.order = std::to_string(
+            (orderIt != lexSpec.tokenLexOrder.end()) ? orderIt->second : fallback);
+        data.regexEntries.push_back(row);
+    }
+
+    // 元信息：%commit 的类型 / 别名 / skip / 声明序。
+    for (const CommitSpec &commit : lexSpec.commits)
+    {
+        RustCommitEntry row;
+        row.type = rustString(commit.type);
+        row.alias = rustString(commit.alias);
+        row.skip = commit.isSkip;
+        row.order = std::to_string(commit.order);
+        data.commitEntries.push_back(row);
+    }
+
+    // 逐条摊平 DFA 转移表与接受表。
+    int regexSlot = 0;
+    int commitIndex = 0;
+    for (const CompiledRegex &item : compiled.compiled)
+    {
+        const bool identifier = (item.name == "__identifier__");
+        const bool commit = (item.name.rfind("__commit", 0) == 0);
+        RustLexDfaRow row;
+        if (identifier)
+        {
+            row.kind = "Identifier";
+            row.label = "标识符";
+            row.slot = "0";
+            row.order = "0";
+            row.kind_id = "1";
+            row.isIdentifier = true;
+            row.name = "S_LEX_IDENTIFIER_TRANS";
+            row.accept_name = "S_LEX_IDENTIFIER_ACCEPT";
+        }
+        else if (commit)
+        {
+            const std::string index = std::to_string(commitIndex++);
+            row.kind = "Commit";
+            row.label = "commit #" + index;
+            row.slot = index;
+            row.order = "0";
+            row.kind_id = "2";
+            row.isCommit = true;
+            row.name = "S_LEX_COMMIT" + index + "_TRANS";
+            row.accept_name = "S_LEX_COMMIT" + index + "_ACCEPT";
+        }
+        else
+        {
+            const std::string index = std::to_string(regexSlot);
+            row.kind = "Regex";
+            row.label = item.name;
+            row.slot = index;
+            row.kind_id = "0";
+            row.isRegex = true;
+            const auto orderIt = lexSpec.tokenLexOrder.find(item.name);
+            row.order = std::to_string(
+                (orderIt != lexSpec.tokenLexOrder.end()) ? orderIt->second : regexSlot);
+            row.name = "S_LEX_TOKEN" + index + "_TRANS";
+            row.accept_name = "S_LEX_TOKEN" + index + "_ACCEPT";
+            ++regexSlot;
+        }
+        for (int state = 0; state < item.dfa.stateCount; ++state)
+        {
+            for (int cls = 0; cls < data.classCount; ++cls)
+            {
+                auto transIt = item.dfa.transitions.find(state);
+                long long target = 0;
+                if (transIt != item.dfa.transitions.end())
+                {
+                    auto classIt = transIt->second.find(cls);
+                    if (classIt != transIt->second.end())
+                    {
+                        target = classIt->second;
+                    }
+                }
+                row.trans.push_back(target);
+            }
+            row.accept.push_back(item.dfa.accept.count(state) ? 1 : 0);
+        }
+        data.rows.push_back(std::move(row));
+    }
+
+    data.tables = tmpl::renderValues(
+        Utils::loadTemplate("rust_lex_dfa.rs"),
+        {{"class_count", static_cast<long long>(data.classCount)},
+         {"class_map", tmpl::encode(data.classMap)},
+         {"regex_count", static_cast<long long>(entries.size())},
+         {"regex_entries", tmpl::encode(data.regexEntries)},
+         {"commit_count", static_cast<long long>(lexSpec.commits.size())},
+         {"commit_entries", tmpl::encode(data.commitEntries)},
+         {"rows", tmpl::encode(data.rows)},
+         {"has_regex", data.hasRegex},
+         {"has_identifier", data.hasIdentifier},
+         {"has_commit", data.hasCommit}});
+    return true;
+}
+
+/**
  * @brief `%token regex` / `%identifier` / `%commit` 的**正则表**。
  *
  * 产物里不再放 DFA 表：词法匹配交给 Rust 官方的 `regex` crate（`Cargo.toml`
@@ -1177,11 +1468,13 @@ void rustLexRegexes(const std::map<std::string, std::string> &regexDefs,
          {"commit_aliases", tmpl::encode(commitAliases)}});
 }
 
-/// 词法表段（固定字面量规则 + `%space` + 正则表）。
+/// 词法表段（固定字面量规则 + `%space` + 正则表 / DFA 表）。
 ///
 /// 这一段没有失败路径：正则认不下只是在 `rustLexRegexes` 里打警告。
+/// @param dfa 非空且 enabled 时走 DFA 表，否则走 regex crate 的正则表。
 void rustLexTables(const ProjectRequest &request,
-                   const std::vector<std::string> &terminals, std::string &out)
+                   const std::vector<std::string> &terminals, std::string &out,
+                   const RustLexDfaData *dfa = nullptr)
 {
     const std::map<std::string, std::vector<std::string>> emptyTokenDefs;
     const auto &tokenDefs =
@@ -1197,6 +1490,11 @@ void rustLexTables(const ProjectRequest &request,
                        rustLexRules(tokenDefs, terminals,
                                     lexSpec.tokenLexOrder))},
          {"skip_chars", rustString(chars)}});
+    if ((dfa != nullptr) && dfa->enabled)
+    {
+        out += dfa->tables;
+        return;
+    }
     std::string regexTables;
     rustLexRegexes(lexSpec.regex, lexSpec.identifier, lexSpec.commits,
                    lexSpec.tokenLexOrder, terminals, regexTables);
@@ -1564,8 +1862,10 @@ struct RustLexerBlocks
  * @param blocks 输出。
  */
 void buildRustLexerBlocks(const ProjectRequest &request,
-                          RustLexerBlocks &blocks)
+                          RustLexerBlocks &blocks,
+                          const RustLexDfaData *dfa = nullptr)
 {
+    const bool useDfa = (dfa != nullptr) && dfa->enabled;
     const std::map<std::string, std::vector<std::string>> emptyTokenDefs;
     const auto &tokenDefs =
         (request.tokenDefs == nullptr) ? emptyTokenDefs : *request.tokenDefs;
@@ -1584,19 +1884,27 @@ void buildRustLexerBlocks(const ProjectRequest &request,
     std::string regexLoop;
     if (!lexSpec.regex.empty())
     {
-        regexLoop = Utils::loadTemplate("rust_lexer_regex_loop.rs");
+        regexLoop = Utils::loadTemplate(useDfa
+                       ? "rust_lexer_regex_loop_dfa.rs"
+                       : "rust_lexer_regex_loop.rs");
     }
+    const std::string commitLoop = (!lexSpec.commits.empty())
+        ? Utils::loadTemplate(useDfa ? "rust_lexer_commit_loop_dfa.rs"
+                                     : "rust_lexer_commit_loop.rs")
+        : std::string();
     blocks.matchBlock = tmpl::renderValues(
         Utils::loadTemplate("rust_lexer_match.rs"),
-        {{"lex_regex_loop", regexLoop}});
+        {{"lex_regex_loop", regexLoop},
+         {"lex_commit_loop", commitLoop}});
     if (!overridden("NUMBER"))
     {
         blocks.numberBlock = Utils::loadTemplate("rust_lexer_number.rs");
     }
     if (lexSpec.identifier.has_value())
     {
-        blocks.identifierBlock =
-            Utils::loadTemplate("rust_lexer_identifier_dfa.rs");
+        blocks.identifierBlock = Utils::loadTemplate(
+            useDfa ? "rust_lexer_identifier_dfa_scan.rs"
+                   : "rust_lexer_identifier_dfa.rs");
     }
     else if (!overridden("VARIABLE"))
     {
@@ -1606,10 +1914,11 @@ void buildRustLexerBlocks(const ProjectRequest &request,
 }
 
 /// 组装词法器（解析与词法模式共用同一份模板）。
-std::string rustLexerText(const ProjectRequest &request)
+std::string rustLexerText(const ProjectRequest &request,
+                          const RustLexDfaData *dfa = nullptr)
 {
     RustLexerBlocks blocks;
-    buildRustLexerBlocks(request, blocks);
+    buildRustLexerBlocks(request, blocks, dfa);
     return tmpl::renderValues(
         Utils::loadTemplate("rust_lexer.rs"),
         {{"post_lex", request.lexSpec != nullptr ? request.lexSpec->postLex : ""},
@@ -1732,8 +2041,21 @@ bool buildParserRs(const ProjectRequest &request, const std::string &mode,
     {
         maxSlots = std::max(maxSlots, production.rhs.size() + 3u);
     }
+    // 可选 DFA 词法器：%rust_lexer dfa / --rust-lexer dfa。不兼容的正则整份回退。
+    RustLexDfaData dfaData;
+    const RustLexDfaData *dfa = nullptr;
+    if (request.rustLexer == "dfa")
+    {
+        if (!buildRustLexDfa(request, dfaData, error))
+        {
+            return false;
+        }
+        dfa = dfaData.enabled ? &dfaData : nullptr;
+    }
+    const bool useDfa = (dfa != nullptr);
+    request.rustDfaActive = useDfa;
     std::string tables;
-    rustLexTables(request, terminals, tables);
+    rustLexTables(request, terminals, tables, dfa);
     tables += tmpl::renderValues(Utils::loadTemplate("rust_section_marker.txt"),
                                  {{"title", "分析表"}});
     if (isLrMode(mode))
@@ -1825,6 +2147,13 @@ bool buildParserRs(const ProjectRequest &request, const std::string &mode,
     const bool incrementalMode =
         lrIncrementalMode || isDdMode(mode) ||
         (!isLrMode(mode) && !isLexMode(mode));
+    // DFA 模式下 helpers 不生成 regex 函数，改为附加按表扫描的辅助函数。
+    std::string lexerHelpers = tmpl::renderValues(
+        Utils::loadTemplate("rust_lexer_helpers.rs"), {{"dfa", useDfa}});
+    if (useDfa)
+    {
+        lexerHelpers += dfa->skipHelpers;
+    }
     const std::string engine = tmpl::renderValues(
         Utils::loadTemplate("rust_engine.rs"),
         {{"post_tokens", request.lexSpec != nullptr ? request.lexSpec->postTokens : ""},
@@ -1837,7 +2166,7 @@ bool buildParserRs(const ProjectRequest &request, const std::string &mode,
          {"value_slots", static_cast<long long>(maxSlots)},
          {"constants", constants},
          {"tables", tables},
-         {"lexer_helpers", Utils::loadTemplate("rust_lexer_helpers.rs")},
+         {"lexer_helpers", lexerHelpers},
          {"value_helpers", rustValueHelpers(request, terminals)},
          {"keyword_method", rustKeywordSection(request, terminals)},
          {"glr", isGlrMode(mode)},
@@ -1845,7 +2174,7 @@ bool buildParserRs(const ProjectRequest &request, const std::string &mode,
          {"incremental", incrementalMode},
          {"lr_incremental", lrIncrementalMode},
          {"run_loop", rustRunLoop(mode)},
-         {"lexer", rustLexerText(request)},
+         {"lexer", rustLexerText(request, dfa)},
          {"lr", lrText},
          {"ll", llText},
          {"dd_body", ddText},
@@ -1858,7 +2187,8 @@ bool buildParserRs(const ProjectRequest &request, const std::string &mode,
          {"imports", rustImportLines(request)},
          {"user_code", rustUserCode(request, "parser.rs")},
          {"engine", engine},
-         {"class_body", rustClassBody(request)}});
+         {"class_body", rustClassBody(request)},
+         {"dfa", useDfa}});
     return true;
 }
 
@@ -1964,8 +2294,10 @@ std::string CodeGenRust::mainRs(const ProjectRequest &request,
         {
             print = "    for index in 0..engine.glr_result_count()\n"
                     "    {\n"
-                    "        println!(\"结果[{}]: {:?}\", index, "
-                    "engine.glr_result(index).unwrap());\n"
+                    "        if let Some(value) = engine.glr_result(index)\n"
+                    "        {\n"
+                    "            println!(\"结果[{}]: {:?}\", index, value);\n"
+                    "        }\n"
                     "    }\n";
         }
         body = tmpl::renderValues(
@@ -2012,8 +2344,26 @@ void CodeGenRust::lexerRs(const ProjectRequest &request,
                           const std::vector<std::string> &terminals,
                           std::string &out)
 {
+    RustLexDfaData dfaData;
+    const RustLexDfaData *dfa = nullptr;
+    if (request.rustLexer == "dfa")
+    {
+        Error dfaError;
+        if (buildRustLexDfa(request, dfaData, dfaError) && dfaData.enabled)
+        {
+            dfa = &dfaData;
+        }
+    }
+    const bool useDfa = (dfa != nullptr);
+    request.rustDfaActive = useDfa;
     std::string tables;
-    rustLexTables(request, terminals, tables);
+    rustLexTables(request, terminals, tables, dfa);
+    std::string lexerHelpers = tmpl::renderValues(
+        Utils::loadTemplate("rust_lexer_helpers.rs"), {{"dfa", useDfa}});
+    if (useDfa)
+    {
+        lexerHelpers += dfa->skipHelpers;
+    }
     const std::string engine = tmpl::renderValues(
         Utils::loadTemplate("rust_lex_engine.rs"),
         {{"constants", tmpl::renderValues(
@@ -2021,11 +2371,11 @@ void CodeGenRust::lexerRs(const ProjectRequest &request,
                            {{"terminal_count",
                              static_cast<long long>(terminals.size())}})},
          {"tables", tables},
-         {"lexer_helpers", Utils::loadTemplate("rust_lexer_helpers.rs")},
+         {"lexer_helpers", lexerHelpers},
          {"value_helpers", rustValueHelpers(request, terminals)},
          {"keyword_method", rustKeywordSection(request, terminals)},
          {"max_errors", static_cast<long long>(request.maxErrors.value_or(8))},
-         {"lexer", rustLexerText(request)}});
+         {"lexer", rustLexerText(request, dfa)}});
     out = tmpl::renderValues(
         Utils::loadTemplate("rust_parser.rs"),
         {{"mode_name", "LEX(词法模式)"},
@@ -2033,7 +2383,8 @@ void CodeGenRust::lexerRs(const ProjectRequest &request,
          {"imports", rustImportLines(request)},
          {"user_code", rustUserCode(request, "parser.rs")},
          {"engine", engine},
-         {"class_body", rustClassBody(request)}});
+         {"class_body", rustClassBody(request)},
+         {"dfa", useDfa}});
 }
 
 std::string CodeGenRust::crateName(const ProjectRequest &request)
@@ -2050,7 +2401,8 @@ std::string CodeGenRust::crateName(const ProjectRequest &request)
 std::string CodeGenRust::cargoToml(const ProjectRequest &request)
 {
     return tmpl::renderValues(Utils::loadTemplate("rust_cargo.toml"),
-                              {{"package_name", crateName(request)}});
+                              {{"package_name", crateName(request)},
+                               {"dfa", request.rustDfaActive}});
 }
 
 } // namespace HareParse

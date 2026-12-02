@@ -16,30 +16,29 @@
 //!   - 没有 `%destructor`（Rust 的语义值按值拷贝、由所有权回收）；
 //!   - 词法 / 语法表都是生成期算好的常量，运行时只做查表。
 //!
-//! 典型用法：
+//! 典型用法（公开 API 返回 `ParseResult`，失败携带 `ParserFailure`）：
 //!
 //!     let mut engine = Parser::new();
-//!     let status = engine.run_text("1+2*3");
-//!     if status == parser::STATUS_OK {
-//!         println!("{:?}", engine.result());
-//!     } else {
-//!         println!("{:?}", engine.last_error());
+//!     match engine.run_text("1+2*3") {
+//!         Ok(()) => println!("{:?}", engine.result()),
+//!         Err(failure) => println!("{}", failure),
 //!     }
 //!
 //! ``%tree`` 文法（只做语法分析并生成具体语法树）：
 //!
-//!     if let Some(tree) = Parser::new().parse_tree("1+2*3") { tree.print(); }
+//!     if let Ok(tree) = Parser::new().parse_tree("1+2*3") { tree.print(); }
 {{ package_comment }}
 
 #![allow(dead_code, non_snake_case, unused_variables, unused_mut)]
 #![allow(unused_imports, unused_assignments, unused_parens)]
 #![allow(non_upper_case_globals)]
 
-// 词法正则交给 Rust 官方的 `regex`（`%token regex` / `%identifier` / `%commit`）；
+{% if dfa %}// `%rust_lexer dfa`：词法用生成期 DFA 表，产物不依赖 `regex` crate。
+{% else %}// 词法正则交给 Rust 官方的 `regex`（`%token regex` / `%identifier` / `%commit`）；
 // 正则表是 `OnceLock`，第一次取 Token 时编译一次，之后复用。
 use regex::Regex;
 use std::sync::OnceLock;
-
+{% endif %}
 use crate::token::*;
 
 {{ imports }}

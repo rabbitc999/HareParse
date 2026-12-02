@@ -813,6 +813,18 @@ ExprNode ActionTranslator::parsePrimary()
         node.code = text;
         return node;
     }
+    // 字符串字面量（"+" / 'x'）：各目标语言的字符串写法一致，原样带过去即可。
+    // 词法器已经把转义（\" / \\ / \n 等）连同两侧引号收进一个 str token，这里
+    // 不能再拆开，否则 M_BinOp("+", $1, $3) 这类调用会被判成「无法解析 '"+"'」。
+    if (m_tokens[m_pos].kind == "str")
+    {
+        const std::string text = m_tokens[m_pos].text;
+        ++m_pos;
+        ExprNode node;
+        node.kind = ExprNode::Kind::Raw;
+        node.code = text;
+        return node;
+    }
     if (token == "(")
     {
         ++m_pos;

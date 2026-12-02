@@ -1,6 +1,11 @@
 use crate::parser::*;
 use std::collections::{HashMap, HashSet};
 
+/// 把公开 API 的 Result 转成状态码，便于沿用原有断言口径。
+fn code<T>(result: ParseResult<T>) -> i32 {
+    match result { Ok(_) => STATUS_OK, Err(failure) => failure.status }
+}
+
 fn signature(cache: &GlrIncrementalCache) -> Vec<String> {
     let nodes: HashMap<_, _> = cache.forest.iter().map(|node| (node.id, node)).collect();
     assert_eq!(nodes.len(), cache.forest.len());
@@ -41,10 +46,10 @@ pub fn check_edits(inputs: &[&str]) {
     let mut cache = GlrIncrementalCache::new();
     for input in inputs {
         let old = cache.clone();
-        let status = engine.run_glr_tree_incremental(input, &mut cache);
+        let status = code(engine.run_glr_tree_incremental(input, &mut cache));
         let mut fresh = Parser::new();
         let mut baseline = GlrIncrementalCache::new();
-        assert_eq!(fresh.run_glr_tree_incremental(input, &mut baseline), status);
+        assert_eq!(code(fresh.run_glr_tree_incremental(input, &mut baseline)), status);
         assert_eq!(signature(&cache), signature(&baseline));
         assert_eq!(engine.errors().len(), fresh.errors().len());
         for (left, right) in engine.errors().iter().zip(fresh.errors()) {
@@ -68,18 +73,18 @@ pub fn check_edits(inputs: &[&str]) {
 pub fn check_repair() {
     let mut engine = Parser::new();
     let mut cache = GlrIncrementalCache::new();
-    assert_eq!(engine.run_glr_tree_incremental("2 + 3 * 4", &mut cache), STATUS_OK);
+    assert_eq!(code(engine.run_glr_tree_incremental("2 + 3 * 4", &mut cache)), STATUS_OK);
     assert!(cache.forest_roots.len() >= 2);
     let root = cache.forest_roots[0];
     assert_eq!(cache.forest.iter().find(|node| node.id == root).unwrap().alternatives.len(), 2);
     let token = |cache: &GlrIncrementalCache| cache.forest.iter()
         .find(|node| node.terminal && node.text == "4").unwrap().id;
     let suffix = token(&cache);
-    assert_eq!(engine.run_glr_tree_incremental("2 + 8 * 4", &mut cache), STATUS_OK);
+    assert_eq!(code(engine.run_glr_tree_incremental("2 + 8 * 4", &mut cache)), STATUS_OK);
     assert!(cache.invalidated_forest_nodes.contains(&root));
     assert!(cache.reused_forest_node_count > 0 && cache.rebuilt_forest_node_count > 0);
     assert_eq!(token(&cache), suffix);
-    assert_eq!(engine.run_glr_tree_incremental("0 + 2 + 8 * 4", &mut cache), STATUS_OK);
+    assert_eq!(code(engine.run_glr_tree_incremental("0 + 2 + 8 * 4", &mut cache)), STATUS_OK);
     assert_eq!(token(&cache), suffix);
     assert_eq!(cache.forest.iter().find(|node| node.id == suffix).unwrap().start_token, 6);
     check_edits(&["2 + 3 * 4", "2 + 8 * 4", "0 + 2 + 8 * 4", "2 + 8 * 4",

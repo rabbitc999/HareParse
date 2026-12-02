@@ -1,0 +1,14 @@
+        // %token regex：每条规则一张 DFA 表，扫一遍取最长接受前缀。
+        // 同长度时按词法声明序（先声明优先），与 regex 那条路径一致。
+        for (regex_index, token_kind) in _REGEX_TYPES.iter().enumerate()
+        {
+            let (trans, accept) = _lex_dfa_table(0, regex_index);
+            let matched = lex_dfa_scan(trans, accept, &self.text, self.byte_pos);
+            if matched > best_length
+            {
+                best_length = matched;
+                best_kind = *token_kind;
+                best_from_regex = true;
+                best_order = _REGEX_ORDERS[regex_index];
+            }
+        }

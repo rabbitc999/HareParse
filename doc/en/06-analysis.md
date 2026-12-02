@@ -705,7 +705,7 @@ Sources of priority:
 - Reduce/reduce conflicts **do not come here**: deterministic LR modes decide in place while building the table (see below),
   and only IELR's probing phase sees them;
 - With no `%expect` written, any unresolved conflict is an error;
-- With `%expect N` written, the actual unresolved count must exactly equal N, otherwise an error;
+- With `%expect N` written, the actual conflict count must exactly equal N, otherwise an error. **Count = unresolved conflicts + reduce/reduce conflicts auto-resolved by yacc convention (recorded in `resolutions`, warned only)** — both must be counted together, or "set %expect yet still got a warning-only conflict" will not add up;
 - On a matching count, a warning is printed and generation continues (writing the table shift-first).
 
 **Reduce/reduce conflicts: pick one automatically + a big warning.** A reduce/reduce conflict is constrained by nothing but priority,

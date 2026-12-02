@@ -416,7 +416,7 @@ uses `Status::ErrExpected` / `ErrUnexpectedEof` / `ErrLexUnterminated` / `ErrLex
 **Actions can read the error scene**: `$line` / `$column` (line and column of the current lookahead), `$token`
 (the lexeme of the current lookahead), `$code` / `$message` (code and description of the most recent error, **only
 meaningful inside error productions**; writing them elsewhere reports an error at generation time). A typical use is
-to wrap printf in a macro inside `%code ... %endcode` (string literals cannot be written inside actions), and then
+to wrap printf in a macro inside `%code ... %endcode`, and then (string literals can now be written directly in actions, e.g. `M_BinOp("+", $1, $3)`; the old restriction is lifted)
 call it in the error rule:
 
 ```gram
@@ -1006,7 +1006,7 @@ See `example/python_demo.gram` for an example (the action calls `py_value` defin
 | C++17 | `main.cpp` | The same CLI (`liblexer.a` + `lexer_demo`) |
 | Python | `parser.py` / `main.py` | A lexer class + `tokenize(text)` (returning `(status code, token list)`) / the same CLI |
 | C# | `Parser.cs` / `Token.cs` / `Program.cs` | As at left (`List<Token>`) |
-| Rust | `src/parser.rs` / `src/token.rs` / `src/main.rs` | Lexer + `engine.tokenize(text)` → `(i32, Vec<Token>)` / the same CLI |
+| Rust | `src/parser.rs` / `src/token.rs` / `src/main.rs` | Lexer + `engine.tokenize(text)` → `ParseResult<Vec<Token>>` / the same CLI |
 | Six targets | `Makefile` / `CMakeLists.txt` / `parser.csproj` / `Cargo.toml` | C / C++17 use Makefile / CMake (`liblexer.a` + `lexer_demo`), C# uses `dotnet build`, Rust uses `cargo build` (with the official `regex` dependency), Python needs none |
 | Six targets | `RESULT.md` | Product file list + token table |
 | C / C++17 | `parser_user.h` | Generated only when there is `%code ... %endcode` / `%union` |
@@ -1233,18 +1233,14 @@ printf '1+2*3' | cargo run --quiet     # 演示程序从标准输入读一行
 
 ```rust
 let mut engine = Parser::new();
-let status = engine.run_text("1+2*3");
-if status == parser::STATUS_OK
+match engine.run_text("1+2*3")
 {
-    println!("{:?}", engine.result());
-}
-else
-{
-    println!("{:?}", engine.last_error());
+    Ok(()) => println!("{:?}", engine.result()),
+    Err(failure) => println!("{}", failure),
 }
 ```
 
-**Only the standard library is used, with no third-party dependency** (`cargo build --offline` succeeds): parse tables
+**Parse tables and semantic-value computation use only the standard library**: parse tables
 are written as array constants such as `static _ACTION: &[&[i32]]`, and the runtime only does table lookups.
 
 ### 14.1 Semantic Values: Copy by Value

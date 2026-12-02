@@ -183,6 +183,15 @@ bool decodeLiteralCandidates(const std::string &quotedText,
     }
     const std::string body =
         quotedText.substr(1u, quotedText.size() - 2u);
+    // 与 GrammarLoader::splitDefineLiteral 同一条语法糖：整个 body 只有
+    // 管道符时作为单个字面值（"%define PIPE \"|\"" 不必写成 "\|"）。
+    if (!body.empty() &&
+        std::all_of(body.begin(), body.end(),
+                    [](char ch) { return ch == '|'; }))
+    {
+        out.assign(1, body);
+        return true;
+    }
     std::vector<std::string> branches;
     std::string current;
     std::size_t index = 0u;

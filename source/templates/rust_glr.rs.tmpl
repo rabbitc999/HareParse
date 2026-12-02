@@ -302,10 +302,12 @@
                 (self.glr_edges[self.glr_path_edges[0]].start_token,
                  self.glr_edges[self.glr_path_edges[length - 1]].end_token)
             };
-            let edge = self.glr_edges.last_mut().unwrap();
-            edge.start_token = start_token;
-            edge.end_token = end_token;
-            edge.forest_node = forest_node;
+            if let Some(edge) = self.glr_edges.last_mut()
+            {
+                edge.start_token = start_token;
+                edge.end_token = end_token;
+                edge.forest_node = forest_node;
+            }
             self.glr_reduce_entries.push(GlrReduceEntry {
                 production, start_token, end_token,
                 from_node: start_node, to_node: node, forest_node,
@@ -717,8 +719,8 @@
         STATUS_OK
     }
 
-    /// GLR 解析（文本入口）：按输入位置并行推进所有候选路径。
-    pub fn run_glr(&mut self, text: &str) -> i32
+    /// GLR 解析的状态码版（内部用）；公开入口见 `run_glr`。
+    fn run_glr_status(&mut self, text: &str) -> i32
     {
         if self.prepare_text(text) != STATUS_OK
         {
@@ -727,8 +729,16 @@
         self.run_glr_loop(false)
     }
 
-    /// GLR 解析并构建语法树（`%tree` 文法）。
-    pub fn run_glr_tree(&mut self, text: &str) -> i32
+    /// GLR 解析（文本入口）：按输入位置并行推进所有候选路径。
+    /// 成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`。
+    pub fn run_glr(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_glr_status(text);
+        status_result(status, &self.errors)
+    }
+
+    /// GLR 建树的状态码版（内部用）。
+    fn run_glr_tree_loop_only(&mut self, text: &str) -> i32
     {
         if self.prepare_text(text) != STATUS_OK
         {
@@ -737,23 +747,30 @@
         self.run_glr_loop(true)
     }
 
+    /// GLR 解析并构建语法树（`%tree` 文法）。
+    pub fn run_glr_tree(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_glr_tree_loop_only(text);
+        status_result(status, &self.errors)
+    }
+
     /// 默认每次执行动作；Pure 仅允许同文本、同语义环境的成功结果复用。
     /// 外部环境变化时递增 semantic_revision 或 clear()；有歧义回调时禁用复用。
-    pub fn run_glr_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> i32
+    pub fn run_glr_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> ParseResult<()>
     {
 {% if post_tokens %}        cache.valid = false;
-        self.run_glr(text)
-{% else %}        self.run_glr_incremental_mode(text, cache, false)
-{% endif %}
+        let status = self.run_glr_status(text);
+{% else %}        let status = self.run_glr_incremental_mode(text, cache, false);
+{% endif %}        status_result(status, &self.errors)
     }
 
     /// 局部修补共享 forest；GSS 重新走表，Tree 结果重新物化。
-    pub fn run_glr_tree_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> i32
+    pub fn run_glr_tree_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> ParseResult<()>
     {
 {% if post_tokens %}        cache.valid = false;
-        self.run_glr_tree(text)
-{% else %}        self.run_glr_incremental_mode(text, cache, true)
-{% endif %}
+        let status = self.run_glr_tree_loop_only(text);
+{% else %}        let status = self.run_glr_incremental_mode(text, cache, true);
+{% endif %}        status_result(status, &self.errors)
     }
 
     fn collect_glr_token_spans(&mut self, text: &str) -> (i32, Vec<GlrTokenSpan>)
@@ -810,7 +827,11 @@
     fn glr_forest_node(&mut self, symbol: i32, start: usize, end: usize,
                        terminal: bool, text: String) -> u64
     {
-        let forest = self.glr_forest.as_mut().unwrap();
+        let forest = match self.glr_forest.as_mut()
+        {
+            Some(value) => value,
+            None => return 0,
+        };
         let key = (symbol, start, end);
         if let Some(index) = forest.by_span.get(&key) { return forest.nodes[*index].id; }
         let id = forest.next_id;
@@ -835,7 +856,11 @@
             else { (self.glr_edges[self.glr_path_edges[0]].start_token,
                     self.glr_edges[self.glr_path_edges[length - 1]].end_token) };
         let id = self.glr_forest_node(symbol, start, end, false, String::new());
-        let forest = self.glr_forest.as_mut().unwrap();
+        let forest = match self.glr_forest.as_mut()
+        {
+            Some(value) => value,
+            None => return id,
+        };
         let index = forest.by_id[&id];
         let alternative = GlrForestAlternative { production, children };
         if let Some(slot) = forest.nodes[index].alternatives.iter().position(|item| *item == alternative) {
@@ -909,7 +934,11 @@
 
     fn finish_glr_forest(&mut self, cache: &mut GlrIncrementalCache, status: i32)
     {
-        let mut forest = self.glr_forest.take().unwrap();
+        let mut forest = match self.glr_forest.take()
+        {
+            Some(value) => value,
+            None => return,
+        };
         if status != STATUS_OK { forest.roots.clear(); }
         for (index, node) in forest.nodes.iter_mut().enumerate() {
             node.alternatives = std::mem::take(&mut node.alternatives).into_iter().enumerate()
@@ -959,7 +988,11 @@
             self.commits = cache.commits.clone();
             self.glr_results = cache.results.clone();
             self.glr_result_count = self.glr_results.len();
-            self.result_value = self.glr_results.first().copied().unwrap_or_default();
+            self.result_value = match self.glr_results.first()
+            {
+                Some(value) => *value,
+                None => Default::default(),
+            };
             self.tree_root = None;
             cache.reused_semantic_results = true;
             cache.token_change = GlrTokenChange::default();
@@ -993,8 +1026,8 @@
         self.result_value = Default::default();
         self.tree_root = None;
         let status = if lex_status != STATUS_OK { lex_status }
-            else if tree_mode { self.run_glr_tree(text) }
-            else { self.run_glr(text) };
+            else if tree_mode { self.run_glr_tree_loop_only(text) }
+            else { self.run_glr_status(text) };
         self.finish_glr_forest(cache, status);
         cache.valid = true;
         cache.tree_mode = tree_mode;

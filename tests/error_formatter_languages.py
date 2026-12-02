@@ -80,7 +80,12 @@ mod parser; mod token;
 use parser::Parser;
 use std::cell::Cell;
 use std::rc::Rc;
-fn invoke(p: &mut Parser, input: &str) -> i32 { INVOKE }
+fn invoke(p: &mut Parser, input: &str) -> i32 {
+    match INVOKE {
+        Ok(_) => 0,
+        Err(failure) => failure.status,
+    }
+}
 fn main() {
     for input in INPUTS {
         let mut p = Parser::new(); let mut other = Parser::new();
@@ -218,7 +223,7 @@ def check(lang, mode, grammar):
         run(['go', 'build', '-o', 'check' + EXE, '.'], target, env)
         run([target / ('check' + EXE)], target)
     elif lang == "rust":
-        invoke = 'p.tokenize(input).0' if mode == 'lex' else 'p.run_text(input)'
+        invoke = 'p.tokenize(input)' if mode == 'lex' else 'p.run_text(input)'
         (target / 'src/main.rs').write_text(RUST.replace('INVOKE', invoke).replace('INPUTS', inputs), encoding='utf-8')
         env = os.environ.copy()
         env['CARGO_TARGET_DIR'] = str(OUT / 'rust-target')

@@ -16,16 +16,15 @@ fn main()
     let input_text = read_line();
     println!("解析输入: {}", input_text);
     let mut engine = Parser::new();
-    let status = engine.run_text(&input_text);
-    if status != parser::STATUS_OK
+    if let Err(failure) = engine.run_text(&input_text)
     {
-        match engine.last_error()
+        match failure.first()
         {
             Some(error) => println!(
                 "解析失败: code={} line={} column={} message={}",
                 error.code, error.line, error.column, error.message
             ),
-            None => println!("解析失败: {}", parser::status_name(status)),
+            None => println!("解析失败: {}", parser::status_name(failure.status)),
         }
         std::process::exit(1);
     }
@@ -33,7 +32,7 @@ fn main()
 {% if dd %}    // 递归下降只保留第 1 条匹配路径的结果（按产生式声明顺序逐条试，失败回退
     // 输入位置再试下一条）；有歧义的文法不会像 GLR 那样列出全部解释。
 {% endif %}{{ demo_commits }}
-{% if tree %}    if let Some(tree) = engine.parse_tree(&input_text)
+{% if tree %}    if let Ok(tree) = engine.parse_tree(&input_text)
     {
         println!("语法树:");
         tree.print();

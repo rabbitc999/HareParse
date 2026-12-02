@@ -763,17 +763,47 @@ void appendReduceReduceWarning(const std::string &label,
 }
 
 /**
- * @brief %expect 语义：允许保留预期数量的移进/归约冲突，其余一律报错。
+ * @brief 数出按 yacc 惯例就地消解掉的归约/归约冲突条数。
+ *
+ * 这类冲突没有留在 `unresolved` 里，而是被 `LrRecorder` 记进 `resolutions`
+ * 并打了一条大警告。%expect 要数「这个文法有多少处冲突需要作者拍板」，
+ * 所以它们和未消解的移进/归约冲突必须算在同一个口径里。
+ * @param resolutions 已消解冲突列表。
+ * @return 归约/归约冲突的条数。
+ */
+int autoResolvedReduceReduceCount(
+    const std::vector<LrResolution> &resolutions)
+{
+    int count = 0;
+    for (const LrResolution &item : resolutions)
+    {
+        if (item.kind == "归约/归约冲突")
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+/**
+ * @brief %expect 语义：允许保留预期数量的冲突，其余一律报错。
+ *
+ * 计数口径：未消解冲突（留在 `unresolved`）+ 按 yacc 惯例自动消解的
+ * 归约/归约冲突（记在 `resolutions`）。两者都是作者需要用 %expect 放行
+ * 的二义点，只数前者会让「设了 %expect 却还有冲突只给警告」的计数对不上。
  * @param label 模式标签。
  * @param unresolved 未消解冲突列表。
+ * @param autoResolvedRR 自动消解的归约/归约冲突条数。
  * @param expectConflicts %expect 值；可为空。
  */
 bool checkUnresolvedConflicts(const std::string &label,
                               const std::vector<LrConflict> &unresolved,
+                              int autoResolvedRR,
                               const std::optional<int> &expectConflicts,
                               Error &error)
 {
-    if (unresolved.empty())
+    const int total = static_cast<int>(unresolved.size()) + autoResolvedRR;
+    if (total == 0)
     {
         return true;
     }
@@ -787,15 +817,24 @@ bool checkUnresolvedConflicts(const std::string &label,
     }
     if (!expectConflicts.has_value())
     {
+        // 只有自动消解的归约/归约冲突时维持原样：已有大警告，不因没写
+        // %expect 就中止生成；有未消解冲突则照旧报错。
+        if (unresolved.empty())
+        {
+            return true;
+        }
         fail(error, unresolved[0].text);
         return false;
     }
-    if (static_cast<int>(unresolved.size()) != expectConflicts.value())
+    if (total != expectConflicts.value())
     {
+        const std::string first =
+            unresolved.empty() ? std::string() : unresolved[0].text;
         fail(error,
              label + "：%expect " + std::to_string(expectConflicts.value()) +
-                 " 与实际未消解冲突数 " + std::to_string(unresolved.size()) +
-                 " 不一致；" + unresolved[0].text);
+                 " 与实际冲突数 " + std::to_string(total) + "（未消解 " +
+                 std::to_string(unresolved.size()) + " + 自动消解归约/归约 " +
+                 std::to_string(autoResolvedRR) + "）不一致；" + first);
         return false;
     }
     std::string joined;
@@ -807,9 +846,11 @@ bool checkUnresolvedConflicts(const std::string &label,
         }
         joined += unresolved[index].text;
     }
-    std::cerr << label << "：" << unresolved.size()
-              << " 个未消解冲突与 %expect " << expectConflicts.value()
-              << " 一致，移进/归约冲突按移进优先继续生成；" << joined
+    std::cerr << label << "：" << total
+              << " 个冲突与 %expect " << expectConflicts.value()
+              << " 一致（未消解 " << unresolved.size()
+              << " + 自动消解归约/归约 " << autoResolvedRR
+              << "），移进/归约冲突按移进优先继续生成；" << joined
               << std::endl;
     return true;
 }
@@ -866,8 +907,10 @@ bool checkUnresolvedConflictsForMode(const std::string &label,
         // 放行：冲突不中止生成，写进报告交给读者判断
         return true;
     }
-    return checkUnresolvedConflicts(label, result.unresolved,
-                                    result.priority.expectConflicts, error);
+    return checkUnresolvedConflicts(
+        label, result.unresolved,
+        autoResolvedReduceReduceCount(result.resolutions),
+        result.priority.expectConflicts, error);
 }
 
 /**

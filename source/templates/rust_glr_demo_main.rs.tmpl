@@ -16,16 +16,15 @@ fn main()
     let input_text = read_line();
     println!("解析输入: {}", input_text);
     let mut engine = Parser::new();
-    let status = {{ glr_run }};
-    if status != parser::STATUS_OK
+    if let Err(failure) = {{ glr_run }}
     {
-        match engine.last_error()
+        match failure.first()
         {
             Some(error) => println!(
                 "解析失败: code={} line={} column={} message={}",
                 error.code, error.line, error.column, error.message
             ),
-            None => println!("解析失败: {}", parser::status_name(status)),
+            None => println!("解析失败: {}", parser::status_name(failure.status)),
         }
         std::process::exit(1);
     }

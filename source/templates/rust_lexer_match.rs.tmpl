@@ -30,44 +30,7 @@
             }
         }
 {{ lex_regex_loop }}
-        // %commit：与 Token 规则共用一份最长匹配；同长度时按声明序，
-        // 先声明优先（skip 命中不算 Token，直接丢掉）。
-        let mut commit_length = 0usize;
-        let mut commit_index = 0usize;
-        for (index, pattern) in _commit_res().iter().enumerate()
-        {
-            let matched = lex_regex_match(pattern, &self.text, self.byte_pos);
-            if matched > commit_length
-            {
-                commit_length = matched;
-                commit_index = index;
-            }
-        }
-        if (commit_length != 0)
-            && ((commit_length > best_length)
-                || ((commit_length == best_length)
-                    && ((best_kind == TOKEN_INVALID)
-                        || (_COMMIT_ORDERS[commit_index] < best_order))))
-        {
-            if !_COMMIT_SKIPS[commit_index]
-                && self.commits.last().map_or(true, |last| last.offset < item.offset)
-            {
-                self.commits.push(ParserCommit {
-                    line: item.line as i32,
-                    column: item.column,
-                    offset: item.offset,
-                    kind: _COMMIT_TYPES[commit_index].to_string(),
-                    text: self.input[match_start..match_start + commit_length]
-                        .iter()
-                        .collect(),
-                });
-            }
-            for _ in 0..commit_length
-            {
-                self.read_char();
-            }
-            continue;
-        }
+{{ lex_commit_loop }}
         if best_kind != TOKEN_INVALID
         {
             for _ in 0..best_length

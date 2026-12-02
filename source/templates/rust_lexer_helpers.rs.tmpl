@@ -1,31 +1,33 @@
-/// 编译一条词法正则（`%token regex` / `%identifier` / `%commit`）。
+{# `dfa` 为真（%rust_lexer dfa 且全部兼容）时不生成 regex crate 相关函数，
+   扫描交给 rust_lex_dfa_scan.rs 的 lex_dfa_scan；否则生成 regex 版。 #}
+{% if dfa %}{% else %}/// 编译一条词法正则（`%token regex` / `%identifier` / `%commit`）。
 ///
 /// 文法里的正则生成期已经校验过一遍（没通过时是生成期警告），这里是**目标语言
-/// 自己**的判断：真有问题就 panic 出来，省得对着「词法单元对不上」查半天。
-fn lex_compile_regex(pattern: &str) -> Regex
+/// 自己**的判断：编译失败返回 `None`（该规则视为永不匹配），绝不 panic。
+fn lex_compile_regex(pattern: &str) -> Option<Regex>
 {
-    match Regex::new(pattern)
-    {
-        Ok(value) => value,
-        Err(err) => panic!("正则 {} 编译失败：{}", pattern, err),
-    }
+    Regex::new(pattern).ok()
 }
 
 /// 用官方的 `regex` 从 `start`（**UTF-8 字节偏移**）起匹配，返回匹配到的
-/// **字符数**（0 = 当前位置匹配不上）。
+/// **字符数**（0 = 当前位置匹配不上或正则编译失败）。
 ///
 /// `Regex::find_at` 是从 `start` 往后找、不锚定，所以要确认命中真的从 `start`
 /// 开始；最长前缀的语义靠表达式自己的贪婪量词，与 C99 的 DFA 表、C++17 的
 /// `std::regex` / Python 的 `re` / C# 的 `Regex` 是同一套口径。
-fn lex_regex_match(pattern: &Regex, text: &str, start: usize) -> usize
+fn lex_regex_match(pattern: &Option<Regex>, text: &str, start: usize) -> usize
 {
-    match pattern.find_at(text, start)
+    match pattern
     {
-        Some(found) if found.start() == start => found.as_str().chars().count(),
-        _ => 0,
+        Some(regex) => match regex.find_at(text, start)
+        {
+            Some(found) if found.start() == start => found.as_str().chars().count(),
+            _ => 0,
+        },
+        None => 0,
     }
 }
-
+{% endif %}
 /// 字面量里的 `\b` 占位符（生成期写成 0x1F）：命中任意一个空白字符。
 const BLANK_WILDCARD: char = '\u{1f}';
 

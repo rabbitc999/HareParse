@@ -54,7 +54,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%type <成员> A B` | 给非终结符绑定 `%union` 成员（一个指令可带多个符号） |
 | `%token <成员> A B` / `%token <成员> NAME "字面量"` / `%token <成员> regex NAME "正则"` | 给 Token 绑定 `%union` 成员；标签作用于后面**所有**符号，直到出现下一个标签 |
 | `%destructor <成员> { ... }` | 给 `%union` 成员登记清理代码：该成员的值被丢弃（错误恢复弹栈 / 解析失败收尾清栈）时执行，片段里的 `$$` 就是那个值。见下面「`%destructor`」一节 |
-| `%define NAME "字面量"` | 固定字符串 Token；`\|` 分隔多个候选，`\|` 转义为普通竖线 |
+| `%define NAME "字面量"` | 固定字符串 Token；`\|` 分隔多个候选，`\|` 转义为普通竖线；**特殊情况**：整个字面量只由管道符组成（`%define PIPE "|"` / `%define PIPE "||"`）时整体是字面值，不当候选分隔符；见下面「管道符字面量」一节 |
 | `%space "空白"` | 取 Token 前跳过的空白字符集（缺省 `"\b"`，即全部空白）；`\b` 在这里代表全部空白，`%space ""` 表示一个都不跳过。见下面的「空白 / 换行当 Token」一节 |
 | `%token A B C` | 声明没有固定字面量的 Token |
 | `%token A B C [alias "显示名"]` | 声明没有固定字面量的 Token；别名应用到紧邻的 Token 声明 |
@@ -80,10 +80,11 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%cpp_only` | 声明「这份文法只能生成 C++17 产物」：命令行再写 `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` 会直接报错（`%lang` 里写那几个也一样）。文法依赖 C++17 产物才有的东西（`Engine`、`std::string_view`、兼容层）时用它提前拦住误用 |
 | `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
 | `%cpp_lexer std\|dfa\|vm` | C++17 词法引擎，命令行 `--cpp-lexer` 优先。`std`（缺省）使用标准库字节正则；`dfa` 只优化已证明等价的 ASCII 子集，其余回退标准库；`vm` 将全部规则编译到支持资源预算的有序运行时。显式 `(?u)` 规则始终使用共享运行时。非 C++ 目标不接受文法中的此指令。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
+| `%rust_lexer std\|dfa` | Rust 产物词法引擎，命令行 `--rust-lexer` 优先。`std`（缺省）用官方 `regex` crate；`dfa` 把已证明等价的 ASCII 子集编译成独立 DFA 表，产物不再依赖 `regex`（可离线编译），其余正则整份回退 `regex`。非 Rust 目标不接受此指令。 |
 | `%tree` | 生成 CST 接口，纯 `%tree` 文法可以不写语义动作 |
 | `%left` / `%right` / `%nonassoc` | 声明 Token 结合性与优先级，行越靠下优先级越高 |
 | `%prec TOKEN` | 写在分支右部末尾，覆盖该产生式的优先级来源 |
-| `%expect N` | 允许保留 N 个未消解的移进/归约冲突 |
+| `%expect N` | 允许保留 N 个冲突（未消解的移进/归约 + 按 yacc 惯例自动消解的归约/归约），详见 [`06-analysis.md`](06-analysis.md) |
 | `%sync TOKEN...` | 声明 panic mode 的恢复锚点 Token；LR 家族在 `error` 产生式找不到恢复点时兜底；LL 家族本来就靠 FOLLOW 集恢复，它只是额外汇进来的锚点（`ll0` 用不上）。见 §3.2 |
 | `%copy [file\|dir] 路径` | 把文法目录下的文件/目录拷进产物目录，缺省 `file` |
 | `%include "路径"` | 文件级包含：把被引 `.gram` 的内容**内联**进来（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；`%code` / `%class_body` / `%epilogue` / `%main` 段内不展开。内联后报错行号指向拼接后的文本 |
@@ -612,6 +613,25 @@ int main(void)
 - 想覆盖 `main` 也可以走 `%copy file my_main.c`（见 §7）：`%main` 适合短的入口，
   `%copy` 适合要 include 一堆自己头文件的长入口。**两条路不要同时用**，否则两份
   `main` 链接失败。
+
+### 管道符字面量：`%define PIPE "|"` 的特殊情况
+
+`%define` / `%token NAME "..."` 的字面量用 `|` 分隔多个候选字面量，所以
+`%define PIPE "|"` 看起来像「前后两个空分支」而会被判成「不允许空分支」。
+为免给管道符这种常见 Token 加一层转义，加了一条语法糖：
+
+> **整个字面量只由管道符组成时**（`"|"` / `"||"` / `"|||"` …），管道符是
+> **字面值本身**，不做候选分隔；生成出来就是匹配一个或多个 `|` 的 Token。
+
+```gram
+%define PIPE  "|"     /* 字面量是一个竖线，不用写成 "\|" */
+%define OROR  "||"    /* 字面量是两个竖线 */
+%define A_OR_B "a|b"  /* 仍按候选分隔符拆成 a / b 两个字面量 */
+```
+
+写成 `\|` 的老办法照样有效；`%space` 也按同一条规则解析。同一个字面量里
+既有管道符又有别的字符（`a|b` / `a\|b`）时，分隔语义不变，只有「整串都是
+管道符」这一种情况走糖。
 
 ### 空白 / 换行当 Token：`\b` 与 `%space`
 

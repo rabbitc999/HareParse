@@ -54,7 +54,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%type <member> A B` | Binds a `%union` member to non-terminals (one directive may carry multiple symbols) |
 | `%token <member> A B` / `%token <member> NAME "literal"` / `%token <member> regex NAME "regex"` | Binds a `%union` member to a token; the tag applies to **all** following symbols until the next tag appears |
 | `%destructor <member> { ... }` | Registers cleanup code for a `%union` member: it runs when that member's value is discarded (error-recovery pop / stack cleanup at parse failure), and `$$` in the fragment is that value. See the "`%destructor`" section below |
-| `%define NAME "literal"` | A fixed-string token; `\|` separates multiple candidates, and `\|` escapes to an ordinary vertical bar |
+| `%define NAME "literal"` | A fixed-string token; `\|` separates multiple candidates, and `\|` escapes to an ordinary vertical bar; **special case**: when the whole literal consists only of pipes (`%define PIPE "|"` / `%define PIPE "||"`), the pipes are literal values rather than separators |
 | `%space "whitespace"` | The set of whitespace characters skipped before taking a token (defaults to `"\b"`, i.e. all whitespace); here `\b` stands for all whitespace, and `%space ""` means no character at all is skipped. See the "Whitespace / Newline as Tokens" section below |
 | `%token A B C` | Declares tokens that have no fixed literal |
 | `%token A B C [alias "display name"]` | Declares tokens that have no fixed literal; the alias applies to the immediately preceding token declaration |
@@ -81,7 +81,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%tree` | Generates the CST interface; a pure `%tree` grammar may omit semantic actions |
 | `%left` / `%right` / `%nonassoc` | Declares token associativity and precedence; the lower a line is, the higher the precedence |
 | `%prec TOKEN` | Written at the end of a branch's right-hand side to override the source of the production's precedence |
-| `%expect N` | Allows N unresolved shift/reduce conflicts to be kept |
+| `%expect N` | Allows N conflicts (unresolved shift/reduce + reduce/reduce auto-resolved by yacc convention) |
 | `%sync TOKEN...` | Declares the recovery anchor tokens for panic mode; the LR family falls back to it when an `error` production cannot find a recovery point; the LL family already recovers via the FOLLOW set, so it merely adds extra anchors (unused by `ll0`). See §3.2 |
 | `%copy [file\|dir] path` | Copies a file/directory under the grammar directory into the artifact directory; `file` is the default |
 | `%code` … `%endcode` | A user code block: `%code` and `%endcode` each occupy their own line, and the content between them is spliced verbatim into `parser_user.h`; multiple blocks may be written and are concatenated in order of appearance. The old `%{{ ... }}%` syntax is disabled |

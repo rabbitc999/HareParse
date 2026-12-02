@@ -56,6 +56,7 @@ struct CommandLine
     std::optional<std::string> cppNamespace; ///< 命令行命名空间（--namespace）
     std::optional<std::string> cPrefix; ///< 命令行 C 符号前缀（--prefix）
     std::optional<std::string> cppLexer; ///< 命令行 C++17 词法引擎（--cpp-lexer）
+    std::optional<std::string> rustLexer; ///< 命令行 Rust 词法引擎（--rust-lexer）
     std::optional<std::string> pythonClass; ///< 命令行解析器类名（--class）
     std::optional<bool> teach;              ///< 教学模式（--teach / --no-teach）
     std::optional<bool> mermaid;            ///< 状态机图示（--mermaid / --no-mermaid）
@@ -143,6 +144,10 @@ void printUsage(const std::string &program)
         << "                        dfa 使用等价 ASCII 子集的表，其余回退标准库；\n"
         << "                        vm 使用支持资源预算的有序运行时。Unicode 规则\n"
         << "                        在三种配置下都使用共享运行时。\n"
+        << "  --rust-lexer {std,dfa} Rust 产物的词法引擎（也可用 %rust_lexer 指定；\n"
+        << "                        命令行优先）。std（缺省）使用官方 regex crate；\n"
+        << "                        dfa 把等价 ASCII 子集编译成独立 DFA 表，产物不再\n"
+        << "                        依赖 regex；不兼容的正则整份回退 regex。\n"
         << "  --prefix NAME        C99 产物的公开符号前缀（也可用 %prefix 指定；\n"
         << "                        命令行优先；不能以 Parser/PARSER 开头）\n"
         << "  --class NAME          Python 产物的解析器类名（也可用 %class 指定；\n"
@@ -435,6 +440,17 @@ bool parseArguments(int argc, char **argv, CommandLine &parsed)
                 return false;
             }
             parsed.cppLexer = value;
+        }
+        else if (arg.rfind("--rust-lexer", 0) == 0)
+        {
+            const std::string value = takeValue();
+            if ((value != "std") && (value != "dfa"))
+            {
+                std::cerr << PE_TEXT("错误：--rust-lexer 只接受 std 或 dfa，实际得到 '")
+                          << value << "'\n";
+                return false;
+            }
+            parsed.rustLexer = value;
         }
         else if (arg.rfind("--prefix", 0) == 0)
         {
@@ -1601,6 +1617,16 @@ int main(int argc, char **argv)
                           << lang << PE_TEXT(" 下已忽略\n");
             }
             request.cppLexer = "dfa";
+        }
+        request.rustLexer = options.rustLexer.value_or(cfg.rustLexer);
+        if (lang != "rust")
+        {
+            if (options.rustLexer.has_value() || cfg.rustLexerDeclared)
+            {
+                std::cerr << PE_TEXT("提示：%rust_lexer / --rust-lexer 只对 --lang rust "
+                                     "有意义，")
+                          << lang << PE_TEXT(" 下已忽略\n");
+            }
         }
         request.cPrefix = options.cPrefix.value_or(cfg.cPrefix);
         if (!request.cPrefix.empty() && lang != "c")

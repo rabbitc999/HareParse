@@ -12,10 +12,10 @@
    本模板自带行尾换行。 #}
 /// `%token regex` 声明的 Token 正则：与固定字面量一起做最长匹配，
 /// 同长度时字面量优先（关键字不会被正则吃掉）。
-static _REGEX_RES: OnceLock<Vec<Regex>> = OnceLock::new();
+static _REGEX_RES: OnceLock<Vec<Option<Regex>>> = OnceLock::new();
 
 /// 取 `%token regex` 的正则表（第一次调用时把模式编译一遍）。
-fn _regex_res() -> &'static Vec<Regex>
+fn _regex_res() -> &'static Vec<Option<Regex>>
 {
     _REGEX_RES.get_or_init(|| {
         vec![
@@ -31,20 +31,20 @@ static _REGEX_ORDERS: &[i32] = &[
 {% for r in regexes %}    {{ r.order }},
 {% endfor %}];
 {% if has_identifier %}/// `%identifier` 声明的标识符正则（命中关键字时换成关键字 Token）。
-static _IDENTIFIER_RE: OnceLock<Regex> = OnceLock::new();
+static _IDENTIFIER_RE: OnceLock<Option<Regex>> = OnceLock::new();
 
 /// 取标识符正则（第一次调用时把模式编译一遍）。
-fn _identifier_re() -> &'static Regex
+fn _identifier_re() -> &Option<Regex>
 {
     _IDENTIFIER_RE.get_or_init(|| lex_compile_regex({{ identifier_pattern }}))
 }
 
 {% endif %}/// `%commit` 声明的片段正则：与 `%token` 一起做最长匹配；
 /// 同长度时按声明序，先声明优先（skip 命中直接丢掉）。
-static _COMMIT_RES: OnceLock<Vec<Regex>> = OnceLock::new();
+static _COMMIT_RES: OnceLock<Vec<Option<Regex>>> = OnceLock::new();
 
 /// 取 `%commit` 的正则表（第一次调用时把模式编译一遍）。
-fn _commit_res() -> &'static Vec<Regex>
+fn _commit_res() -> &'static Vec<Option<Regex>>
 {
     _COMMIT_RES.get_or_init(|| {
         vec![

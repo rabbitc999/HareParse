@@ -109,6 +109,59 @@ impl std::fmt::Display for ParserError
     }
 }
 
+/// 一次解析失败：主状态码 + 本次累积的全部错误。
+///
+/// 公开 API 不再返回裸状态码，而是用 `Result<T, ParserFailure>` 承载结果；
+/// `errors` 保留错误恢复期间记录的多条错误，`status` 与从前的 `STATUS_*`
+/// 常量取值一致，方便迁移。
+#[derive(Clone, Debug)]
+pub struct ParserFailure
+{
+    /// 主状态码（`STATUS_ERR_*`）。
+    pub status: i32,
+    /// 本次解析累积的错误（可能多条）。
+    pub errors: Vec<ParserError>,
+}
+
+impl ParserFailure
+{
+    /// 首条错误（通常最有代表性）；没有记录时返回 `None`。
+    pub fn first(&self) -> Option<&ParserError>
+    {
+        self.errors.first()
+    }
+}
+
+impl std::fmt::Display for ParserFailure
+{
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        match self.first()
+        {
+            Some(error) => write!(out, "{}", error),
+            None => write!(out, "解析失败：{}", status_name(self.status)),
+        }
+    }
+}
+
+impl std::error::Error for ParserFailure {}
+
+/// 解析结果类型：成功 `Ok(T)`，失败 `Err(ParserFailure)`。
+pub type ParseResult<T> = Result<T, ParserFailure>;
+
+/// 把内部状态码 + 错误列表转换成 `ParseResult<()>`（公开 API 的统一出口）。
+fn status_result(status: i32, errors: &[ParserError]) -> ParseResult<()>
+{
+    if status == STATUS_OK
+    {
+        Ok(())
+    }
+    else
+    {
+        Err(ParserFailure { status, errors: errors.to_vec() })
+    }
+}
+
 /// `%commit` 收集到的一条片段：行号 + 类型 + 原文。
 ///
 /// `kind` 就是 `%commit` 的类型名（`type` 是 Rust 关键字，改名对齐 Token 的
@@ -1111,8 +1164,16 @@ impl Parser
         STATUS_OK
     }
 
-    /// 解析一段文本。语义结果读 `result()`。
-    pub fn run_text(&mut self, text: &str) -> i32
+    /// 解析一段文本，成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`。
+    /// 语义结果读 `result()`；完整错误列表可用 `errors()` 查询。
+    pub fn run_text(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_text_status(text);
+        status_result(status, &self.errors)
+    }
+
+    /// 内部状态码版解析入口（供增量等复用）。
+    fn run_text_status(&mut self, text: &str) -> i32
     {
         if self.prepare_text(text) != STATUS_OK
         {
@@ -1288,15 +1349,12 @@ impl Parser
     }
 
 {% endif %}{% endif %}
-{% if incremental %}    /// LL / DD / LR 模式的增量文本解析。
-    ///
-    /// 缓存命中时复用上次状态、错误表、commit 表与语义结果；LR 文本变化时优先从
-    /// 公共 Token 前缀内最近的 checkpoint 恢复，失败再完整重算。
-    pub fn run_text_incremental(&mut self, text: &str,
-                                cache: &mut IncrementalCache) -> i32
+{% if incremental %}    /// 增量解析的状态码版（内部用）；公开入口见 `run_text_incremental`。
+    fn run_text_incremental_status(&mut self, text: &str,
+                                   cache: &mut IncrementalCache) -> i32
     {
 {% if post_tokens %}        cache.valid = false;
-        self.run_text(text)
+        self.run_text_status(text)
 {% else %}        if cache.valid && (cache.text == text)
         {
             self.errors = cache.errors.clone();
@@ -1356,7 +1414,7 @@ impl Parser
             &lex_commits,
             cache,
         );
-{% else %}        let status = self.run_text(text);
+{% else %}        let status = self.run_text_status(text);
 {% endif %}
         cache.valid = true;
         cache.text = text.to_string();
@@ -1367,30 +1425,56 @@ impl Parser
         status
 {% endif %}    }
 
+    /// LL / DD / LR 模式的增量文本解析，成功返回 `Ok(())`，失败返回
+    /// `Err(ParserFailure)`。缓存命中时复用上次状态、错误表、commit 表与语义结果；
+    /// LR 文本变化时优先从公共 Token 前缀内最近的 checkpoint 恢复，失败再完整重算。
+    pub fn run_text_incremental(&mut self, text: &str,
+                                cache: &mut IncrementalCache) -> ParseResult<()>
+    {
+        let status = self.run_text_incremental_status(text, cache);
+        status_result(status, &self.errors)
+    }
+
 {% endif %}
-    /// 解析已经切好的 Token 序列。
-    pub fn run(&mut self, tokens: Vec<Token>) -> i32
+    /// 解析已经切好的 Token 序列，成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`。
+    pub fn run(&mut self, tokens: Vec<Token>) -> ParseResult<()>
     {
         if self.prepare_tokens(tokens) != STATUS_OK
         {
-            return STATUS_ERR_LEXER;
+            return Err(ParserFailure {
+                status: STATUS_ERR_LEXER,
+                errors: self.errors.clone(),
+            });
         }
-        self.run_loop(false)
+        let status = self.run_loop(false);
+        status_result(status, &self.errors)
     }
 
     /// 解析文本并构建语法树（只建树，不跑语义动作）。
-    pub fn parse_tree(&mut self, text: &str) -> Option<Tree>
+    /// 成功返回 `Ok(Tree)`，失败返回 `Err(ParserFailure)`。
+    pub fn parse_tree(&mut self, text: &str) -> ParseResult<Tree>
     {
         self.tree_root = None;
-        if self.prepare_text(text) != STATUS_OK
+        let status = if self.prepare_text(text) != STATUS_OK
         {
-            return None;
+            STATUS_ERR_LEXER
         }
-        if self.run_loop(true) != STATUS_OK
+        else
         {
-            return None;
+            self.run_loop(true)
+        };
+        match status_result(status, &self.errors)
+        {
+            Ok(()) => match self.tree_root.take()
+            {
+                Some(tree) => Ok(tree),
+                None => Err(ParserFailure {
+                    status: STATUS_ERR_SYSTEM,
+                    errors: self.errors.clone(),
+                }),
+            },
+            Err(failure) => Err(failure),
         }
-        self.tree_root.take()
     }
 
 {{ run_loop }}
