@@ -28,14 +28,14 @@ CI（`.github/workflows/hareparse-ci.yml`）跑的是同一个脚本，push 到 
 | 用途 | 依赖 |
 | --- | --- |
 | 构建生成器 | Rust 工具链（`rustup` 装的稳定版；`edition 2021`） |
-| 构建方式 | `cargo`（仓库根的 `Cargo.toml`，依赖只有自带的 `vendor/template_engine`） |
+| 构建方式 | `cargo`（仓库根的 `Cargo.toml`，不带第三方 crate） |
 | 模板内联 | Python 3（只在改 `templates/` 后需要重跑） |
 | 编译生成产物 | C99 产物：C99 编译器 + `libm`；C++17 产物：C++17 编译器 + `libm`（Linux/macOS 直接可用，MinGW 也可） |
 | 运行 Python 产物 | Python 3（只用标准库，不需要编译） |
 
-生成器只用标准库加一个仓库内自带的模板引擎，没有第三方 crate（Windows 上额外用
-`windows-sys` 调控制台 API）。模板在构建期被内联进可执行文件，运行时不读
-`templates/`。
+生成器只用标准库加一个仓库自带的模板引擎（`src/template_engine.rs`），没有第三方 crate
+（Windows 上额外用 `windows-sys` 调控制台 API）。模板在构建期被内联进可执行文件，
+运行时不读 `templates/`。
 
 ## 2. 构建
 

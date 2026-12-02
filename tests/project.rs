@@ -120,9 +120,8 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
     };
     let grammar_text = fs::read_to_string(grammar_file).expect("读取文法原文失败");
     // 分析报告文本（--lang gram 会把它钉进产物文档）
-    let mut report = String::new();
-    if let Some(analysis) = analysis.as_ref() {
-        report = match mode.as_str() {
+    let mut report = if let Some(analysis) = analysis.as_ref() {
+        match mode.as_str() {
             "dd" => hareparse::analysis::format_dd_report(analysis),
             "glr" | "earley" | "cyk" => hareparse::analysis::format_glr_report(analysis),
             "ielr" => hareparse::analysis::format_ielr_report(analysis),
@@ -135,13 +134,13 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
             "slr" => hareparse::analysis::format_slr_report(analysis),
             "llk" | "ll0" => hareparse::analysis::format_llk_report(analysis),
             _ => hareparse::analysis::format_grammar_report(analysis),
-        };
+        }
     } else if lang == "gram" {
-        report = "词法模式（%mode lex）：只做词法分析（Token 表 / 最长匹配），不生成解析器\n"
-            .to_string();
+        "词法模式（%mode lex）：只做词法分析（Token 表 / 最长匹配），不生成解析器\n"
+            .to_string()
     } else {
-        report = "词法模式（%mode lex）：只导出词法器，不生成解析器\n".to_string();
-    }
+        "词法模式（%mode lex）：只导出词法器，不生成解析器\n".to_string()
+    };
     if !is_lex_mode(&mode) && !config.sync_tokens.is_empty() {
         report.push_str("\n[同步 Token]\n%sync 恢复锚点（运行时按声明顺序查）:");
         for token in &config.sync_tokens {

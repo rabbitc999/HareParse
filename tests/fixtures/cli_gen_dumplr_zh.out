@@ -22,4 +22,4 @@ GOTO(I0, a) = I2
 GOTO(I0, s) = I1
 GOTO(I2, PLUS) = I4
 GOTO(I4, NUM) = I5
-解析完成，解析详情参考 <OUT>\RESULT.md
+解析完成，解析详情参考 <OUT>/RESULT.md

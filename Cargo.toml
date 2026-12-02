@@ -9,8 +9,9 @@ default-run = "HareParse"
 name = "HareParse"
 path = "src/main.rs"
 
+# 生成器不带任何第三方 crate：模板引擎内置在 `src/template_engine.rs`，
+# 同源的独立 crate 见 `library/template-rust`。
 [dependencies]
-template_engine = { path = "vendor/template_engine" }
 
 [profile.release]
 strip = true

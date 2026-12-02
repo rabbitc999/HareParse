@@ -1,9 +1,10 @@
 //! `HareParse` 命令行的端到端对拍测试。
 //!
-//! 用例表与期望文本都由 `tools/gen_cli_fixtures.py` 跑 C++ 版生成：
-//! `tests/fixtures/cli_<用例>.{out,err,code}` 是 C++ 版的 stdout / stderr /
-//! 退出码，`tests/support/cli_cases.rs` 是用例表。这里把同一串参数交给 Rust
-//! 版，比较前先把两侧的绝对路径归一成 `<EXE>` / `<OUT>`。
+//! 用例表与期望文本都由 `tools/gen_cli_fixtures.py` 生成：
+//! `tests/fixtures/cli_<用例>.{out,err,code}` 是基线的 stdout / stderr /
+//! 退出码，`tests/support/cli_cases.rs` 是用例表。这里把同一串参数交给生成器，
+//! 比较前先把两侧的绝对路径归一成 `<EXE>` / `<OUT>`，并把 `<OUT>` 之后的分隔符
+//! 收敛成 `/`，这样一份基线在 Windows 与 Linux 上通用。
 //!
 //! 之所以逐字比 stdout：这份 CLI 的输出就是给人看的诊断，措辞、空行、换行
 //! 位置都是接口的一部分。
@@ -50,6 +51,29 @@ fn replace_path(text: &str, path: &Path, placeholder: &str) -> String {
     out.replace(&backward, placeholder)
 }
 
+/// 把 `<OUT>` 后面紧跟的分隔符统一成 `/`。
+///
+/// 产物路径是生成器自己拼的，同一份代码在 Windows 上拼出 `\`、在 Linux 上拼出
+/// `/`；而 `<OUT>` 只吃掉了目录那一段，末尾的分隔符留在原地。若不收敛，Windows
+/// 上录的基线拿到 Linux 上必然对不上（`<OUT>\RESULT.md` vs `<OUT>/RESULT.md`）。
+fn canonical_separator(text: &str) -> String {
+    const PLACEHOLDER: &str = "<OUT>";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(index) = rest.find(PLACEHOLDER) {
+        let (head, tail) = rest.split_at(index + PLACEHOLDER.len());
+        out.push_str(head);
+        if tail.starts_with(['\\', '/']) {
+            out.push('/');
+            rest = &tail[1..];
+        } else {
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// 把可执行文件绝对路径归一成 `<EXE>`（fixture 侧也是这么处理的）。
 fn normalize(text: &str, exe: &Path, out_dir: &Path) -> String {
     let mut out = replace_path(text, out_dir, "<OUT>");
@@ -73,7 +97,7 @@ fn normalize(text: &str, exe: &Path, out_dir: &Path) -> String {
         lines.push_str(&line[index + length..]);
     }
     // 耗时是环境相关的，fixture 里也已归一
-    strip_milliseconds(&lines)
+    strip_milliseconds(&canonical_separator(&lines))
 }
 
 /// 把 `12 ms` 这类耗时换成 `<MS>`（fixture 侧同样处理）。
@@ -103,11 +127,15 @@ fn strip_milliseconds(text: &str) -> String {
 }
 
 /// 读一份 fixture 文本（统一成 LF 再比）。
+///
+/// 顺手把 `<OUT>` 后面的分隔符也收敛一次：fixture 里存的是 `/`，万一有人拿
+/// 别的平台重录成 `\`，这里两侧仍然等价。
 fn read_fixture(name: &str) -> String {
     let path = fixture_dir().join(name);
-    std::fs::read_to_string(&path)
+    let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("读取 {} 失败：{error}", path.to_string_lossy()))
-        .replace("\r\n", "\n")
+        .replace("\r\n", "\n");
+    canonical_separator(&text)
 }
 
 /// 跑一条用例，返回（stdout, stderr, 退出码）。
@@ -178,6 +206,26 @@ fn 命令行行为与_cpp_版逐字一致() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn 占位符后的分隔符按斜杠归一() {
+    let windows = "解析完成，解析详情参考 <OUT>\\RESULT.md\n";
+    let linux = "解析完成，解析详情参考 <OUT>/RESULT.md\n";
+    assert_eq!(canonical_separator(windows), canonical_separator(linux));
+    assert_eq!(canonical_separator(windows), linux);
+    // 占位符以外的反斜杠是内容的一部分，不能动
+    assert_eq!(
+        canonical_separator("路径 a\\b 与 <OUT> 占位符"),
+        "路径 a\\b 与 <OUT> 占位符"
+    );
+    // 走一遍完整归一：Linux 形态的临时目录 + 正斜杠输出，要落成基线里的样子
+    let actual = normalize(
+        "解析完成，解析详情参考 /tmp/hareparse_cli_1_gen_c_zh/out/RESULT.md\n",
+        Path::new("/opt/hareparse/HareParse"),
+        Path::new("/tmp/hareparse_cli_1_gen_c_zh/out"),
+    );
+    assert_eq!(actual, "解析完成，解析详情参考 <OUT>/RESULT.md\n");
 }
 
 #[test]

@@ -180,6 +180,29 @@ def run_case(exe, name, lang, args):
         shutil.rmtree(directory, ignore_errors=True)
 
 
+def canonical_separator(text):
+    """把 `<OUT>` 后面紧跟的分隔符统一成 `/`。
+
+    产物路径由生成器自己拼：Windows 上拼出 `\\`、Linux 上拼出 `/`，而 `<OUT>`
+    只吃掉了目录那一段，末尾的分隔符留在原地。基线要与录制平台无关，就得把这里
+    收敛掉（`tests/cli.rs` 的 `canonical_separator` 是同一套规则）。
+    """
+    placeholder = "<OUT>"
+    parts = []
+    rest = text
+    while True:
+        at = rest.find(placeholder)
+        if at < 0:
+            parts.append(rest)
+            return "".join(parts)
+        end = at + len(placeholder)
+        parts.append(rest[:end])
+        rest = rest[end:]
+        if rest[:1] in ("\\", "/"):
+            parts.append("/")
+            rest = rest[1:]
+
+
 def normalize(exe, text, out_dir, directory):
     """把程序名与临时目录换成占位符。"""
     for path in (out_dir, directory):
@@ -201,7 +224,7 @@ def normalize(exe, text, out_dir, directory):
         cut = max(head.rfind(" "), head.rfind('"')) + 1
         lines.append(line[:cut] + "<EXE>" + line[at + len(name):])
     # 耗时是环境相关的，不能进 fixture
-    return re.sub(r"[0-9]+ ms", "<MS>", "".join(lines))
+    return canonical_separator(re.sub(r"[0-9]+ ms", "<MS>", "".join(lines)))
 
 
 def render_cases():

@@ -84,8 +84,8 @@ HareParse lsp --check 文法文件   # 一次性校验，输出 文件:行:列: 
 
 ## 构建
 
-生成器本体是一个 Rust 工程（`Cargo.toml` + `src/`，`edition 2021`），唯一的外部依赖是
-仓库内自带的模板引擎 `vendor/template_engine`。
+生成器本体是一个 Rust 工程（`Cargo.toml` + `src/`，`edition 2021`），不依赖任何第三方
+crate：模板引擎内置在 `src/template_engine.rs`，同源的独立 crate 见 `library/template-rust`。
 
 ```sh
 sh build.sh            # cargo build --release，产物复制到 build/bin/HareParse(.exe)

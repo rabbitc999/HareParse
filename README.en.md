@@ -92,8 +92,9 @@ is in [`src/lsp/`](src/lsp/); editor wiring is described in [`library/lsp/README
 
 ## Build
 
-The generator is a Rust project (`Cargo.toml` + `src/`, edition 2021) whose only external
-dependency is the vendored template engine `vendor/template_engine`.
+The generator is a Rust project (`Cargo.toml` + `src/`, edition 2021) with no third-party
+crates: the template engine is built in at `src/template_engine.rs`, and the standalone crate
+with the same code lives in `library/template-rust`.
 
 ```sh
 sh build.sh            # cargo build --release, then copy the binary to build/bin/HareParse(.exe)
