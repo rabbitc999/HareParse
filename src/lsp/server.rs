@@ -25,8 +25,8 @@ use super::types::{Diagnostic, Position, Range};
 
 /// 服务器名（`initialize` 的 `serverInfo.name`）。
 const SERVER_NAME: &str = "hareparse-lsp";
-/// 服务器版本。
-const SERVER_VERSION: &str = "1.0.0";
+/// 服务器版本。跟生成器版本走，`lsp --version` 才不会与发行版对不上。
+const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 语义高亮的 token 类型表；`initialize` 的 legend 与编码时的下标共用这一份。
 const SEMANTIC_TOKEN_TYPES: [&str; 10] = [
