@@ -18,26 +18,21 @@ fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// 把可执行文件的绝对路径归一成 `<EXE>`（与 C++ 侧一致）。
-fn normalize(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        match line.find("HareParse.exe") {
-            Some(at) => {
-                // 往前吃掉路径部分（直到空格或引号）
-                let head = &line[..at];
-                let cut = head
-                    .rfind([' ', '"'])
-                    .map(|index| index + 1)
-                    .unwrap_or(0);
-                out.push_str(&line[..cut]);
-                out.push_str("<EXE>");
-                out.push_str(&line[at + "HareParse.exe".len()..]);
-            }
-            None => out.push_str(line),
-        }
-    }
-    out
+/// 把路径的两种分隔符写法都换成占位符（Windows 上 `\` 与 `/` 都可能出现）。
+fn replace_path(text: &str, path: &std::path::Path, placeholder: &str) -> String {
+    let raw = path.to_string_lossy().into_owned();
+    let mut out = text.replace(&raw, placeholder);
+    out = out.replace(&raw.replace('\\', "/"), placeholder);
+    out.replace(&raw.replace('/', "\\"), placeholder)
+}
+
+/// 把可执行文件的绝对路径归一成 `<EXE>`。
+///
+/// 只替换**本进程实际调用的那个路径**，不碰正文里出现的 `HareParse` 这个词——
+/// 手册正文（`HareParse 内嵌手册`、`HareParse 外传` …）本来就该原样保留，而
+/// Windows 与 Linux 上的差别只在可执行文件叫什么、放在哪儿。
+fn normalize(text: &str, exe: &std::path::Path) -> String {
+    replace_path(text, exe, "<EXE>")
 }
 
 /// 跑一条用例并与 fixture 对拍。
@@ -57,8 +52,9 @@ fn check(case: &str, args: &[&str]) {
         .trim()
         .parse()
         .unwrap_or_else(|error| panic!("man_{case}.code 不是整数：{error}"));
-    let actual_out = normalize(&String::from_utf8_lossy(&output.stdout));
-    let actual_err = normalize(&String::from_utf8_lossy(&output.stderr));
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_HareParse"));
+    let actual_out = normalize(&String::from_utf8_lossy(&output.stdout), exe);
+    let actual_err = normalize(&String::from_utf8_lossy(&output.stderr), exe);
     assert_eq!(actual_out, expected_out, "用例 {case} 的 stdout 与 C++ 版不一致");
     assert_eq!(actual_err, expected_err, "用例 {case} 的 stderr 与 C++ 版不一致");
     assert_eq!(

@@ -82,18 +82,13 @@ def main():
                 "err": done.stderr.decode("utf-8").replace("\r\n", "\n"),
                 "code": "%d\n" % done.returncode,
             }
-            # 程序名归一成 <EXE>，与 tests/manual.rs 的比较规则一致
+            # 程序名归一成 <EXE>，与 tests/manual.rs 的比较规则一致：
+            # 只替换「被调用的那个可执行文件路径」，正文里的 HareParse 一词不动。
             for key in ("out", "err"):
-                lines = []
-                for line in rows[key].splitlines(keepends=True):
-                    at = line.find("HareParse.exe")
-                    if at < 0:
-                        lines.append(line)
-                        continue
-                    head = line[:at]
-                    cut = max(head.rfind(" "), head.rfind('"')) + 1
-                    lines.append(line[:cut] + "<EXE>" + line[at + len("HareParse.exe"):])
-                rows[key] = "".join(lines)
+                text = rows[key]
+                for variant in (exe, exe.replace(os.sep, "/"), exe.replace("/", os.sep)):
+                    text = text.replace(variant, "<EXE>")
+                rows[key] = text
             for kind, content in rows.items():
                 path = os.path.join(FIXTURES, "man_%s.%s" % (name, kind))
                 current = None
