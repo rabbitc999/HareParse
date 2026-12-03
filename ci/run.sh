@@ -61,6 +61,29 @@ else
     echo "== HareParse lsp 冒烟：跳过（找不到能用的 python3 / python）=="
 fi
 
+# VS Code 扩展侧的四条回归（清单、语言服务与生成预览、扩展集成、增量工作流与
+# 安全重命名）。它们在 v1.5.0 之前那版门禁里是独立步骤，换 Rust 时代只留下了 lsp
+# 冒烟，这几条就漏掉了——插件与内嵌编译器是本仓库的对外门面，不能只靠手工跑。
+# 它们只依赖 node 与生成器（编译器由 `src/serverLocator` 在 build/bin 与
+# target/release 里自己找），没有平台专用假设。
+node_bin=""
+if command -v node >/dev/null 2>&1; then
+    node_bin=node
+fi
+
+if [ -n "$node_bin" ]; then
+    echo "== VS Code 扩展清单 =="
+    "$node_bin" vscode/tools/check-manifest.js
+    echo "== VS Code 语言服务与生成预览 =="
+    "$node_bin" vscode/test/smoke.js
+    echo "== VS Code 扩展集成 =="
+    "$node_bin" vscode/test/extension-smoke.js
+    echo "== VS Code 增量工作流、引用与安全重命名 =="
+    "$node_bin" vscode/test/p0.js
+else
+    echo "== VS Code 扩展回归：跳过（找不到 node）=="
+fi
+
 if [ "$lint" = 1 ]; then
     echo "== cargo clippy =="
     cargo clippy --all-targets
