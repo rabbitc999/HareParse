@@ -9,8 +9,16 @@ const { LspClient } = require('../src/lspClient');
 const engine = require('../src/hareParse');
 const { GenerationManager, resolveProfile } = require('../src/generation');
 const { createVscodeStub } = require('./extension-smoke');
+const tools = require('../src/serverLocator');
 const root = path.resolve(__dirname, '../..');
-const exe = process.env.PARSE_ENGINE || path.join(root, 'build/bin', process.platform === 'win32' ? 'HareParse.exe' : 'HareParse');
+// 编译器的找法与插件运行时一致：显式路径 → 仓库 build/bin → target/release → PATH。
+// 不写死 build/bin，否则只有跑过 `sh build.sh` 的工作区能过，CI 上（只有
+// `cargo build --release`）会拿 ENOENT 直接失败。
+const exe = process.env.PARSE_ENGINE || tools.resolveTools(root, {}).hareParse;
+if (!exe) {
+  console.error('找不到 HareParse 可执行文件：在仓库根跑 sh build.sh，或用 PARSE_ENGINE 指定');
+  process.exit(2);
+}
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** @brief 等待异步状态，超时给出可定位的断言。 */
