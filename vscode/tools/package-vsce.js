@@ -5,7 +5,7 @@
  *
  * `npm run package` 用 Node 内置 zlib 自己写 ZIP，零依赖、离线可用；这条路走官方
  * `vsce`，校验更严（README 链接、图标尺寸、仓库字段都会查），产物也能直接
- * `vsce publish` 到市场。两条路的产物名对齐：`dist/gram-editor-<版本>-<平台>.vsix`。
+ * `vsce publish` 到市场。两条路的产物名对齐：`dist/HareParse-<版本>-<平台>.vsix`。
  *
  * 仓库在 github 上，vsce 只自动识别 GitHub / GitLab，所以这里显式传
  * `--baseContentUrl` / `--baseImagesUrl`，README 里的链接才不会被判成会失效。
@@ -49,7 +49,7 @@ const DRY_RUN = process.argv.includes('--dry-run');
 const SKIP_TESTS = process.argv.includes('--skip-tests');
 const outDir = path.resolve(EXT_ROOT, option('--out', 'dist'));
 const target = option('--target', `${process.platform}-${process.arch}`);
-const vsix = path.join(outDir, `${manifest.name}-${manifest.version}-${target}.vsix`);
+const vsix = path.join(outDir, `HareParse-${manifest.version}-${target}.vsix`);
 
 // 仓库在 github 上——vsce 只自动识别 GitHub / GitLab，所以显式告诉它内容与图片的
 // 根地址，README 里的相对链接才不会被判成"会失效"。相对路径以 vscode/ 为基准。

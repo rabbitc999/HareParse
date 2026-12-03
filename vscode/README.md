@@ -173,7 +173,7 @@ npm test                           # 只跑两个冒烟测试
 （ZIP + `extension.vsixmanifest`），离线可用、零依赖。`npm run package:vsce`
 是同一套前置检查之后改调 `vsce`，PATH 上没有 `vsce` 时会退回
 `npx --yes @vscode/vsce`（要联网）。两条路的产物名一致：
-`dist/gram-editor-<版本>-<平台>.vsix`。
+`dist/HareParse-<版本>-<平台>.vsix`。
 
 不习惯 npm 时，`tools/package.cmd`、`tools/package.ps1`、`tools/package.sh`
 三个入口等价于 `npm run package`，都转发到同一份 `tools/package.js`。
@@ -187,7 +187,7 @@ npm test                           # 只跑两个冒烟测试
 4. 跑 `tools/check-manifest.js`（`gram` 语言注册自检）；
 5. 跑 `test/smoke.js` 与 `test/extension-smoke.js`；
 6. 生成 `[Content_Types].xml` 与 `extension.vsixmanifest`，压缩成
-   `dist/gram-editor-<版本>-<平台>.vsix`，并打印安装命令。
+   `dist/HareParse-<版本>-<平台>.vsix`，并打印安装命令。
 
 **平台标记**：包里带的是当前机器编出来的 `HareParse`，所以清单的 `Identity`
 会写上 `TargetPlatform`（如 `win32-x64`）、文件名也缀上同样的后缀，VS Code 只会
@@ -206,7 +206,7 @@ node vscode/tools/embed-compiler.js --check    # 只检查 bin/ 里有没有，�
 安装（Windows x64 上打出来的包）：
 
 ```text
-code --install-extension vscode/dist/gram-editor-1.0.0-win32-x64.vsix
+code --install-extension vscode/dist/HareParse-1.5.4-win32-x64.vsix
 ```
 
 ## 目录结构

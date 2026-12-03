@@ -528,7 +528,9 @@ function main() {
   }
 
   // 7. 写文件。
-  const vsixName = `${pkg.name}-${pkg.version}${platform ? `-${platform}` : ''}.vsix`;
+  // 产物名统一用 HareParse，和发布页上的 zip 对齐。插件在 VS Code 里的身份仍是
+  // package.json 的 `name`（gram-editor），文件名不参与安装后的标识。
+  const vsixName = `HareParse-${pkg.version}${platform ? `-${platform}` : ''}.vsix`;
   const vsixPath = path.join(outDir, vsixName);
   if (DRY_RUN) {
     log(`\n（dry-run：没有真的产出 ${path.relative(EXTENSION_DIR, vsixPath)}）`);

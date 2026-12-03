@@ -1,6 +1,6 @@
 [package]
 name = "hareparse"
-version = "1.5.3"
+version = "1.5.4"
 edition = "2021"
 description = "HareParse 生成器的 Rust 重写：一份文法定义文件 → 多语言解析器产物"
 default-run = "HareParse"
