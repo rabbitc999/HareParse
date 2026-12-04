@@ -1,7 +1,7 @@
 # 安徽新华学院编译原理实验报告（实验一 / 二 / 三）
 
 这是安徽新华学院编译原理课程的三份实验报告。三个实验都用本仓库的 **HareParse** 实现：词法与语法规则写在 `.gram` 里，
-生成期做词法/语法分析，产物是可编译的 C99 工程（本目录统一用 `--lang c`）。
+生成期做词法/语法分析，产物是可编译的 Rust 工程（本目录统一用 `--lang rust`）。
 
 | 实验 | 内容 | 文法文件 | 报告 |
 | --- | --- | --- | --- |
@@ -19,42 +19,41 @@ make
 
 # 1) 实验一：文法类型判断
 build/bin/HareParse project/lab_report_axhu/lab1_grammar_type/lab1_grammar_type.gram \
-      --lang c --out-dir out/lab1
-make -C out/lab1
-./out/lab1/parser_demo < project/lab_report_axhu/lab1_grammar_type/case1.txt
+      --lang rust --out-dir out/lab1
+cargo build --manifest-path out/lab1/Cargo.toml
+cargo run --quiet --manifest-path out/lab1/Cargo.toml -- < project/lab_report_axhu/lab1_grammar_type/case1.txt
 
 # 2) 实验二：PL/0 词法分析
 build/bin/HareParse project/lab_report_axhu/lab2_lexer/lab2_lexer.gram \
-      --lang c --out-dir out/lab2
-make -C out/lab2
-./out/lab2/lexer_demo < project/lab_report_axhu/lab2_lexer/pl0_sample.pl0
+      --lang rust --out-dir out/lab2
+cargo build --manifest-path out/lab2/Cargo.toml
+cargo run --quiet --manifest-path out/lab2/Cargo.toml -- < project/lab_report_axhu/lab2_lexer/pl0_sample.pl0
 
 # 3) 实验三：PL/0 语法分析
 build/bin/HareParse project/lab_report_axhu/lab3_parser/lab3_parser.gram \
-      --lang c --out-dir out/lab3
-make -C out/lab3
-./out/lab3/parser_demo < project/lab_report_axhu/lab3_parser/good.pl0
-./out/lab3/parser_demo < project/lab_report_axhu/lab3_parser/bad.pl0
-./out/lab3/parser_demo < project/lab_report_axhu/lab3_parser/bad_lex.pl0
+      --lang rust --out-dir out/lab3
+cargo build --manifest-path out/lab3/Cargo.toml
+cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_axhu/lab3_parser/good.pl0
+cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_axhu/lab3_parser/bad.pl0
+cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_axhu/lab3_parser/bad_lex.pl0
 ```
 
-> Windows 下 `out/` 里的产物是 `parser_demo.exe` / `lexer_demo.exe`，把上面的
-> `./out/labN/xxx_demo` 换成 `out\labN\xxx_demo.exe` 即可；`make` 换 `mingw32-make`
-> 或 `cmd /c "make -C out\lab1"`。
+> Windows 下命令相同：`cargo run --manifest-path ...` 会直接运行生成的
+> `target/debug/<package>.exe`，不需要 `make` 或 `mingw32-make`。
 
 ## 三个实验分别用到了 HareParse 的什么
 
 | 实验 | 用到的能力 | 说明 |
 | --- | --- | --- |
 | 实验一 | `%token regex` + `%token NL "\n"` + `%tree` | 把「一行一条产生式」的文法描述语言本身写成一个 `.gram`，语法树在 `%main` 里走一遍就能做类型判定 |
-| 实验二 | `%mode lex`（只导出词法器）+ `%main` | 产物里没有解析器，只有 `lexer.c` / `lexer.h`；关键字、双字符运算符靠生成期的「最长匹配优先」 |
+| 实验二 | `%mode lex`（只导出词法器）+ `%main` | 产物里没有解析器，只有 Rust 词法器模块；关键字、双字符运算符靠生成期的「最长匹配优先」 |
 | 实验三 | `%mode lalr` + `%left/%right` 优先级 + `%tree` + `error` 产生式 | 二义表达式靠优先级在生成期消解；出错靠 `error` 产生式恢复，一次解析报多个错 |
 
 ## 产物里每个文件是什么
 
-`lab1` / `lab3` 是解析器产物：`parser.c`（运行时）、`parser_table.c`（分析表）、
-`parser_token.c`（词法器）、`main.c`（本实验的驱动，由 `.gram` 里的 `%main` 生成）、
-`parser.h` / `parser_token.h`，外加 `Makefile` 与 `CMakeLists.txt`。
+`lab1` / `lab3` 是解析器产物：`src/parser.rs`（运行时与分析表）、
+`src/token.rs`（词法 Token）、`src/main.rs`（本实验的驱动，由 `.gram` 里的 `%main`
+生成），外加 `Cargo.toml`。
 
-`lab2` 是词法产物：只有 `lexer.c` / `lexer.h` / `parser_token.c` / `parser_token.h` /
-`main.c`，**没有分析表也没有解析循环**。
+`lab2` 是词法产物：只有 `src/parser.rs` / `src/token.rs` / `src/main.rs`，
+**没有语法分析表也没有移进归约循环**。

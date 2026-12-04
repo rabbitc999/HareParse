@@ -58,11 +58,11 @@ const changeTimers = new Map();
  */
 function activate(context) {
   extensionContext = context;
-  outputChannel = vscode.window.createOutputChannel('GramEditor');
+  outputChannel = vscode.window.createOutputChannel('HareParse');
   diagnosticCollection = vscode.languages.createDiagnosticCollection(providers.LANGUAGE_ID);
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
   statusItem.command = 'gram.restartServer';
-  statusItem.tooltip = '点击重启 GramEditor 语言服务器';
+  statusItem.tooltip = '点击重启 HareParse 语言服务器';
   statusItem.show();
   setStatus('启动中…');
 
@@ -153,7 +153,7 @@ function workspaceDir() {
  * @param {string} text 状态描述。
  */
 function setStatus(text) {
-  if (statusItem) statusItem.text = `$(symbol-namespace) Gram: ${text}`;
+  if (statusItem) statusItem.text = `$(symbol-namespace) HareParse: ${text}`;
 }
 
 /**
@@ -190,7 +190,7 @@ async function startServer(context) {
         '可以在设置里指定 gram.hareParsePath，或把 HareParse 放进 PATH。',
     );
     const choice = await vscode.window.showWarningMessage(
-      'GramEditor：没找到 HareParse，.gram 的诊断 / 补全等功能暂不可用。',
+      'HareParse：没找到 HareParse，.gram 的诊断 / 补全等功能暂不可用。',
       '打开设置',
     );
     if (choice === '打开设置') {
@@ -431,7 +431,7 @@ function registerCommands(context) {
 function activeGrammarDocument() {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== providers.LANGUAGE_ID) {
-    void vscode.window.showInformationMessage('GramEditor：请先打开一个 .gram 文件。');
+    void vscode.window.showInformationMessage('HareParse：请先打开一个 .gram 文件。');
     return null;
   }
   return editor.document;
@@ -473,7 +473,7 @@ async function checkActiveGrammar() {
   const resolved = tools.resolveTools(workspaceDir(), readConfig());
   if (!resolved.lspCommand) {
     void vscode.window.showWarningMessage(
-      'GramEditor：没找到 HareParse，先跑 `make -C source` 或在设置里指定路径。',
+      'HareParse：没找到 HareParse，先跑 `make -C source` 或在设置里指定路径。',
     );
     return;
   }
@@ -511,8 +511,8 @@ async function checkActiveGrammar() {
   setStatus(errors ? `校验：${errors} 错 ${warnings} 警` : '校验通过');
   void vscode.window.showInformationMessage(
     errors || warnings
-      ? `GramEditor：${errors} 个错误，${warnings} 个警告（详见输出面板）`
-      : 'GramEditor：文法校验通过',
+      ? `HareParse：${errors} 个错误，${warnings} 个警告（详见输出面板）`
+      : 'HareParse：文法校验通过',
   );
   outputChannel.show(true);
 }
@@ -530,7 +530,7 @@ async function generateForActiveGrammar() {
   const config = readConfig(document.uri);
   const resolved = tools.resolveTools(workspaceDir(), config);
   if (!resolved.hareParse) {
-    void vscode.window.showWarningMessage('GramEditor：没找到 HareParse，先跑 `make`。');
+    void vscode.window.showWarningMessage('HareParse：没找到 HareParse，先跑 `make`。');
     return;
   }
 
@@ -638,7 +638,7 @@ async function previewActiveGrammar() {
   const config = readConfig(document.uri);
   const resolved = tools.resolveTools(workspaceDir(), config);
   if (!resolved.hareParse) {
-    void vscode.window.showWarningMessage('GramEditor：没找到 HareParse，先跑 `tools/lock.sh build`。');
+    void vscode.window.showWarningMessage('HareParse：没找到 HareParse，先跑 `tools/lock.sh build`。');
     return;
   }
 
@@ -672,7 +672,7 @@ async function openGrammarDoc() {
   // 2. 没有仓库就用内嵌手册。
   if (!resolved.hareParse) {
     void vscode.window.showWarningMessage(
-      'GramEditor：没定位到仓库，也没找到 HareParse，看不了指令手册。',
+      'HareParse：没定位到仓库，也没找到 HareParse，看不了指令手册。',
     );
     return;
   }
@@ -683,7 +683,7 @@ async function openGrammarDoc() {
   );
   if (result.code !== 0) {
     logLine(result.output);
-    void vscode.window.showWarningMessage('GramEditor：内嵌手册读取失败，详见输出面板。');
+    void vscode.window.showWarningMessage('HareParse：内嵌手册读取失败，详见输出面板。');
     return;
   }
   const document = await vscode.workspace.openTextDocument({

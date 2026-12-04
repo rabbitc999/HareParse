@@ -44,13 +44,13 @@ flowchart LR
 
 ## 重新验证
 
-先在仓库根目录构建 HareParse，并保证 `g++` 与 CMake 可用，然后运行：
+先在仓库根目录构建 HareParse，并保证 `g++`（用于生成的前端驱动）与 `cargo` 可用，然后运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File project/lab_report_nju/run-evidence.ps1
 ```
 
-脚本会生成并编译严格 C-- 前端，验证四个合法样例和四个拒绝样例，构建目录内附带的
-后端并运行八项测试，最后把前端产生的四元式送入完整流水线和 MIPS 优化前后对照。
+脚本会生成并编译严格 C-- 前端，验证四个合法样例和四个拒绝样例，随后运行 Rust
+后端单测与端到端自检，最后把前端产生的四元式送入完整流水线和 MIPS 优化前后对照。
 生成物全部写入 `tmp/nju_lab/`，不会覆盖报告或源码。
 

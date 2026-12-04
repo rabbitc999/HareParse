@@ -46,7 +46,7 @@ class PreviewPanel {
 
   update(options) {
     this.options = options;
-    this.panel.title = `Gram 解析预览 - ${path.basename(options.grammarFile)}`;
+    this.panel.title = `HareParse 解析预览 - ${path.basename(options.grammarFile)}`;
     this.panel.reveal(this.vscode.ViewColumn.Beside);
     this.panel.webview.postMessage({
       type: 'grammar',
@@ -85,7 +85,7 @@ class PreviewPanel {
 
   async saveTokens() {
     if (!this.result || !this.result.tokens.length) {
-      void this.vscode.window.showInformationMessage('GramEditor：当前没有可保存的 Token。');
+      void this.vscode.window.showInformationMessage('HareParse：当前没有可保存的 Token。');
       return;
     }
     const name = path.basename(this.options.grammarFile, path.extname(this.options.grammarFile));
@@ -96,12 +96,12 @@ class PreviewPanel {
     });
     if (!target) return;
     fs.writeFileSync(target.fsPath, tokenCsv(this.result.tokens), 'utf8');
-    void this.vscode.window.showInformationMessage(`GramEditor：Token 表已保存到 ${target.fsPath}`);
+    void this.vscode.window.showInformationMessage(`HareParse：Token 表已保存到 ${target.fsPath}`);
   }
 
   async chooseTreeTarget() {
     if (!this.result || !this.result.trees.length) {
-      void this.vscode.window.showInformationMessage('GramEditor：当前没有可保存的语法树。');
+      void this.vscode.window.showInformationMessage('HareParse：当前没有可保存的语法树。');
       return;
     }
     const name = path.basename(this.options.grammarFile, path.extname(this.options.grammarFile));
@@ -139,9 +139,9 @@ class PreviewPanel {
         if (!match) throw new Error('Webview 返回的图片数据无效');
         fs.writeFileSync(target, Buffer.from(match[1], 'base64'));
       }
-      void this.vscode.window.showInformationMessage(`GramEditor：语法树已保存到 ${target}`);
+      void this.vscode.window.showInformationMessage(`HareParse：语法树已保存到 ${target}`);
     } catch (error) {
-      void this.vscode.window.showErrorMessage(`GramEditor：保存语法树失败：${error.message}`);
+      void this.vscode.window.showErrorMessage(`HareParse：保存语法树失败：${error.message}`);
     }
   }
 
@@ -162,7 +162,7 @@ function showPreview(vscode, options) {
   }
   const panel = vscode.window.createWebviewPanel(
     'gramPreview',
-    `Gram 解析预览 - ${path.basename(options.grammarFile)}`,
+    `HareParse 解析预览 - ${path.basename(options.grammarFile)}`,
     vscode.ViewColumn.Beside,
     { enableScripts: true, retainContextWhenHidden: true },
   );
@@ -190,7 +190,7 @@ function getHtml(webview, grammarName) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; img-src data: blob:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-  <title>Gram 解析预览</title>
+  <title>HareParse 解析预览</title>
   <style nonce="${nonce}">
     * { box-sizing: border-box; }
     body { margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); font: 13px var(--vscode-font-family); }

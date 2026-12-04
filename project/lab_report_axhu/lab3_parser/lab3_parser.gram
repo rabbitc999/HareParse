@@ -28,10 +28,10 @@
  *   ASSIGN < 关系 < 加减 < 乘除 < ODD。
  *
  * 生成与运行（%mode lalr + %tree，只出 CST；错误靠 error 产生式恢复）：
- *   HareParse project/lab_report_axhu/lab3_parser/lab3_parser.gram --lang c \
- *                 --out-dir out && make -C out
- *   ./out/parser_demo < project/lab_report_axhu/lab3_parser/good.pl0
- *   ./out/parser_demo < project/lab_report_axhu/lab3_parser/bad.pl0
+ *   HareParse project/lab_report_axhu/lab3_parser/lab3_parser.gram --lang rust \
+ *                 --out-dir out && cargo build --manifest-path out/Cargo.toml
+ *   cargo run --quiet --manifest-path out/Cargo.toml -- < project/lab_report_axhu/lab3_parser/good.pl0
+ *   cargo run --quiet --manifest-path out/Cargo.toml -- < project/lab_report_axhu/lab3_parser/bad.pl0
  * ============================================================ */
 
 %mode lalr
@@ -132,56 +132,35 @@ Exp := Exp ASSIGNOP Exp
      | NUMBER;
 
 %main
-/* main.c —— 读入整段 PL/0 源程序，打印语法树与错误列表
- * 由 HareParse 从 lab3_parser.gram 生成，请勿手工修改。
- */
+fn read_all() -> String {
+    let mut text = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text);
+    text
+}
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "parser.h"
-
-int main(void)
-{
-    static char text[65536];
-    size_t used = 0u;
-    size_t got = 0u;
-    ParserTree_T *pTree = NULL;
-    uint32_t errorCount = 0u;
-    uint32_t index = 0u;
-
-    while ((got = fread(text + used, 1u, sizeof(text) - 1u - used, stdin)) > 0u)
-    {
-        used += got;
+fn main() {
+    let text = read_all();
+    let mut parser = Parser::new();
+    let result = parser.parse_tree(&text);
+    let errors: Vec<ParserError> = match &result {
+        Ok(_) => parser.errors().clone(),
+        Err(failure) => failure.errors.clone(),
+    };
+    println!("=============== 错误列表 ===============");
+    if errors.is_empty() {
+        println!("（无）");
+    } else {
+        for error in &errors {
+            println!(
+                "Error (Line {}): code={} column={} {}",
+                error.line, error.code, error.column, error.message
+            );
+        }
     }
-    text[used] = '\0';
-
-    pTree = Parser_ParseTreeText(text);
-    errorCount = Parser_GetErrorCount();
-
-    printf("=============== 错误列表 ===============\n");
-    if (errorCount == 0u)
-    {
-        printf("（无）\n");
+    println!("=============== 语法树 ===============");
+    match result {
+        Ok(tree) => tree.print(),
+        Err(_) => println!("（没有可接受的语法树）"),
     }
-    for (index = 0u; index < errorCount; index++)
-    {
-        const ParserError_T *pError = Parser_GetError(index);
-        printf("Error (Line %u): code=%d column=%u %s\n",
-               (unsigned int)pError->line, pError->code,
-               (unsigned int)pError->column, pError->message);
-    }
-
-    printf("=============== 语法树 ===============\n");
-    if (pTree == NULL)
-    {
-        printf("（没有可接受的语法树）\n");
-    }
-    else
-    {
-        Parser_TreePrint(pTree);
-    }
-    Parser_TreeFree(pTree);
-    return (errorCount == 0u) ? 0 : 1;
+    if errors.is_empty() { std::process::exit(0); } else { std::process::exit(1); }
 }

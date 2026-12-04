@@ -23,7 +23,7 @@ flowchart TD
 
 ## 完成报告
 
-以下报告基于本目录的严格 C-- 文法、本仓库的 `HareParse` 和 `library/transfer` 实际生成、运行与测试结果编写：
+以下报告基于本目录的严格 C-- 文法、本仓库的 `HareParse` 和 Rust 后端 `t1t` 实际生成、运行与测试结果编写：
 
 1. [实验一：词法分析与语法分析实验报告](../reports/01-lexical-syntax-report.md)
 2. [实验二：语义分析实验报告](../reports/02-semantic-analysis-report.md)

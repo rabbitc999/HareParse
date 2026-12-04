@@ -9,7 +9,7 @@
 
 ## 二、实验仪器
 
-Windows 电脑；本仓库的 **HareParse**（`make` 编译生成器）；产物用 gcc
+Windows 电脑；本仓库的 **HareParse**（`make` 编译生成器）；产物用 cargo
 （MinGW-w64）编译。
 
 ## 三、实验原理、思路
@@ -143,9 +143,9 @@ flowchart TD
 
 ```bash
 make
-build/bin/HareParse project/lab_report_axhu/lab2_lexer/lab2_lexer.gram --lang c --out-dir out/lab2
-make -C out/lab2
-./out/lab2/lexer_demo < project/lab_report_axhu/lab2_lexer/pl0_sample.pl0
+build/bin/HareParse project/lab_report_axhu/lab2_lexer/lab2_lexer.gram --lang rust --out-dir out/lab2
+cargo build --manifest-path out/lab2/Cargo.toml
+cargo run --quiet --manifest-path out/lab2/Cargo.toml -- < project/lab_report_axhu/lab2_lexer/pl0_sample.pl0
 ```
 
 ## 七、实验结果

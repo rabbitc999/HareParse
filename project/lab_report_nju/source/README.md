@@ -22,7 +22,7 @@ HareParse 根据文法生成 `cminus_parser.cpp` 和 `cminus_main.cpp`。语法�
 
 ## 后端
 
-`backend/` 来自本仓库 `library/transfer`，提供统一三地址 IR、CFG、数据流分析、SSA、寄存器分配、局部/全局优化、MIPS 生成和模拟器。前端生成的 `.quad` 可直接送入该流水线。
+`backend/` 是 Rust crate `t1t`，提供统一三地址 IR、CFG、数据流分析、SSA、寄存器分配、优化、MIPS 生成和模拟器。前端生成的 `.quad` 可直接送入该流水线；原 C++ 实现已删除。
 
 ## 一键验证
 
@@ -32,4 +32,4 @@ HareParse 根据文法生成 `cminus_parser.cpp` 和 `cminus_main.cpp`。语法�
 powershell -ExecutionPolicy Bypass -File project/lab_report_nju/run-evidence.ps1
 ```
 
-脚本会重新生成并编译 C-- 前端，验证 4 个合法程序和 4 个拒绝程序（语义错误与超集语法），再构建后端、运行 8 项测试，并把前端生成的四元式送入优化与 MIPS 模拟流程。所有生成物位于 `tmp/nju_lab/`。
+脚本会重新生成并编译 C-- 前端，验证 4 个合法程序和 4 个拒绝程序（语义错误与超集语法），再运行 Rust 后端单测与端到端自检，并把前端生成的四元式送入优化与 MIPS 模拟流程。所有生成物位于 `tmp/nju_lab/`。

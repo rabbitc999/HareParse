@@ -1,6 +1,6 @@
 # HareParse 文法编辑器
 
-<img src="https://raw.githubusercontent.com/rabbitc999/HareParse/master/image/gram-editor-256.png" alt="GramEditor 图标" width="96" align="right" />
+<img src="https://raw.githubusercontent.com/rabbitc999/HareParse/master/image/gram-editor-256.png" alt="HareParse 图标" width="96" align="right" />
 
 给 HareParse 的文法文件提供完整的编辑体验：语法高亮、诊断、悬停、补全、
 跳转定义、文档大纲、格式化、快速修复、一键生成解析器，以及 Token / 语法树预览。
@@ -49,8 +49,8 @@
 | 文档大纲 | `HareParse lsp` | 大纲视图（`Ctrl+Shift+O`） |
 | 格式化 | `HareParse lsp` | 保守整理：去行尾空白、折叠空行、保证结尾换行 |
 | 快速修复 | `HareParse lsp` | 灯泡菜单：补 `%token`、补产生式 |
-| 校验文法 | `HareParse lsp --check` | 命令 `Gram: 校验当前文法` |
-| 生成解析器 | `HareParse` | 命令 `Gram: 生成解析器…`，选模式 / 语言 / 输出目录 |
+| 校验文法 | `HareParse lsp --check` | 命令 `HareParse: 校验当前文法` |
+| 生成解析器 | `HareParse` | 命令 `HareParse: 生成解析器…`，选模式 / 语言 / 输出目录 |
 | 解析预览 | `HareParse --syntax-only` + Python | `F7` 打开预览，支持 LALR(1) / LR(1) / IELR(1) / GLR；输入文本后显示 Token 表与完整层级语法树 |
 | 预览导出 | Webview | Token 保存为 UTF-8 CSV；语法树保存为 PNG、JPEG 或 SVG，GLR 多棵树统一排版 |
 
@@ -117,15 +117,15 @@ sh build.sh              # cargo build --release，生成 build/bin/HareParse[.e
 
 ## 命令
 
-命令面板（`Ctrl+Shift+P`）里输入 `Gram`：
+命令面板（`Ctrl+Shift+P`）里输入 `HareParse`：
 
 | 命令 | 作用 |
 | --- | --- |
-| `Gram: 校验当前文法` | 跑 `HareParse lsp --check`，输出写进 "GramEditor" 面板，诊断刷进问题面板 |
-| `Gram: 生成解析器…` | 依次选模式、目标语言、输出目录，调 `HareParse` 生成产物 |
-| `Gram: 预览 Token 与语法树` | `F7` 打开预览；`Ctrl+Enter` 解析输入，可保存 CSV / PNG / JPEG / SVG |
-| `Gram: 重启语言服务器` | 改完路径或重新构建后重启（状态栏右侧的 `Gram:` 也可点） |
-| `Gram: 打开文法指令手册` | 优先打开仓库里的 `../doc/11-grammar-usage.md`；仓库不在旁边时改用内嵌手册 `HareParse man 11-grammar-usage`（按界面语言取正文） |
+| `HareParse: 校验当前文法` | 跑 `HareParse lsp --check`，输出写进 "HareParseEditor" 面板，诊断刷进问题面板 |
+| `HareParse: 生成解析器…` | 依次选模式、目标语言、输出目录，调 `HareParse` 生成产物 |
+| `HareParse: 预览 Token 与语法树` | `F7` 打开预览；`Ctrl+Enter` 解析输入，可保存 CSV / PNG / JPEG / SVG |
+| `HareParse: 重启语言服务器` | 改完路径或重新构建后重启（状态栏右侧的 `HareParse:` 也可点） |
+| `HareParse: 打开文法指令手册` | 优先打开仓库里的 `../doc/11-grammar-usage.md`；仓库不在旁边时改用内嵌手册 `HareParse man 11-grammar-usage`（按界面语言取正文） |
 
 ## 开发与调试
 

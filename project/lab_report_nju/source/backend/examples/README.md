@@ -10,12 +10,12 @@
 | `03_loop.quad` | 循环累加 1..5（回边 φ、并行复制、寄存器压力） | `15 5` |
 
 ```text
-make -C library/transfer check
-build/transfer-one-thread/t1t pipeline library/transfer/examples/03_loop.quad
-build/transfer-one-thread/t1t-pipeline-suite library/transfer/examples
+cargo test --manifest-path project/lab_report_nju/source/backend/Cargo.toml
+cargo run --quiet --manifest-path project/lab_report_nju/source/backend/Cargo.toml -- check
+cargo run --quiet --manifest-path project/lab_report_nju/source/backend/Cargo.toml -- pipeline project/lab_report_nju/source/backend/examples/03_loop.quad
 ```
 
-`pipeline_suite.cpp` 对每个示例要求五件事：流水线跑通、桥的跳过条数为 0、
+`t1t check` 对每个示例要求五件事：流水线跑通、桥的跳过条数为 0、
 降级后的程序能解释执行、**transfer 模拟输出与三地址解释输出一致**、与文件里
 `# 期望:` 一致。
 

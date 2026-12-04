@@ -9,7 +9,7 @@
 
 ## 二、实验仪器
 
-Windows 电脑；本仓库的 **HareParse**（`make` 编译生成器）；产物用 gcc
+Windows 电脑；本仓库的 **HareParse**（`make` 编译生成器）；产物用 cargo
 （MinGW-w64）编译。
 
 ## 三、实验原理
@@ -83,11 +83,11 @@ Stmt     -> error SEMI
 
 ```bash
 make
-build/bin/HareParse project/lab_report_axhu/lab3_parser/lab3_parser.gram --lang c --out-dir out/lab3
-make -C out/lab3
-./out/lab3/parser_demo < project/lab_report_axhu/lab3_parser/good.pl0
-./out/lab3/parser_demo < project/lab_report_axhu/lab3_parser/bad.pl0
-./out/lab3/parser_demo < project/lab_report_axhu/lab3_parser/bad_lex.pl0
+build/bin/HareParse project/lab_report_axhu/lab3_parser/lab3_parser.gram --lang rust --out-dir out/lab3
+cargo build --manifest-path out/lab3/Cargo.toml
+cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_axhu/lab3_parser/good.pl0
+cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_axhu/lab3_parser/bad.pl0
+cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_axhu/lab3_parser/bad_lex.pl0
 ```
 
 ## 五、实验结果

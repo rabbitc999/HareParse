@@ -89,6 +89,9 @@ Thumbs.db
 /library/*-rust/target/
 /library/stackvm-rust/target/
 /library/simple_ast-rust/tmp/
+/project/lab_report_nju/source/backend/target/
+/project/lab_report_nju/source/backend/core-rust/target/
+/project/lab_report_nju/build/
 
 # 附属模块（library/）里各 C/C++ 模块沿用原来的构建输出位置
 /library/*/build/

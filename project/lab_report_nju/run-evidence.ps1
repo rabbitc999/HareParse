@@ -8,7 +8,6 @@ $backend = Join-Path $source "backend"
 $generated = Join-Path $tmp "cminus-generated"
 $checks = Join-Path $tmp "cminus-checks"
 $compiler = Join-Path $generated "cminus.exe"
-$transferBuild = Join-Path $tmp "bundled-transfer-build"
 
 New-Item -ItemType Directory -Force -Path $tmp, $generated, $checks | Out-Null
 
@@ -31,21 +30,21 @@ Assert-NativeSuccess "C-- frontend compilation"
 Write-Host "[3/6] Show generated C-- quadruples"
 Get-Content -LiteralPath (Join-Path $checks "valid_loop.quad")
 
-Write-Host "[4/6] Build and test the bundled transfer backend"
-cmake -S $backend -B $transferBuild -G "MinGW Makefiles"
-Assert-NativeSuccess "Backend configuration"
-cmake --build $transferBuild -j 4
-Assert-NativeSuccess "Backend build"
-ctest --test-dir $transferBuild --output-on-failure
-Assert-NativeSuccess "Backend tests"
+Write-Host "[4/6] Run the Rust backend unit tests and pipeline self-check"
+$cargo = "cargo"
+$manifest = Join-Path $backend "Cargo.toml"
+& $cargo test --manifest-path $manifest
+Assert-NativeSuccess "Rust backend tests"
+& $cargo run --quiet --manifest-path $manifest -- check
+Assert-NativeSuccess "Rust pipeline self-check"
 
-$t1t = Join-Path $transferBuild "t1t.exe"
+$t1t = @($cargo, "run", "--quiet", "--manifest-path", $manifest, "--")
 Write-Host "[5/6] Run the generated loop IR through the complete pipeline"
-& $t1t pipeline (Join-Path $checks "valid_loop.quad")
+& $t1t[0] $t1t[1..($t1t.Length - 1)] pipeline (Join-Path $checks "valid_loop.quad")
 Assert-NativeSuccess "C-- backend pipeline"
 
 Write-Host "[6/6] Generate and simulate optimized MIPS from C-- IR"
-& $t1t transfer (Join-Path $checks "valid_optimize.quad") --asm --no-opt
+& $t1t[0] $t1t[1..($t1t.Length - 1)] transfer (Join-Path $checks "valid_optimize.quad") --asm --no-opt
 Assert-NativeSuccess "Unoptimized C-- MIPS generation"
-& $t1t transfer (Join-Path $checks "valid_optimize.quad") --asm
+& $t1t[0] $t1t[1..($t1t.Length - 1)] transfer (Join-Path $checks "valid_optimize.quad") --asm
 Assert-NativeSuccess "Optimized C-- MIPS generation"

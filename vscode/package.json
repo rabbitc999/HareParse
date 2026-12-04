@@ -76,40 +76,40 @@
     "commands": [
       {
         "command": "gram.check",
-        "title": "Gram: 校验当前文法"
+        "title": "HareParse: 校验当前文法"
       },
       {
         "command": "gram.generate",
-        "title": "Gram: 生成解析器…",
+        "title": "HareParse: 生成解析器…",
         "icon": "$(tools)"
       },
       {
         "command": "gram.preview",
-        "title": "Gram: 预览 Token 与语法树"
+        "title": "HareParse: 预览 Token 与语法树"
       },
       {
         "command": "gram.restartServer",
-        "title": "Gram: 重启语言服务器"
+        "title": "HareParse: 重启语言服务器"
       },
       {
         "command": "gram.openDoc",
-        "title": "Gram: 打开文法指令手册"
+        "title": "HareParse: 打开文法指令手册"
       },
       {
         "command": "gram.generateAgain",
-        "title": "Gram: 按上次配置增量生成"
+        "title": "HareParse: 按上次配置增量生成"
       },
       {
         "command": "gram.rebuild",
-        "title": "Gram: 按上次配置强制重新生成"
+        "title": "HareParse: 按上次配置强制重新生成"
       },
       {
         "command": "gram.generateProfile",
-        "title": "Gram: 选择生成配置…"
+        "title": "HareParse: 选择生成配置…"
       },
       {
         "command": "gram.cancelGeneration",
-        "title": "Gram: 取消全部生成任务"
+        "title": "HareParse: 取消全部生成任务"
       }
     ],
     "menus": {
@@ -129,7 +129,7 @@
       }
     ],
     "configuration": {
-      "title": "GramEditor",
+      "title": "HareParse",
       "properties": {
         "gram.lspServerPath": {
           "type": "string",

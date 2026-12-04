@@ -10,7 +10,7 @@
 ## 二、实验仪器
 
 Windows 电脑；本仓库的 **HareParse**（文法分析器生成器，用 C++17 写成，
-`make` 即可编译）；产物用 gcc（MinGW-w64）编译。
+`make` 即可编译）；产物用 cargo 编译。
 
 ## 三、实验原理、思路
 
@@ -78,39 +78,28 @@ SYMBOL  := SYM | LP | RP | STAR | PLUS | SLASH | MINUS | EQ | LT | GT | COMMA;
 ```bash
 make                                     # 先在仓库根目录编译出生成器
 build/bin/HareParse project/lab_report_axhu/lab1_grammar_type/lab1_grammar_type.gram \
-      --lang c --out-dir out/lab1
-make -C out/lab1
+      --lang rust --out-dir out/lab1
+cargo build --manifest-path out/lab1/Cargo.toml
 ```
 
 判定部分的核心（`.gram` 的 `%main` 里）：
 
-```c
-/* 3 型：A -> a、A -> aB、A -> Ba、A -> ε */
-static int MatchesType3(void)
-{
-    for (每一条产生式) {
-        if (左部不是单个非终结符) return 0;
-        if (右部为空) continue;                        /* A -> ε */
-        if (右部长度 == 1) { if (不是终结符) return 0; continue; }  /* A -> a */
-        if (右部长度 == 2) {
-            右线性 = 终结符 + 非终结符;
-            左线性 = 非终结符 + 终结符;
-            if (!右线性 && !左线性) return 0;
-            continue;
-        }
-        return 0;
+```rust
+// 3 型：A -> a、A -> aB、A -> Ba、A -> ε
+let type3 = productions.iter().all(|(lhs, rhs)| {
+    if !is_single_nonterminal(lhs) { return false; }
+    let chars: Vec<char> = rhs.chars().collect();
+    match chars.len() {
+        0 => true,                                  // A -> ε
+        1 => is_terminal(chars[0]),                 // A -> a
+        2 => (is_terminal(chars[0]) && !is_terminal(chars[1]))
+            || (!is_terminal(chars[0]) && is_terminal(chars[1])),
+        _ => false,
     }
-    return 1;
-}
-
-static int MatchesType2(void) { /* 每条产生式左部都是单个非终结符 */ }
-static int MatchesType1(void) { /* 每条产生式 |左部| <= |右部| */ }
-
-/* main 里：从高往低筛，第一个命中的就是文法类型 */
-if (MatchesType3())      { type = 3; }
-else if (MatchesType2()) { type = 2; }
-else if (MatchesType1()) { type = 1; }
-else                     { type = 0; }
+});
+let type2 = productions.iter().all(|(lhs, _)| is_single_nonterminal(lhs));
+let type1 = productions.iter().all(|(lhs, rhs)| lhs.chars().count() <= rhs.chars().count());
+let kind = if type3 { 3 } else if type2 { 2 } else if type1 { 1 } else { 0 };
 ```
 
 `产生式个数` 沿用了本实验原程序的口径——**按左部去重计数**（例如

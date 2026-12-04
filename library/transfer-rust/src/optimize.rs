@@ -117,6 +117,12 @@ pub fn optimize_detailed(input: &Program) -> Result<Optimization, String> {
         for quad in &current {
             let mut q = quad.clone();
             let base = op_base(&q.op).to_string();
+            // 控制流边界不保留常量表：标签可能由回边或分支汇入，
+            // 无条件跳转之后的线性代码也不是当前常量状态的自然后继。
+            // 这里宁可少优化，也不能把循环外的初始值带进循环。
+            if base == "label" || matches!(base.as_str(), "j" | "ret" | "iret" | "halt") {
+                constants.clear();
+            }
             if base == "call" || base == "int" {
                 // 被调用者可能改写全局变量：清掉常量表。
                 constants.clear();
@@ -249,4 +255,22 @@ pub fn optimize_detailed(input: &Program) -> Result<Optimization, String> {
 
 pub fn optimize(program: &Program) -> Result<Program, String> {
     Ok(optimize_detailed(program)?.program)
+}
+
+#[cfg(test)]
+mod optimizer_control_flow_tests {
+    use super::*;
+
+    #[test]
+    fn constant_propagation_stops_at_loop_labels() {
+        let text = "(decl, i16, global, i)\n(decl, i16, global, s)\n0: (:=, 0, _, i)\n1: (:=, 0, _, s)\n2: (label, _, _, loop)\n3: (+, i, 1, t3)\n4: (:=, t3, _, i)\n5: (+, s, t3, t5)\n6: (:=, t5, _, s)\n7: (-, 5, i, t7)\n8: (jz, t7, _, done)\n9: (j, _, _, loop)\n10: (label, _, _, done)\n11: (write, s, _, _)\n12: (write, i, _, _)\n13: (halt, _, _, _)\n";
+        let program = read_quads(text).expect("四元式应能读入");
+        let optimized = optimize_detailed(&program).expect("优化应成功");
+        let printed = write_quads(&optimized.program);
+        assert!(printed.contains("(+, i, 1, t3)"), "循环内的加法不应被常量传播折叠：{printed}");
+        let assembly = generate(&optimized.program, &default_config(Target::Mips)).expect("生成应成功");
+        let execution = simulate(&assembly, &[], 100_000).expect("优化后模拟应成功");
+        let output: Vec<String> = execution.output.iter().map(display_value).collect();
+        assert_eq!(output, vec!["15", "5"]);
+    }
 }

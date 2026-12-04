@@ -1,0 +1,15 @@
+[package]
+name = "t1t"
+version = "0.1.0"
+edition = "2021"
+description = "南京大学编译原理实验：Rust 版后端工具链"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "t1t"
+path = "src/main.rs"
+
+[dependencies]
+quad_transfer = { path = "core-rust" }
