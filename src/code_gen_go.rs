@@ -11,6 +11,7 @@ use crate::code_gen::{render_template_internal, render_value_template};
 use crate::error::Result;
 use crate::grammar_types::{blank_chars, literal_can_start_blank, CommitSpec, LexSpec, UnionMember};
 use crate::project::ProjectRequest;
+use crate::regex_dfa::compile_all;
 use crate::template_engine::Value;
 use crate::utils::load_template;
 use std::collections::{BTreeMap, BTreeSet};
@@ -186,6 +187,8 @@ struct GoLexFlags {
     has_commits: bool,
     has_identifier: bool,
     need_strconv: bool,
+    /// 生成期 DFA 是否真正启用（所有正则都在等价 ASCII 子集内）。
+    use_dfa: bool,
 }
 
 /// 取词法开关。
@@ -198,7 +201,145 @@ fn go_lex_flags(request: &ProjectRequest<'_>) -> GoLexFlags {
     let has_commits = !lex_spec.commits.is_empty();
     let has_regex = !lex_spec.regex.is_empty() || has_identifier || has_commits;
     let need_strconv = !token_defs.contains_key("NUMBER") && !lex_spec.regex.contains_key("NUMBER");
-    GoLexFlags { has_regex, has_commits, has_identifier, need_strconv }
+    GoLexFlags { has_regex, has_commits, has_identifier, need_strconv, use_dfa: false }
+}
+
+/// 生成期 DFA 词法器数据（`%go_lexer dfa`）。
+#[derive(Debug, Clone, Default)]
+struct GoLexDfaData {
+    enabled: bool,
+    tables: String,
+}
+
+/// 为 Go 产物编译独立 DFA 词法器。
+///
+/// 只要有一条正则不属于已证明等价的 ASCII 子集，整份词法器就回退标准库
+/// `regexp`，与 C++17 / Rust 的 DFA 档保持同一条兼容边界。
+fn build_go_lex_dfa(request: &ProjectRequest<'_>, terminals: &[String]) -> Result<GoLexDfaData> {
+    let empty_lex = LexSpec::default();
+    let lex_spec = request.lex_spec.unwrap_or(&empty_lex);
+    let mut data = GoLexDfaData::default();
+
+    let mut entries: Vec<(String, String)> = Vec::new();
+    for entry in lex_spec.regex.iter() {
+        entries.push((entry.0.clone(), entry.1.clone()));
+    }
+    let mut patterns = entries.clone();
+    if let Some(identifier) = &lex_spec.identifier {
+        patterns.push(("__identifier__".to_string(), identifier.clone()));
+    }
+    for (index, commit) in lex_spec.commits.iter().enumerate() {
+        patterns.push((format!("__commit{}__", index), commit.pattern.clone()));
+    }
+    for pattern in &patterns {
+        if !crate::regex_check::cpp_dfa_compatible(&pattern.1) {
+            return Ok(data);
+        }
+    }
+
+    let compiled = compile_all(&patterns)?;
+    data.enabled = true;
+    let class_count = compiled.cells.len();
+    let class_map: Vec<i64> = compiled.byte_map.iter().map(|&value| value as i64).collect();
+
+    let mut regex_rows: Vec<Value> = Vec::new();
+    for entry in &entries {
+        let order = match lex_spec.token_lex_order.get(&entry.0) {
+            Some(found) => *found as i64,
+            None => regex_rows.len() as i64,
+        };
+        regex_rows.push(Value::Object(vec![
+            ("type".to_string(), Value::int(terminal_index(terminals, &entry.0) as i64)),
+            ("order".to_string(), Value::int(order)),
+        ]));
+    }
+
+    let mut commit_rows: Vec<Value> = Vec::new();
+    let mut commit_aliases: Vec<Value> = Vec::new();
+    for commit in &lex_spec.commits {
+        commit_rows.push(Value::Object(vec![
+            ("type".to_string(), Value::str(go_string(&commit.kind))),
+            ("alias".to_string(), Value::str(go_string(&commit.alias))),
+            ("skip".to_string(), Value::bool(commit.is_skip)),
+            ("order".to_string(), Value::int(commit.order as i64)),
+        ]));
+        if !commit.alias.is_empty() {
+            commit_aliases.push(Value::Object(vec![
+                ("type".to_string(), Value::str(go_string(&commit.kind))),
+                ("alias".to_string(), Value::str(go_string(&commit.alias))),
+            ]));
+        }
+    }
+
+    let mut rows: Vec<Value> = Vec::new();
+    let mut regex_slot = 0usize;
+    let mut commit_index = 0usize;
+    for item in &compiled.compiled {
+        let identifier = item.name == "__identifier__";
+        let commit = item.name.starts_with("__commit");
+        let (kind_id, slot, token_type, order): (i64, usize, i64, i64);
+        if identifier {
+            kind_id = 1;
+            slot = 0;
+            token_type = 0;
+            order = 0;
+        } else if commit {
+            let index = commit_index;
+            commit_index += 1;
+            kind_id = 2;
+            slot = index;
+            token_type = 0;
+            order = lex_spec.commits[index].order as i64;
+        } else {
+            let index = regex_slot;
+            regex_slot += 1;
+            kind_id = 0;
+            slot = index;
+            token_type = terminal_index(terminals, &item.name) as i64;
+            order = match lex_spec.token_lex_order.get(&item.name) {
+                Some(found) => *found as i64,
+                None => index as i64,
+            };
+        }
+        let mut trans: Vec<i64> = Vec::new();
+        let mut accept: Vec<i64> = Vec::new();
+        for state in 0..item.dfa.state_count {
+            for cls in 0..class_count as i32 {
+                let target = item
+                    .dfa
+                    .transitions
+                    .get(&state)
+                    .and_then(|row| row.get(&cls))
+                    .copied()
+                    .unwrap_or(0);
+                trans.push(target as i64);
+            }
+            accept.push(if item.dfa.accept.contains(&state) { 1 } else { 0 });
+        }
+        rows.push(Value::Object(vec![
+            ("kind".to_string(), Value::int(kind_id)),
+            ("slot".to_string(), Value::int(slot as i64)),
+            ("type".to_string(), Value::int(token_type)),
+            ("order".to_string(), Value::int(order)),
+            ("trans".to_string(), int_items(&trans, 12)),
+            ("accept".to_string(), int_items(&accept, 16)),
+        ]));
+    }
+
+    data.tables = render_template_internal(
+        "go_lex_dfa.go",
+        vec![
+            ("class_count".to_string(), Value::int(class_count as i64)),
+            ("class_map".to_string(), int_items(&class_map, 16)),
+            ("has_regex".to_string(), Value::bool(!entries.is_empty())),
+            ("regexes".to_string(), Value::Array(regex_rows)),
+            ("has_commits".to_string(), Value::bool(!commit_rows.is_empty())),
+            ("commits".to_string(), Value::Array(commit_rows)),
+            ("commit_aliases".to_string(), Value::Array(commit_aliases)),
+            ("rows".to_string(), Value::Array(rows)),
+        ],
+    );
+    Ok(data)
 }
 
 /// GLR 的冲突候选动作表、起始符号与运行期上限。
@@ -727,8 +868,13 @@ fn go_lex_regexes(
     )
 }
 
-/// 词法表段（固定字面量规则 + %space + 正则表）。
-fn go_lex_tables(request: &ProjectRequest<'_>, terminals: &[String], flags: &GoLexFlags) -> String {
+/// 词法表段（固定字面量规则 + %space + 正则表 / DFA 表）。
+fn go_lex_tables(
+    request: &ProjectRequest<'_>,
+    terminals: &[String],
+    flags: &GoLexFlags,
+    dfa: &GoLexDfaData,
+) -> String {
     let empty_token_defs = BTreeMap::new();
     let token_defs = request.token_defs.unwrap_or(&empty_token_defs);
     let empty_lex = LexSpec::default();
@@ -744,7 +890,11 @@ fn go_lex_tables(request: &ProjectRequest<'_>, terminals: &[String], flags: &GoL
             ("skip_chars".to_string(), Value::str(go_string(chars))),
         ],
     );
-    out.push_str(&go_lex_regexes(lex_spec, terminals, flags));
+    if flags.use_dfa {
+        out.push_str(&dfa.tables);
+    } else {
+        out.push_str(&go_lex_regexes(lex_spec, terminals, flags));
+    }
     out
 }
 
@@ -1165,7 +1315,24 @@ fn build_go_lexer_blocks(request: &ProjectRequest<'_>, flags: &GoLexFlags) -> Go
         String::new()
     };
     let regex_loop = if !lex_spec.regex.is_empty() {
-        load_template("go_lexer_regex_loop.go").as_str().to_string()
+        load_template(if flags.use_dfa {
+            "go_lexer_regex_loop_dfa.go"
+        } else {
+            "go_lexer_regex_loop.go"
+        })
+        .as_str()
+        .to_string()
+    } else {
+        String::new()
+    };
+    let commit_loop = if !lex_spec.commits.is_empty() {
+        load_template(if flags.use_dfa {
+            "go_lexer_commit_loop_dfa.go"
+        } else {
+            "go_lexer_commit_loop.go"
+        })
+        .as_str()
+        .to_string()
     } else {
         String::new()
     };
@@ -1173,6 +1340,7 @@ fn build_go_lexer_blocks(request: &ProjectRequest<'_>, flags: &GoLexFlags) -> Go
         "go_lexer_match.go",
         vec![
             ("lex_regex_loop".to_string(), Value::str(&regex_loop)),
+            ("lex_commit_loop".to_string(), Value::str(&commit_loop)),
             ("has_commits".to_string(), Value::bool(flags.has_commits)),
         ],
     );
@@ -1182,7 +1350,13 @@ fn build_go_lexer_blocks(request: &ProjectRequest<'_>, flags: &GoLexFlags) -> Go
         String::new()
     };
     let identifier_block = if lex_spec.identifier.is_some() {
-        load_template("go_lexer_identifier_regex.go").as_str().to_string()
+        load_template(if flags.use_dfa {
+            "go_lexer_identifier_dfa.go"
+        } else {
+            "go_lexer_identifier_regex.go"
+        })
+        .as_str()
+        .to_string()
     } else if !overridden("VARIABLE") {
         load_template("go_lexer_identifier.go").as_str().to_string()
     } else {
@@ -1298,13 +1472,22 @@ fn build_parser_go(
     analysis: &AnalysisResult,
 ) -> Result<String> {
     let info = go_value_info(request);
-    let flags = go_lex_flags(request);
     let terminals = &analysis.terminals;
+    let mut flags = go_lex_flags(request);
+    let dfa = if request.go_lexer == "dfa" {
+        build_go_lex_dfa(request, terminals)?
+    } else {
+        GoLexDfaData::default()
+    };
+    flags.use_dfa = dfa.enabled;
+    if flags.use_dfa {
+        flags.has_regex = false;
+    }
     let mut max_slots = 4usize;
     for production in &analysis.productions {
         max_slots = max_slots.max(production.rhs.len() + 3);
     }
-    let mut tables = go_lex_tables(request, terminals, &flags);
+    let mut tables = go_lex_tables(request, terminals, &flags, &dfa);
     tables.push_str(&render_template_internal(
         "go_section_marker.txt",
         vec![("title".to_string(), Value::str("分析表"))],
@@ -1584,8 +1767,17 @@ pub fn lexer_main_go(request: &ProjectRequest<'_>, main_body: &str) -> String {
 
 /// 生成词法模式 parser.go 正文。
 pub fn lexer_go(request: &ProjectRequest<'_>, terminals: &[String]) -> String {
-    let flags = go_lex_flags(request);
-    let tables = go_lex_tables(request, terminals, &flags);
+    let mut flags = go_lex_flags(request);
+    let dfa = if request.go_lexer == "dfa" {
+        build_go_lex_dfa(request, terminals).unwrap_or_default()
+    } else {
+        GoLexDfaData::default()
+    };
+    flags.use_dfa = dfa.enabled;
+    if flags.use_dfa {
+        flags.has_regex = false;
+    }
+    let tables = go_lex_tables(request, terminals, &flags, &dfa);
     let engine = render_template_internal(
         "go_lex_engine.go",
         vec![

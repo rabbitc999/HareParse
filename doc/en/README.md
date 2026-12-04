@@ -27,7 +27,7 @@ Start from [02 repository documentation overview](../02-overview.md). This direc
 | [01 Max-Level Grammar](../01-gram-legend.md) | A fictional side story spanning the parser, Lepus and course experiments, continuing Lepus 1.0, iteration chains and multi-database acceptance |
 | [03 Architecture](../03-architecture.md) | Modules, data flow and code conventions of the generator |
 | [04 Build and Test](../04-build-and-test.md) | Generator build, template rebuild and regression |
-| [05 Grammar](../05-grammar.md) | The grammar definition file (`.gram`) specification and generation-time validation |
+| [05 Grammar](../05-grammar.md) | The grammar definition file (文法文件) specification and generation-time validation |
 | [06 Analysis](../06-analysis.md) | Algorithms such as LL, LR and IELR |
 | [07 Code Generation](../07-codegen.md) | Template system and language backends |
 | [08 Generated Code](../08-generated-code.md) | Inventory of output artifacts and APIs |

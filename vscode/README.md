@@ -1,6 +1,6 @@
 # HareParse 文法编辑器
 
-<img src="https://raw.githubusercontent.com/rabbitc999/HareParse/master/image/gram-editor-256.png" alt="HareParse 图标" width="96" align="right" />
+<img src="https://raw.githubusercontent.com/rabbitc999/HareParse/master/image/hareparse-256.png" alt="HareParse 图标" width="96" align="right" />
 
 给 HareParse 的文法文件提供完整的编辑体验：语法高亮、诊断、悬停、补全、
 跳转定义、文档大纲、格式化、快速修复、一键生成解析器，以及 Token / 语法树预览。
@@ -11,9 +11,9 @@
 装上就能用，不需要仓库、也不需要另装编译器。**Lepus（`.lep`）与 MetroLang
 （`.metro` / `.m`）的支持都已经搬走**，见
 [Lepus 插件](https://github.com/rabbitc999/Lepus/tree/master/vscode)（那边的语言服务器
-同样是编译器本体 `lepus lsp`）；本插件只声明 `.gram` 一个后缀。
+同样是编译器本体 `lepus lsp`）；本插件只声明 HareParse 文法文件一种后缀。
 
-生成菜单与 `gram.defaultMode` 支持全部 16 种模式，包括 `earley` / `cyk`；
+生成菜单与 `hareparse.defaultMode` 支持全部 16 种模式，包括 `earley` / `cyk`；
 两种图表模式支持 C++17、Python、C#、Rust、Go、Java、JavaScript 目标产物。
 菜单列出模式不代表每个语言都支持；完整组合与增量 API 见 [14 支持矩阵](https://github.com/rabbitc999/HareParse/blob/master/doc/14-language-mode-support.md)。
 
@@ -41,7 +41,7 @@
 
 | 功能 | 来源 | 说明 |
 | --- | --- | --- |
-| 语法高亮 | `syntaxes/gram.tmLanguage.json` | 指令、Token、非终结符、语义动作、字符串、注释、`$n`、`<成员>`；`%token` 的两个行内关键字 `include`（CSV 字面量别名表）与 `alias`（显示名）按关键字着色 |
+| 语法高亮 | HareParse 语法高亮配置 | 指令、Token、非终结符、语义动作、字符串、注释、`$n`、`<成员>`；`%token` 的两个行内关键字 `include`（CSV 字面量别名表）与 `alias`（显示名）按关键字着色 |
 | 诊断 | `HareParse lsp` | 打开与编辑时实时推送；波浪线 + 问题面板 |
 | 悬停 | `HareParse lsp` | `%指令` / Token（含 CSV 别名来源与 `alias` 显示名）/ 非终结符 / `$n` 的说明 |
 | 补全 | `HareParse lsp` | `%`、`<`、空格触发；行首补指令，取值处补候选，`%token NAME ` 后补 `include` / `alias`，规则区补符号 |
@@ -61,14 +61,14 @@
 
 | 注册项 | 位置 | 内容 |
 | --- | --- | --- |
-| 语言 id | `contributes.languages` | `id: "gram"`、`extensions: [".gram"]`、别名 `HareParse Grammar` / `gram` |
-| 语言配置 | `contributes.languages[].configuration` → `language-configuration.json` | 行注释 `//`、块注释 `/* */`、括号、自动闭合；`.gram` 的折叠标记也在这里 |
-| 语法高亮 | `contributes.grammars` | `language: "gram"`、`scopeName: "source.gram"` → `syntaxes/gram.tmLanguage.json` |
-| 激活时机 | `activationEvents` | `onLanguage:gram`（打开 `.gram` 时才激活，不拖慢启动） |
-| 编辑器默认值 | `contributes.configurationDefaults` | `[gram]`：Tab 4 空格、关掉基于词的补全、保存时去行尾空白并保证结尾换行 |
-| 语言服务 | `extension.js` | 打开文档时用 `languageId: "gram"` 发 `textDocument/didOpen`，服务器据此给出诊断等能力 |
+| 语言 id | `contributes.languages` | `id: "hareparse"`、`extensions: [".gram"]`、别名 `HareParse 文法文件` |
+| 语言配置 | `contributes.languages[].configuration` → `language-configuration.json` | 行注释 `//`、块注释 `/* */`、括号、自动闭合；HareParse 文法文件的折叠标记也在这里 |
+| 语法高亮 | `contributes.grammars` | `language: "hareparse"`、`scopeName: "source.hareparse"` → HareParse 语法高亮配置 |
+| 激活时机 | `activationEvents` | `onLanguage:hareparse`（打开 HareParse 文法文件时才激活，不拖慢启动） |
+| 编辑器默认值 | `contributes.configurationDefaults` | `[hareparse]`：Tab 4 空格、关掉基于词的补全、保存时去行尾空白并保证结尾换行 |
+| 语言服务 | `extension.js` | 打开文档时用 `languageId: "hareparse"` 发 `textDocument/didOpen`，服务器据此给出诊断等能力 |
 
-`.gram` 没有独立的 `FoldingRangeProvider`：折叠标记全部写在
+HareParse 文法文件没有独立的 `FoldingRangeProvider`：折叠标记全部写在
 `language-configuration.json` 里（`// #region` 一类），插件不再注册折叠能力。
 `.lep` 的宏块折叠在
 [Lepus 插件](https://github.com/rabbitc999/Lepus/tree/master/vscode) 里。
@@ -80,7 +80,7 @@ node vscode/tools/check-manifest.js
 ```
 
 它会检查语言 id / 扩展名 / 语言配置文件 / scopeName / 激活事件 / 入口文件 /
-`[gram]` 默认值是否都对得上，任何一项缺失都会以非 0 退出码结束。
+`[hareparse]` 默认值是否都对得上，任何一项缺失都会以非 0 退出码结束。
 
 ## 使用前提
 
@@ -95,7 +95,7 @@ sh build.sh              # cargo build --release，生成 build/bin/HareParse[.e
 
 编译器路径按下面的顺序找，先命中先用：
 
-1. 设置里的 `gram.hareParsePath`；
+1. 设置里的 `hareparse.hareParsePath`；
 2. 仓库里的 `build/bin/HareParse[.exe]`（没跑过 `build.sh` 时也认 `target/release/`
    与 `target/debug/`；从工作区目录向上依次找仓库根，判据是同时存在 `AGENTS.md`、
    `Cargo.toml` 与 `library/lsp`；只在自己身处源码仓库里时才查这一步，免得刚编出来
@@ -109,9 +109,9 @@ sh build.sh              # cargo build --release，生成 build/bin/HareParse[.e
 | 设置项 | 说明 |
 | --- | --- |
 | `gram.lspServerPath` | 【一般不用填】独立构建的 `lsp-server` 路径；填了就改用它（参数回到 `--stdio` / `--check`） |
-| `gram.hareParsePath` | HareParse 可执行文件路径；留空时按上面的顺序自动找 |
+| `hareparse.hareParsePath` | HareParse 可执行文件路径；留空时按上面的顺序自动找 |
 | `gram.pythonPath` | 解析预览使用的 Python 3 命令或路径；留空时尝试 `python` / `python3` / `py -3` |
-| `gram.defaultMode` | 生成对话框默认模式（如 `ielr`） |
+| `hareparse.defaultMode` | 生成对话框默认模式（如 `ielr`） |
 | `gram.defaultLang` | 生成对话框默认语言（如 `cpp17`） |
 | `gram.traceServer` | 设为 `messages` 会把语言服务器 stderr 写进输出面板 |
 
@@ -193,7 +193,7 @@ npm test                           # 只跑两个冒烟测试
 会写上 `TargetPlatform`（如 `win32-x64`）、文件名也缀上同样的后缀，VS Code 只会
 把它装到匹配的机器上——不然 macOS / Linux 用户装上会得到一个跑不起来的 Windows
 可执行文件。要在别的平台发布，就在那个平台上构建并打包一次；确实需要通用包
-（例如编译器交给 `PATH` 或 `gram.hareParsePath`），加 `--universal`。
+（例如编译器交给 `PATH` 或 `hareparse.hareParsePath`），加 `--universal`。
 
 想手动只做内嵌这一步（例如先编好编译器再打两次包）：
 
@@ -206,7 +206,7 @@ node vscode/tools/embed-compiler.js --check    # 只检查 bin/ 里有没有，�
 安装（Windows x64 上打出来的包）：
 
 ```text
-code --install-extension vscode/dist/HareParse-1.5.4-win32-x64.vsix
+code --install-extension vscode/dist/HareParse-1.5.5-win32-x64.vsix
 ```
 
 ## 目录结构
@@ -216,7 +216,7 @@ vscode/
 ├── package.json                 插件清单：语言、语法、命令、设置
 ├── language-configuration.json  注释、括号、自动闭合、折叠标记
 ├── syntaxes/
-│   └── gram.tmLanguage.json     `.gram` TextMate 语法高亮
+│   └── gram.tmLanguage.json     HareParse 文法文件的 TextMate 语法高亮
 ├── bin/                         自带的 HareParse[.exe]（打包时由 embed-compiler.js 拷入，不入库）
 ├── extension.js                 激活、服务器生命周期、文档同步、命令
 ├── src/
@@ -231,7 +231,7 @@ vscode/
 │   ├── package-vsce.js          改走官方 vsce 的打包，`npm run package:vsce`
 │   ├── package.cmd / .ps1 / .sh 三种命令行入口（都转发到 package.js）
 │   ├── embed-compiler.js        把编译好的 HareParse 拷进 bin/
-│   └── check-manifest.js        语言注册自检（只认 `gram` 一个语言与 `.gram` 一个后缀）
+│   └── check-manifest.js        语言注册自检（只认 HareParse 文法文件一种语言）
 ├── test/smoke.js                冒烟测试（纯 Node）
 ├── test/extension-smoke.js      插件集成测试（桩 vscode + 真实服务器）
 └── .vscode/launch.json          F5 调试配置
@@ -249,7 +249,7 @@ vscode/
 
 | 字段 | 值 | 说明 |
 | --- | --- | --- |
-| `publisher` | `rabbitc999` | 发布者**标识**：必须是 ASCII，且与 marketplace 上的 publisher 账号一致。插件全名是 `<发布者>.<名字>`（本插件即 `rabbitc999.gram-editor`）——换标识等于换身份，装过旧标识的要卸掉重装。 |
+| `publisher` | `rabbitc999` | 发布者**标识**：必须是 ASCII，且与 marketplace 上的 publisher 账号一致。插件全名是 `<发布者>.<名字>`（本插件即 `rabbitc999.hareparse`）——换标识等于换身份，装过旧标识的要卸掉重装。 |
 | `author` | 小兔糖糖OvO `<rabbitc999@outlook.com>` | 详情页里显示的**作者**（人类可读名）。`publisher` 不收中文（vsce 会报 *Expected the identifier of a publisher, not its human-friendly name*），所以名字写在这里。 |
 | `license` | `MIT` | 许可见 插件自身的 `license` 字段。 |
 | `icon` | `icon.png` | 插件图标（魔术棒 + `C` + `Value`，由项目根的 `tools/make_icon.py` 生成）。 |

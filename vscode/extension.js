@@ -61,7 +61,7 @@ function activate(context) {
   outputChannel = vscode.window.createOutputChannel('HareParse');
   diagnosticCollection = vscode.languages.createDiagnosticCollection(providers.LANGUAGE_ID);
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
-  statusItem.command = 'gram.restartServer';
+  statusItem.command = 'hareparse.restartServer';
   statusItem.tooltip = '点击重启 HareParse 语言服务器';
   statusItem.show();
   setStatus('启动中…');
@@ -90,9 +90,9 @@ function activate(context) {
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (
-        event.affectsConfiguration('gram.lspServerPath') ||
-        event.affectsConfiguration('gram.hareParsePath') ||
-        event.affectsConfiguration('gram.traceServer')
+        event.affectsConfiguration('hareparse.lspServerPath') ||
+        event.affectsConfiguration('hareparse.hareParsePath') ||
+        event.affectsConfiguration('hareparse.traceServer')
       ) {
         void startServer(context);
       }
@@ -123,7 +123,7 @@ function deactivate() {
  *            defaultMode: string, defaultLang: string, traceServer: string}} 设置快照。
  */
 function readConfig(uri) {
-  const config = vscode.workspace.getConfiguration('gram', uri);
+  const config = vscode.workspace.getConfiguration('hareparse', uri);
   return {
     lspServerPath: config.get('lspServerPath', ''),
     hareParsePath: config.get('hareParsePath', ''),
@@ -187,14 +187,14 @@ async function startServer(context) {
     setStatus('未找到 HareParse');
     logLine(
       '没找到 HareParse：打开插件的 bin/ 目录不方便时，' +
-        '可以在设置里指定 gram.hareParsePath，或把 HareParse 放进 PATH。',
+        '可以在设置里指定 hareparse.hareParsePath，或把 HareParse 放进 PATH。',
     );
     const choice = await vscode.window.showWarningMessage(
-      'HareParse：没找到 HareParse，.gram 的诊断 / 补全等功能暂不可用。',
+      'HareParse：没找到生成器，文法文件的诊断 / 补全等功能暂不可用。',
       '打开设置',
     );
     if (choice === '打开设置') {
-      void vscode.commands.executeCommand('workbench.action.openSettings', 'gram.hareParsePath');
+      void vscode.commands.executeCommand('workbench.action.openSettings', 'hareparse.hareParsePath');
     }
     return;
   }
@@ -233,7 +233,7 @@ async function startServer(context) {
     return;
   }
 
-  // 3. 已经打开的 .gram 文档补一次 didOpen，让诊断立刻出来。
+  // 3. 已经打开的文法文件补一次 didOpen，让诊断立刻出来。
   for (const document of vscode.workspace.textDocuments) {
     if (providers.isSupportedLanguage(document.languageId)) notifyOpen(document);
   }
@@ -411,27 +411,27 @@ function publishDiagnostics(event) {
  */
 function registerCommands(context) {
   context.subscriptions.push(
-    vscode.commands.registerCommand('gram.check', () => checkActiveGrammar()),
-    vscode.commands.registerCommand('gram.generate', () => generateForActiveGrammar()),
-    vscode.commands.registerCommand('gram.generateAgain', () => repeatGeneration(false)),
-    vscode.commands.registerCommand('gram.rebuild', () => repeatGeneration(true)),
-    vscode.commands.registerCommand('gram.generateProfile', () => generateFromProfile()),
-    vscode.commands.registerCommand('gram.cancelGeneration', () => generationManager.dispose()),
-    vscode.commands.registerCommand('gram.preview', () => previewActiveGrammar()),
-    vscode.commands.registerCommand('gram.restartServer', () => startServer(context)),
-    vscode.commands.registerCommand('gram.openDoc', () => openGrammarDoc()),
+    vscode.commands.registerCommand('hareparse.check', () => checkActiveGrammar()),
+    vscode.commands.registerCommand('hareparse.generate', () => generateForActiveGrammar()),
+    vscode.commands.registerCommand('hareparse.generateAgain', () => repeatGeneration(false)),
+    vscode.commands.registerCommand('hareparse.rebuild', () => repeatGeneration(true)),
+    vscode.commands.registerCommand('hareparse.generateProfile', () => generateFromProfile()),
+    vscode.commands.registerCommand('hareparse.cancelGeneration', () => generationManager.dispose()),
+    vscode.commands.registerCommand('hareparse.preview', () => previewActiveGrammar()),
+    vscode.commands.registerCommand('hareparse.restartServer', () => startServer(context)),
+    vscode.commands.registerCommand('hareparse.openDoc', () => openGrammarDoc()),
   );
 }
 
 /**
- * 取当前活动编辑器里的 `.gram` 文档。
+ * 取当前活动编辑器里的 HareParse 文法文件。
  *
- * @returns {vscode.TextDocument|null} 文档；不是 .gram 时提示并返回 null。
+ * @returns {vscode.TextDocument|null} 文档；不是 HareParse 文法文件时提示并返回 null。
  */
 function activeGrammarDocument() {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== providers.LANGUAGE_ID) {
-    void vscode.window.showInformationMessage('HareParse：请先打开一个 .gram 文件。');
+    void vscode.window.showInformationMessage('HareParse：请先打开一个 HareParse 文法文件。');
     return null;
   }
   return editor.document;
@@ -568,7 +568,7 @@ async function generateFromProfile() {
   const document = activeGrammarDocument(); if (!document) return;
   const config = readConfig(document.uri);
   const profiles = config.generationProfiles;
-  if (!profiles.length) { await vscode.window.showInformationMessage('请先在 gram.generationProfiles 中添加生成配置。'); return; }
+  if (!profiles.length) { await vscode.window.showInformationMessage('请先在 hareparse.generationProfiles 中添加生成配置。'); return; }
   const selected = await vscode.window.showQuickPick(profiles.map((profile, index) => ({ label: profile.name, index })), { title: '生成配置' });
   if (selected) await executeGeneration(document, { incremental: config.incremental, cacheDir: config.cacheDir, ...profiles[selected.index] });
 }
@@ -590,7 +590,7 @@ async function executeGeneration(document, profile) {
   setStatus('生成中…');
   logLine(`$ ${resolved.hareParse} ${engine.buildGenerateArgs(options).map(value => JSON.stringify(value)).join(' ')}`);
   const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-    title: 'Gram：生成解析器', cancellable: true }, async (progress, token) => {
+    title: 'HareParse：生成解析器', cancellable: true }, async (progress, token) => {
     const controller = new AbortController();
     const stages = {
       grammar: '读取并准备文法', cache: '查找分析缓存', analysis: '分析文法',
@@ -652,8 +652,8 @@ async function previewActiveGrammar() {
 /**
  * 命令：打开文法指令手册。
  *
- * 在仓库里就直接开 `doc/07-grammar-usage.md`（能编辑、能搜）；装成 `.vsix` 单独用时
- * 没有仓库，就退回编译器里的内嵌手册（`HareParse man 07-grammar-usage`），
+ * 在仓库里就直接开 `doc/11-grammar-usage.md`（能编辑、能搜）；装成 `.vsix` 单独用时
+ * 没有仓库，就退回编译器里的内嵌手册（`HareParse man 11-grammar-usage`），
  * 放到一个只读的虚拟文档里看。
  */
 async function openGrammarDoc() {

@@ -48,7 +48,7 @@ Exp      -> Exp ASSIGNOP Exp | Exp RELOP Exp | Exp PLUS Exp
 ### 3.2 二义性与优先级
 
 `Exp -> Exp OP Exp` 天然有二义（`1 + 2 * 3` 可以是 `(1+2)*3` 或 `1+(2*3)`）。
-按讲义表里的优先级在生成期消解，`.gram` 里按「越靠下优先级越高」写：
+按讲义表里的优先级在生成期消解，文法文件里按「越靠下优先级越高」写：
 
 ```gram
 %left ASSIGNOP                     /* 6 赋值（最低） */

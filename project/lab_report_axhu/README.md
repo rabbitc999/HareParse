@@ -1,6 +1,6 @@
 # 安徽新华学院编译原理实验报告（实验一 / 二 / 三）
 
-这是安徽新华学院编译原理课程的三份实验报告。三个实验都用本仓库的 **HareParse** 实现：词法与语法规则写在 `.gram` 里，
+这是安徽新华学院编译原理课程的三份实验报告。三个实验都用本仓库的 **HareParse** 实现：词法与语法规则写在 文法文件里，
 生成期做词法/语法分析，产物是可编译的 Rust 工程（本目录统一用 `--lang rust`）。
 
 | 实验 | 内容 | 文法文件 | 报告 |
@@ -45,14 +45,14 @@ cargo run --quiet --manifest-path out/lab3/Cargo.toml -- < project/lab_report_ax
 
 | 实验 | 用到的能力 | 说明 |
 | --- | --- | --- |
-| 实验一 | `%token regex` + `%token NL "\n"` + `%tree` | 把「一行一条产生式」的文法描述语言本身写成一个 `.gram`，语法树在 `%main` 里走一遍就能做类型判定 |
+| 实验一 | `%token regex` + `%token NL "\n"` + `%tree` | 把「一行一条产生式」的文法描述语言本身写成一个 文法文件，语法树在 `%main` 里走一遍就能做类型判定 |
 | 实验二 | `%mode lex`（只导出词法器）+ `%main` | 产物里没有解析器，只有 Rust 词法器模块；关键字、双字符运算符靠生成期的「最长匹配优先」 |
 | 实验三 | `%mode lalr` + `%left/%right` 优先级 + `%tree` + `error` 产生式 | 二义表达式靠优先级在生成期消解；出错靠 `error` 产生式恢复，一次解析报多个错 |
 
 ## 产物里每个文件是什么
 
 `lab1` / `lab3` 是解析器产物：`src/parser.rs`（运行时与分析表）、
-`src/token.rs`（词法 Token）、`src/main.rs`（本实验的驱动，由 `.gram` 里的 `%main`
+`src/token.rs`（词法 Token）、`src/main.rs`（本实验的驱动，由 文法文件里的 `%main`
 生成），外加 `Cargo.toml`。
 
 `lab2` 是词法产物：只有 `src/parser.rs` / `src/token.rs` / `src/main.rs`，

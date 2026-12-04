@@ -44,7 +44,7 @@ async function protocol() {
     const events = []; client.on('diagnostics', e => events.push(e));
     const uri = 'untitled:unicode-p0';
     const text = '//🙂\r\n%token A "a"\r\nstart := A;\r\n';
-    client.notify('textDocument/didOpen', { textDocument: { uri, text, version: 1, languageId: 'gram' } });
+    client.notify('textDocument/didOpen', { textDocument: { uri, text, version: 1, languageId: 'hareparse' } });
     await until(() => events.some(e => e.version === 1));
     client.notify('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [
       { range: { start: { line: 0, character: 2 }, end: { line: 0, character: 4 } }, text: '中文' },
@@ -66,7 +66,7 @@ async function protocol() {
     assert.equal(crossLine[0].range.start.line, 0);
     client.notify('textDocument/didClose', { textDocument: { uri } });
     const before = events.length;
-    client.notify('textDocument/didOpen', { textDocument: { uri, text, version: 1, languageId: 'gram' } });
+    client.notify('textDocument/didOpen', { textDocument: { uri, text, version: 1, languageId: 'hareparse' } });
     await until(() => events.slice(before).some(e => e.version === 1));
     // 整份文本回退和多个连续范围变更都须按顺序应用，不能只保留最后一段。
     for (let version = 2; version < 20; ++version)
@@ -144,7 +144,7 @@ async function extension(directory) {
   LspClient.prototype.initialize = async function (...args) { active = this; return originalInitialize.apply(this, args); };
   const grammar = path.join(directory, 'workspace.gram');
   let text = '%mode dd\n%tree\n%token A "a"\nstart := A;\n'; fs.writeFileSync(grammar, text);
-  const document = { languageId: 'gram', uri: api.Uri.file(grammar), version: 1, isDirty: false, getText: () => text };
+  const document = { languageId: 'hareparse', uri: api.Uri.file(grammar), version: 1, isDirty: false, getText: () => text };
   api.workspace.textDocuments.push(document); api.window.activeTextEditor = { document };
   const stored = new Map(), subscriptions = [];
   const context = { subscriptions: { push: (...items) => subscriptions.push(...items) }, workspaceState: {
@@ -180,22 +180,22 @@ async function extension(directory) {
     document.version = 3; finish({ contents: { value: '旧悬停' } }); assert.equal(await pending, null);
     active.request = originalRequest;
     state.selections.push('cpp17', 'dd'); state.inputs.push(path.join(directory, 'ui-output'));
-    await state.commands.get('gram.generate')();
+    await state.commands.get('hareparse.generate')();
     assert.ok(state.statusBar.text.includes('生成成功')); assert.equal(stored.size, 1);
     assert.ok(state.progressReports.some(({ message }) => /分析文法.*25%/.test(message)));
     assert.match(state.progressReports.at(-1).message, /生成完成.*100%/);
     assert.equal(state.progressReports.reduce((total, update) => total + (update.increment || 0), 0), 100);
-    await state.commands.get('gram.generateAgain')(); assert.ok(state.statusBar.text.includes('缓存命中'));
-    await state.commands.get('gram.rebuild')(); assert.ok(state.statusBar.text.includes('重新分析'));
+    await state.commands.get('hareparse.generateAgain')(); assert.ok(state.statusBar.text.includes('缓存命中'));
+    await state.commands.get('hareparse.rebuild')(); assert.ok(state.statusBar.text.includes('重新分析'));
     assert.ok(state.progress.every(item => item.cancellable));
     fs.writeFileSync(grammar, '%mode dd\n%tree\nstart := IMPLICIT;\n');
-    await state.commands.get('gram.check')();
+    await state.commands.get('hareparse.check')();
     const checked = state.diagnosticsByUri.get(document.uri.toString());
     assert.ok(checked.some(item => item.severity === api.DiagnosticSeverity.Information), JSON.stringify(checked));
     assert.ok(checked.every(item => item.severity !== api.DiagnosticSeverity.Error));
     fs.writeFileSync(grammar, text);
     state.settings.generationProfiles = [{ name: 'Java', mode: 'dd', lang: 'java', outputDir: path.join(directory, 'java') }];
-    state.selections.push({ index: 0 }); await state.commands.get('gram.generateProfile')();
+    state.selections.push({ index: 0 }); await state.commands.get('hareparse.generateProfile')();
     assert.ok(fs.existsSync(path.join(directory, 'java/Parser.java')));
 
     // 跨文件引用只连接同一包含链，未保存的编辑器内容优先于磁盘。
@@ -205,7 +205,7 @@ async function extension(directory) {
     fs.writeFileSync(parent, '%include "tokens.gram"\n%start start\n%left A\nstart := A; // A\n');
     fs.writeFileSync(separate, '%token A "other"\nother := A;\n');
     api.workspace.findFiles = async () => [common, parent, separate].map(file => api.Uri.file(file));
-    const imported = { languageId: 'gram', uri: api.Uri.file(common), version: 1,
+    const imported = { languageId: 'hareparse', uri: api.Uri.file(common), version: 1,
       getText: () => '%token A "unsaved" alias "A"\n' };
     api.workspace.textDocuments.push(imported);
     const referenceProvider = state.providers.find(item => item.kind === 'references').provider;
@@ -213,7 +213,7 @@ async function extension(directory) {
     const crossDefinition = state.providers.filter(item => item.kind === 'definition').at(-1).provider;
     const uses = await referenceProvider.provideReferences(imported, new api.Position(0, 7), { includeDeclaration: false });
     assert.equal(uses.length, 2); assert.ok(uses.every(item => item.uri.fsPath === parent));
-    const parentDocument = { languageId: 'gram', uri: api.Uri.file(parent), version: 1,
+    const parentDocument = { languageId: 'hareparse', uri: api.Uri.file(parent), version: 1,
       getText: () => fs.readFileSync(parent, 'utf8') };
     api.workspace.textDocuments.push(parentDocument);
     const cross = await crossDefinition.provideDefinition(parentDocument, new api.Position(3, 9));
@@ -261,15 +261,15 @@ async function extension(directory) {
     assert.equal([...inheritedRename.changes.values()].flat().length, 2);
     fs.writeFileSync(separate, '%token ROOT "another"\n%include "tokens.gram"\nother := part;\n');
     await assert.rejects(() => renameProvider.provideRenameEdits(imported, new api.Position(0, 9), 'ROOT_NEW'), /唯一声明/);
-    const parsedIndex = await active.request('gram/symbolIndex', { text:
+    const parsedIndex = await active.request('hareparse/symbolIndex', { text:
       '%include=\'sub/tokens.gram\'\n%code\n%include "not-a-grammar.gram"\n%endcode\nstart := ROOT;\n' });
     assert.deepEqual(parsedIndex.includes, ['sub/tokens.gram']);
-    const incompleteIndex = await active.request('gram/symbolIndex', { text: 'start := ROOT { missing' });
+    const incompleteIndex = await active.request('hareparse/symbolIndex', { text: 'start := ROOT { missing' });
     assert.equal(incompleteIndex.incomplete, true);
-    const bomIndex = await active.request('gram/symbolIndex', { text: '\uFEFF%token BOM "bom"\nstart := BOM;' });
+    const bomIndex = await active.request('hareparse/symbolIndex', { text: '\uFEFF%token BOM "bom"\nstart := BOM;' });
     assert.equal(bomIndex.occurrences[0].name, 'BOM');
     assert.equal(bomIndex.occurrences[0].range.start.character, 7);
-    const untitled = { languageId: 'gram', version: 1,
+    const untitled = { languageId: 'hareparse', version: 1,
       uri: { scheme: 'untitled', toString: () => 'untitled:Untitled-1' },
       getText: () => '%token LOCAL "local"\nstart := LOCAL;\n' };
     const localRename = await renameProvider.provideRenameEdits(untitled, new api.Position(0, 7), 'ITEM');
@@ -283,7 +283,7 @@ async function extension(directory) {
 }
 
 (async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gram-p0-中文-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hareparse-p0-中文-'));
   try { await cancelClient(); await protocol(); await generation(directory); await extension(directory); }
   finally { fs.rmSync(directory, { recursive: true, force: true }); }
   console.log('扩展回归通过：范围同步、取消、增量生成、跨文件引用与安全重命名');

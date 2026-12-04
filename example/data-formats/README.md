@@ -15,4 +15,4 @@
 ./build/bin/HareParse example/data-formats/json.gram --lang cpp17 --out-dir build/examples/json
 ```
 
-每份 `.gram` 都有同名 `.expected` 期望输出，供冒烟测试比对。
+每份 文法文件 都有同名 `.expected` 期望输出，供冒烟测试比对。

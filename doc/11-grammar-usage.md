@@ -1,6 +1,6 @@
 # 11 用文法定义文件写文法（用户手册）
 
-本章从 [`README.md`](../README.md) 拆出：文法定义文件（`.gram`）的指令表、语义动作、语义值类型与用户代码注入、
+本章从 [`README.md`](../README.md) 拆出：文法定义文件（文法文件）的指令表、语义动作、语义值类型与用户代码注入、
 冲突消解、错误恢复、条件编译（`%if`）、自定义入口（`%main` / `%epilogue`）与报错定位（`#line`）。
 
 规范与生成期校验的细节见 [`05-grammar.md`](05-grammar.md)，翻译与模板的实现见
@@ -79,21 +79,21 @@ initializer := assignment_expression        { $$ = $1; }
 | `%expect N` | 允许保留 N 个未消解的移进/归约冲突 |
 | `%token regex NAME "正则"` | 用正则定义 Token（C 使用 DFA 或共享有序运行时；C++ 支持 `std` / `dfa` / `vm`，Unicode 规则使用共享运行时；其他目标使用原生库。逐规则选择见 [兼容性报告](20-regex-compatibility.md)） |
 | `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%cpp_lexer std\|dfa\|vm` | C++17 词法引擎，命令行 `--cpp-lexer` 优先。`std`（缺省）使用标准库字节正则；`dfa` 只优化已证明等价的 ASCII 子集，其余回退标准库；`vm` 将全部规则编译到支持资源预算的有序运行时。显式 `(?u)` 规则始终使用共享运行时。非 C++ 目标不接受文法中的此指令。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
-| `%rust_lexer std\|dfa` | Rust 产物词法引擎，命令行 `--rust-lexer` 优先。`std`（缺省）用官方 `regex` crate；`dfa` 把已证明等价的 ASCII 子集编译成独立 DFA 表，产物不再依赖 `regex`（可离线编译），其余正则整份回退 `regex`。非 Rust 目标不接受此指令。 |
+| `%lexer std\|dfa\|vm` | 统一词法引擎（推荐）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Go），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Go 写 `vm` 时静默忽略。不支持该指令的目标语言声明 DFA 也不受影响。 |
+| `%cpp_lexer std\|dfa\|vm` / `%rust_lexer std\|dfa` / `%go_lexer std\|dfa` | 旧的目标专属写法，仅为兼容保留；命令行 `--cpp-lexer` / `--rust-lexer` 优先。新文法统一写 `%lexer` 即可。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
 | `%identifier "正则"` | 声明标识符正则，生成标识符识别与关键字查表接口 |
 | `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**六档都支持**（C99 / C++17 / Python / C# / Rust / Go），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |
 | `%trivia keep "模式"` | 保留注释匹配的完整原文和输入位置，语法分析仍跳过它 |
 | `%trivia "模式"` | 匹配即丢：不进容器、不进语法层。与 `%commit skip "模式"` 完全等价（两种写法生成的词法表逐字相同），推荐用 `%trivia` 表达 trivia；排序与冲突规则同 `%commit` |
 | `%copy [file\|dir] 路径` | 把文法目录下的库文件 / 目录拷进产物目录；缺省 `file`，拷进来的 `.c`/`.h` 会进 `Makefile` / `CMakeLists.txt` |
-| `%include "路径"` | 文件级包含：把被引 `.gram` 的内容**内联**进来（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；`%code` / `%class_body` / `%epilogue` / `%main` 段内不展开。内联后报错行号指向拼接后的文本（含被引文件内容） |
+| `%include "路径"` | 文件级包含：把被引文法文件的内容**内联**进来（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；`%code` / `%class_body` / `%epilogue` / `%main` 段内不展开。内联后报错行号指向拼接后的文本（含被引文件内容） |
 | `%build_files on\|off` | 是否导出工程构建文件（`Makefile` / `CMakeLists.txt`），等价命令行 `--build-files` / `--no-build-files`（命令行优先），只能声明一次 |
 | `%cpp_only` | 声明「这份文法只能生成 C++17 产物」：配 `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go`（或 `%lang` 里写那几个）直接报错，见[只能出 C++17 的文法](13-languages-and-products.md#只能出-c17-的文法cpp_only) |
 
 ### 用 CSV 维护字面量别名表
 
 关键字表 / 指令表 / 枚举名表这类「一个 Token 有几百个字面量」的场合，把别名列表
-放进 CSV，用一条 `%token` 指令追加进来（不用在 `.gram` 里堆一长串 `"a\|b\|c"`）：
+放进 CSV，用一条 `%token` 指令追加进来（不用在 文法文件里堆一长串 `"a\|b\|c"`）：
 
 ```gram
 %token A include "kw.csv"                 /* A 的别名来自 kw.csv */
@@ -133,7 +133,7 @@ NOT_TOKENS,"这一行也会被忽略",不在文法里,
   来自哪份 CSV。但 LSP 是纯文本模型、**不打开 CSV**：CSV 不存在、第一列为空、
   别名跨 Token 冲突这些仍由生成器在生成期报。
 
-CSV 内错误带文件行列（相对 `.gram` 目录的路径）：
+CSV 内错误带文件行列（相对 文法文件 目录的路径）：
 
 ```text
 1.csv:5:2: 第 2 列（字面量）不能为空
@@ -623,7 +623,7 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 
 ### 把大段用户代码放外部文件（include）
 
-段正文也可以从文件读，`.gram` 只留文法：
+段正文也可以从文件读，文法文件 只留文法：
 
 ```text
 %code include "demo_user.h"        /* 等价于 %code … %endcode 里贴上这个文件 */
@@ -635,9 +635,9 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 
 - `%code ... %endcode` 与 `%code include "…"` 可以混用，按出现顺序拼接；
 - 相对路径以**文法文件所在目录**为基准（与 `%copy` 同一套规则），绝对路径原样用；
-- 被 include 的文件**按原样收进产物**：不参与 `%if` 条件编译、不会被当成 `.gram`
+- 被 include 的文件**按原样收进产物**：不参与 `%if` 条件编译、不会被当成 文法文件
   递归解析；文件打不开会在生成期报出解析后的完整路径；
-- 报错定位仍指向 `.gram` 里的那个标记行（不是被包含文件里的行）；
+- 报错定位仍指向文法文件里的那个标记行（不是被包含文件里的行）；
 - 完整例子见 `example/directives/include_demo.gram`（`%code` / `%epilogue` / `%main` 三段都走 include，
   c 与 cpp17 两个语言档的输出一致）。
 
@@ -670,7 +670,7 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 
 ## 报错定位（#line）
 
-生成的代码里，凡是**来自 `.gram` 的部分**前后都有一对 `#line`：
+生成的代码里，凡是**来自文法文件的部分**前后都有一对 `#line`：
 
 ```c
         case 3u:
@@ -683,7 +683,7 @@ int main(void) { ParserValue_T r; return Parser_RunText("1+2*3", &r); }
 ```
 
 于是 `gcc -std=c99 -c parser.c`（C++17 下 `g++ -std=c++17 -c parser.cpp`）报错时看到的是
-`.gram` 的行号与原文，而不是生成文件里的位置：
+文法文件的行号与原文，而不是生成文件里的位置：
 
 ```text
 example/calculator/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this function)
@@ -702,7 +702,7 @@ example/calculator/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use 
 
 - 行号是**原文件行号**：`%if` 丢掉整行不会让行号漂移（用预处理层的行号映射表换算）；
 - 恢复行的行号按产物实际行号回填，所以后续报错不会整体偏移；
-- `.gram` 路径用的是你传给 `--grammar-file` 的那个路径（相对就相对），Windows 反斜杠
+- 文法文件 路径用的是你传给 `--grammar-file` 的那个路径（相对就相对），Windows 反斜杠
   会转义成 `\\`；
 - **纯生成内容不带 `#line`**：`Makefile` / `CMakeLists.txt` / `RESULT.md` 里一行都没有
   （C99 产物里 `parser_table.c` / `parser_token.c` / `parser.h` 同样没有；`pl0.gram`
@@ -742,7 +742,7 @@ example/calculator/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use 
 - 路径用的是你传给 `--grammar-file` 的那个路径（相对就相对），**不做 C 的转义**
   （注释里不需要），Windows 反斜杠原样写出来；
 - 它只是**给人看的导航**：Python 的 traceback 仍然报 `parser.py` 自己的行号，
-  这一点和 C 的 `#line` 不同——想要精确对应就顺着注释回到 `.gram` 看。
+  这一点和 C 的 `#line` 不同——想要精确对应就顺着注释回到 文法文件 看。
 # 别名示例
 
 `example/lexer/alias_demo.gram` 集中演示 `%token`、`%token regex`、`%identifier`、`%commit` 和 `%trivia` 的 `alias` 写法；它是 `%mode lex` 文法，六种目标语言都列入 `example/manifest.tsv`。

@@ -4,7 +4,7 @@ Usage: <EXE> [grammar file] [options]
   lsp [--stdio|--check FILE...]  Embedded language server for grammar files
                      (diagnostics, hover, completion, definition, symbols,
                      semantic highlighting, formatting, quick fixes, and
-                     gram/symbolIndex for workspace rename)
+                     hareparse/symbolIndex for workspace rename)
   man [TARGET]       The embedded manual: doc pages, directives, modes, languages,
                      examples; `man --help` lists every usage
 

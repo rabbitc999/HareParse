@@ -44,14 +44,14 @@
 
 You can think of it as a "grammar-manual translation machine".
 
-- You write a `.gram` file containing grammar rules, like "how expressions can be added, subtracted, multiplied and divided".
+- You write a 文法文件 file containing grammar rules, like "how expressions can be added, subtracted, multiplied and divided".
 - It reads that in and can generate parser code in eight languages: C99, C++17, Python, C#, Rust, Go, plus the narrower Java and JavaScript/TypeScript.
 - A parser's job is to let a program "understand" a piece of text.
 - It can also output only an analysis report without generating code — that tier is called `--lang gram`.
 
 **How impressive is it?**
 
-One `.gram`, sixteen modes, eight target languages, plus an export tier that only produces the grammar and the analysis report.
+One 文法文件, sixteen modes, eight target languages, plus an export tier that only produces the grammar and the analysis report.
 
 **Who wrote it?**
 
@@ -73,7 +73,7 @@ The rest wasn't covered. Tangtang scored well on the exam back then, but a high 
 
 ---
 
-## Chapter 0 Start With the Result: One `.gram`, Six Languages
+## Chapter 0 Start With the Result: One 文法文件, Six Languages
 
 Tangtang wrote `HareParse` in his spare time: coming home at night, sitting down at that folding desk.
 
@@ -85,18 +85,18 @@ That feeling is hard to describe — roughly: **the thing I wrote is the best in
 
 Not arrogance, just the honest sensation of those three months.
 
-Write one `.gram` and C, C++17, Python, C#, Rust and Go all come out together; sixteen modes from LL(0) to CYK, chosen according to each mode's supported range; `RESULT.md` lays out FIRST/FOLLOW, item sets, conflicts and the resolution process one by one for you to inspect.
+Write one 文法文件 and C, C++17, Python, C#, Rust and Go all come out together; sixteen modes from LL(0) to CYK, chosen according to each mode's supported range; `RESULT.md` lays out FIRST/FOLLOW, item sets, conflicts and the resolution process one by one for you to inspect.
 
 > **Plain-speak aside:**  
 > FIRST/FOLLOW are two tables for "guessing the start, guessing what follows"; an item set is all the possibilities for "how far we've read right now"; a conflict is "one cell has two choices and the tool has to decide which to take". Other tools just report a bare "conflict"; this one tells you directly which state the conflict is in, which two productions are involved, and how to fix it; `--teach` even walks through the resolution process.
 
-The most addictive moment, writing into the small hours, is watching the `.gram` you casually wrote in the morning get turned by the tool into a parser that **compiles, runs and can go into the repository**.
+The most addictive moment, writing into the small hours, is watching the 文法文件 you casually wrote in the morning get turned by the tool into a parser that **compiles, runs and can go into the repository**.
 
 That feeling of "I wired the whole chain up by myself" is enough to carry him through many late nights.
 
 The place he lived was small: a folding desk, a chair, a desktop he assembled himself. When the case fan spun up it sounded like it was about to take off. The project sat in `D:\Desktop\HareParse`, and many commits in `git log` were late at night. The repository was on GitHub, initially Apache-2.0 and later switched to MIT, with a very short README:
 
-> One `.gram`, sixteen modes, six target languages, plus an export tier that only produces the grammar and the analysis report.
+> One 文法文件, sixteen modes, six target languages, plus an export tier that only produces the grammar and the analysis report.
 
 Star count: 3. Two of them were from himself.
 
@@ -108,7 +108,7 @@ Over three months, the only ones who had "seen" this were the three of them.
 
 So that "best in the world" sounds like a boast, but it isn't a comparison with anyone. **It's the kind of certainty that only grows after you've derived the whole table yourself and made each backend go green one by one** — no one nodded, and no one needed to.
 
-Late that night, about to shut down the computer, he ran the `--lang gram` tier once more: the exported `.gram` was byte-for-byte identical to the input, and `calc.analysis.md` laid out all the evidence for this generation. He stared at that concluding line for half a second and smiled a little — not a smile for anyone else.
+Late that night, about to shut down the computer, he ran the `--lang gram` tier once more: the exported 文法文件 was byte-for-byte identical to the input, and `calc.analysis.md` laid out all the evidence for this generation. He stared at that concluding line for half a second and smiled a little — not a smile for anyone else.
 
 ---
 
@@ -151,7 +151,7 @@ He froze for a moment.
 
 Not envy. It was the dawning that "so there's more than just me walking outside this map".
 
-The students at Nanjing University were asked, in class, to write a compiler for C— — lexer, parser, semantics, intermediate code, target code, the whole chain. Meanwhile he, at home, with no one asking, added chores for himself: pushing from `.gram` to six backends, from LL(0) to IELR, then retreating from the failed quadruple line, switching to `pl0-super`, and finally, still unsatisfied, starting to write the Lepus language.
+The students at Nanjing University were asked, in class, to write a compiler for C— — lexer, parser, semantics, intermediate code, target code, the whole chain. Meanwhile he, at home, with no one asking, added chores for himself: pushing from 文法文件 to six backends, from LL(0) to IELR, then retreating from the failed quadruple line, switching to `pl0-super`, and finally, still unsatisfied, starting to write the Lepus language.
 
 The direction had collided.
 
@@ -290,13 +290,13 @@ By the way, he moved the artifact templates from the repository root into `templ
 
 That winter, the `HareParse` repository homepage gained a one-line description:
 
-> One `.gram`, fourteen modes, six target languages, plus an export tier that only produces the grammar and the analysis report.
+> One 文法文件, fourteen modes, six target languages, plus an export tier that only produces the grammar and the analysis report.
 
 Someone asked Tangtang: "Why do you insist on keeping a tier that 'generates no code'?"
 
 He thought for a moment and said:
 
-"Because code goes stale, gets refactored, gets replaced. But that `.gram` and its analysis report won't — they are where this thing comes from. Write the origin clearly, and then others dare to take your next step."
+"Because code goes stale, gets refactored, gets replaced. But that 文法文件 and its analysis report won't — they are where this thing comes from. Write the origin clearly, and then others dare to take your next step."
 
 With that, he saved the file at hand. The filename was very short:
 
@@ -732,7 +732,7 @@ The last thing added was **one-shot building**: `sh build-all.sh`. The generator
 
 First run, all 22 steps green, a minute and a half.
 
-"There's one more little thing." I said. "In `.gitattributes` I wanted `.gram` / `.tmpl` to count toward GitHub's language statistics too. Only after checking the official docs did I learn — Linguist **only recognizes language names in its own `languages.yml`**; if you write `linguist-language=tmpl` it pretends not to see it. So it can only be mapped to the two closest: grammars are yacc-style, so `.gram` maps to `Yacc`; templates use the `{{ }}` / `{% %}` family, so `.tmpl` maps to `Jinja`."
+"There's one more little thing." I said. "In `.gitattributes` I wanted 文法文件 / `.tmpl` to count toward GitHub's language statistics too. Only after checking the official docs did I learn — Linguist **only recognizes language names in its own `languages.yml`**; if you write `linguist-language=tmpl` it pretends not to see it. So it can only be mapped to the two closest: grammars are yacc-style, so 文法文件 maps to `Yacc`; templates use the `{{ }}` / `{% %}` family, so `.tmpl` maps to `Jinja`."
 
 "Does it matter that the names don't match?"
 
@@ -821,7 +821,7 @@ All symbols share this struct; in actions, `$1` expands to `values[1].ival`, loo
 
 "Why not go with generics directly?" asked the other side of the screen.
 
-"Generics would require changing the translation of every action," he typed a line, "and Rust generics expanded inside the generator would point errors at the generator, not at the `.gram`. I don't want that kind of error."
+"Generics would require changing the translation of every action," he typed a line, "and Rust generics expanded inside the generator would point errors at the generator, not at the 文法文件. I don't want that kind of error."
 
 "And `%union`?"
 
@@ -1038,7 +1038,7 @@ Section 43 didn't pretend to revive the old backend as-is. Tangtang first drew a
 
 "Narrow" was also written into the generation-time checks: semantic actions, `%union`, `%sync`, `%commit`, `%copy` and user code sections are not silently ignored — encountering them means an explicit rejection. At the time of section 43, Java / JS also didn't pretend to be LL, LR, GLR or CYK backends; if a mode isn't among them it's also a flat error.
 
-What mattered most this round wasn't gaining two language names, but no longer generating C---superset-style fake artifacts. The front end is still HareParse reading a `.gram`, performing the DD left-recursion check or Earley chart construction, and the backend only places the analyzed symbols, productions and lexical rules into templates. Java and JS share `src/code_gen_narrow.rs`'s data model, but the runtimes are written as code in each of the two languages' own style.
+What mattered most this round wasn't gaining two language names, but no longer generating C---superset-style fake artifacts. The front end is still HareParse reading a 文法文件, performing the DD left-recursion check or Earley chart construction, and the backend only places the analyzed symbols, productions and lexical rules into templates. Java and JS share `src/code_gen_narrow.rs`'s data model, but the runtimes are written as code in each of the two languages' own style.
 
 Acceptance used four real generated projects: `dd_expr` and `chart_nullable`, each generating one Java and one JS version. Java 22 compiled and ran; Node.js 26 syntax-checked and directly ran the type-annotated `parser.ts`; all four outputs matched the repository's existing `.expected`. One more DD grammar with "the same non-terminal declared in scattered places" was added, confirming that after regrouping it still backtracks in declaration order.
 
@@ -1069,7 +1069,7 @@ all sixteen modes can be exported. What matters most here isn't "letting three m
 During acceptance there was also a joke that looked a lot like a real bug. The first script used `chart_nullable.gram` to verify the
 sixteen modes tier by tier, and it failed immediately on LL(0). The problem wasn't the export, but that the grammar itself had nullability, left recursion and
 ambiguity, and by nature could never satisfy LL(0). After switching to `ll0_demo.gram`, which can pass the strictest conditions, all sixteen tiers each produced
-`.gram`, an analysis report and `RESULT.md`. This was later written into the handover sheet: **test inputs also have preconditions —
+文法文件, an analysis report and `RESULT.md`. This was later written into the handover sheet: **test inputs also have preconditions —
 don't misjudge "the sample doesn't suit the algorithm" as "the feature isn't implemented".**
 
 Next, Java / JS's CYK was filled in along the same line of thinking. Neither tier has a GSS, so CYK does CNF span decisions, and

@@ -1,4 +1,4 @@
-# `.gram` 语言服务器（`library/lsp`）
+# 文法文件 语言服务器（`library/lsp`）
 
 给 HareParse 的文法文件用的 **LSP（Language Server Protocol）服务器**：
 编辑器打开文法文件就能得到诊断、悬停说明、补全、跳转定义、文档大纲、
@@ -15,7 +15,7 @@
 两份实现曾经用同一段脚本对拍：74 份文法上 `--check` 的输出与整段 JSON-RPC
 会话逐字节一致，所以下面的行为描述对两边都成立。
 
-这一份**只服务 `.gram`**：语言模型按 `.gram` 文法构建，只处理 `.gram` 一个后缀。
+这一份**只服务 文法文件**：语言模型按 文法文件 文法构建，只处理 文法文件 一个后缀。
 `%mode` 校验、补全和悬停已包含全部 16 种模式（含 `earley` / `cyk`）；LSP 只校验
 模式名，目标语言组合仍由生成器检查。
 
@@ -31,7 +31,7 @@
 | 语义高亮 | `%指令`、`%token` 的行内关键字 `include` / `alias`、Token 名、非终结符、字面量、注释、数字、`$n`、`<成员>`、动作代码；多行块按行拆分（语义 token 不能跨行） |
 | 格式化 | 只做保守整理：去行尾空白、折叠多余空行、保证单个结尾换行；动作正文（C / Python 代码）与缩进一律原样保留 |
 | 快速修复 | 未显式声明的 Token → 在指令区末尾插入 `%token X`；未声明的非终结符 → 追加 `X := %empty;` |
-| 工作区索引 | 私有方法 `gram/symbolIndex`：吃一份文法文件全文，吐可重命名的符号位置（含 `kind` / `declaration` / `priority`）、顶层 `%include` 路径、内嵌语义代码片段与「文件是否还没写完」标记。VS Code 插件的重命名靠它 |
+| 工作区索引 | 私有方法 `hareparse/symbolIndex`：吃一份文法文件全文，吐可重命名的符号位置（含 `kind` / `declaration` / `priority`）、顶层 `%include` 路径、内嵌语义代码片段与「文件是否还没写完」标记。VS Code 插件的重命名靠它 |
 
 诊断码是稳定的短码，便于测试与抑制：`unknown-directive`、`unknown-value`、
 `unknown-start`、`unknown-sync`、`undefined-symbol`、`implicit-token`、
@@ -54,7 +54,7 @@ HareParse lsp --version / --help
 `Content-Length` 帧可以原样进出。
 
 单元测试在 `cargo test` 里（`src/lsp/tests.rs`，21 项：JSON、帧、模型、完整会话、
-`gram/symbolIndex`）；`sh ci/run.sh` 还会用 `examples/client.py` 真起一次服务器。
+`hareparse/symbolIndex`）；`sh ci/run.sh` 还会用 `examples/client.py` 真起一次服务器。
 
 ## 示例
 
@@ -81,7 +81,7 @@ python library/lsp/examples/client.py build/bin/HareParse.exe \
 ```
 
 VS Code 用仓库自带的插件（`../../vscode/`）：它默认就用内嵌的这份，设置里
-`gram.hareParsePath` 可以指向别的构建产物。要换成独立部署的服务器（例如把可执行
+`hareparse.hareParsePath` 可以指向别的构建产物。要换成独立部署的服务器（例如把可执行
 文件放到容器里），把 `gram.lspServerPath` 指到那个程序即可——那种情况下服务器
 按 `--stdio` 直接启动，不带 `lsp` 子命令。
 
@@ -108,7 +108,7 @@ library/lsp/
 src/lsp/             （实现）
 ├── json.rs          最小 JSON（对象保序、\uXXXX 与代理对）
 ├── types.rs         位置 / 区间 / 诊断 / 悬停 / 补全这些值类型
-├── grammar.rs       `.gram` 容错扫描 + 模型 + 各项语言特性
+├── grammar.rs       文法文件 容错扫描 + 模型 + 各项语言特性
 ├── server.rs        LSP 帧、JSON-RPC 分派、能力声明、命令行入口
 ├── tests.rs         单元测试与一次完整会话
 └── mod.rs           对外出口

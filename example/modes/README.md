@@ -21,4 +21,4 @@
 ./build/bin/HareParse example/modes/lr0.gram --lang c --out-dir build/examples/lr0
 ```
 
-每份 `.gram` 都有同名 `.expected` 期望输出，供冒烟测试比对。
+每份 文法文件 都有同名 `.expected` 期望输出，供冒烟测试比对。

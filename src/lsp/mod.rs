@@ -1,7 +1,7 @@
 //! `.gram` 语言服务器（`HareParse lsp`）。
 //!
 //! 编辑器侧的全部能力都在这一层：诊断、悬停、补全、跳转定义、文档大纲、语义
-//! 高亮、保守格式化、快速修复，以及 VS Code 工作区索引用的 `gram/symbolIndex`。
+//! 高亮、保守格式化、快速修复，以及 VS Code 工作区索引用的 `hareparse/symbolIndex`。
 //!
 //! # 用法
 //!

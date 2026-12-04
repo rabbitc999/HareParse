@@ -145,7 +145,7 @@ class LspClient extends EventEmitter {
   async initialize() {
     const result = await this.request('initialize', {
       processId: process.pid,
-      clientInfo: { name: 'vscode-gram-editor', version: '1.0.0' },
+      clientInfo: { name: 'vscode-hareparse', version: '1.0.0' },
       rootUri: null,
       capabilities: {
         textDocument: {

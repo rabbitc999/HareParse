@@ -198,7 +198,7 @@
   <text x="1168" y="170" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="12" fill="#55677f">vscode/ · tools/ · build/</text>
   <text x="1168" y="194" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#33475f">编辑器（VS Code 插件）</text>
   <rect x="1168" y="206" width="324" height="50" rx="9" fill="#f7f9fc" stroke="#e2e9f3" stroke-width="1"/>
-  <text x="1178" y="224" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="12" fill="#22405f">GramEditor for VS Code</text>
+  <text x="1178" y="224" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="12" fill="#22405f">HareParse 编辑器插件</text>
   <text x="1178" y="240" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="12" fill="#55677f">零依赖，自带 .vsix 打包</text>
   <text x="1178" y="254" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="12" fill="#55677f">vscode/ · 接 library/lsp · 不需要 npm</text>
   <text x="1168" y="294" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#33475f">编辑 .gram 时的能力</text>

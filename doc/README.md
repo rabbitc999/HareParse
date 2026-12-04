@@ -29,10 +29,11 @@ Lepus 的[文档索引](https://github.com/rabbitc999/Lepus/blob/master/doc/READ
 | 文档 | 内容 |
 | --- | --- |
 | [02 仓库文档总览](02-overview.md) | 各工程、附加库及全部文档的入口 |
+| [HareParse 书稿](book/README.md) | 从第一份文法到 PL/0 项目的中文教程书稿 |
 | [01 满级文法](01-gram-legend.md) | 跨解析器、Lepus 和课程实验的虚构外传，续写 Lepus 1.0、迭代链与多数据库验收 |
 | [03 架构](03-architecture.md) | 生成器的模块、数据流与代码约定 |
 | [04 构建和测试](04-build-and-test.md) | 生成器构建、模板重建与回归 |
-| [05 文法](05-grammar.md) | 文法定义文件（`.gram`）规范与生成期校验 |
+| [05 文法](05-grammar.md) | HareParse 文法文件规范与生成期校验 |
 | [06 分析](06-analysis.md) | LL、LR、IELR 等算法 |
 | [07 代码生成](07-codegen.md) | 模板系统、语言后端与 C/C++ 命名风格、C++ DFA 与标准库一致性回归 |
 | [08 生成代码](08-generated-code.md) | 产物清单与 API |

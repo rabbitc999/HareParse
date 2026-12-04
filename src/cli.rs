@@ -1555,6 +1555,31 @@ pub fn run() -> i32 {
             i18n::text(" 下已忽略\n")
         ));
     }
+    // 统一 %lexer 的 vm 只有 C++17 支持；Rust / Go 忽略该取值，回退 std。
+    if lang == "rust"
+        && config.lexer_declared
+        && !config.rust_lexer_declared
+        && options.rust_lexer.is_none()
+        && request.rust_lexer == "vm"
+    {
+        request.rust_lexer = "std".to_string();
+    }
+    request.go_lexer = config.go_lexer.clone();
+    if lang == "go"
+        && config.lexer_declared
+        && !config.go_lexer_declared
+        && request.go_lexer == "vm"
+    {
+        request.go_lexer = "std".to_string();
+    }
+    if lang != "go" && config.go_lexer_declared {
+        write_stderr(&format!(
+            "{}{}{}",
+            i18n::text("提示：%go_lexer 只对 --lang go 有意义，"),
+            lang,
+            i18n::text(" 下已忽略\n")
+        ));
+    }
     request.c_prefix = options
         .c_prefix
         .clone()

@@ -481,7 +481,7 @@ $\mathrm{LL}(k)$ 与 $\mathrm{LR}(k)$ 之间没有包含关系）
 
 ## 5. LR(0) / LR(1) 规范自动机模式（`src/analysis/modes/lr0.rs` / `src/analysis/modes/lr1.rs`）
 
-`--mode lr0` / `--mode lr1`（`.gram` 里写 `%mode lr0` / `%mode lr1`）把 §2.5 的
+`--mode lr0` / `--mode lr1`（文法文件里写 `%mode lr0` / `%mode lr1`）把 §2.5 的
 两套项集族原样算出来——LR(0) 不查 FOLLOW、LR(1) 不做同心合并——再填
 ACTION / GOTO。这两个模式和其余模式完全平权：共用词法、前端、产物模板、
 LR 运行时与语义动作翻译，**不需要任何开关**就能生成代码、编译、运行。唯一的

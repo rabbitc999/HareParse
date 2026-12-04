@@ -1,18 +1,18 @@
 'use strict';
 
 /**
- * 插件清单自检：确认 `gram` 语言真的被注册齐了。
+ * 插件清单自检：确认 HareParse 文法文件语言真的被注册齐了。
  *
  * 这个脚本是打包流程的第一步——注册不完整就不该产出安装包。它检查：
- *   1. `contributes.languages` 里有 id 为 `gram`、扩展名含 `.gram` 的语言项；
+ *   1. `contributes.languages` 里有 id 为 `hareparse`、扩展名保持文法文件后缀 的语言项；
  *   2. 指定的 `language-configuration.json` 存在且能解析（注释 / 括号 / 折叠标记）；
- *   3. `contributes.grammars` 里有 scopeName 为 `source.gram` 的高亮文件，且文件存在；
- *   4. `activationEvents` 里有 `onLanguage:gram`（打开 .gram 时才激活）；
+ *   3. `contributes.grammars` 里有 scopeName 为 `source.hareparse` 的高亮文件，且文件存在；
+ *   4. `activationEvents` 里有 `onLanguage:hareparse`（打开文法文件时才激活）；
  *   5. `main` 指向的入口文件存在；
- *   6. 语言级编辑器默认值 `[gram]` 已声明。
+ *   6. 语言级编辑器默认值 `[hareparse]` 已声明。
  *   7. 图标 `icon.png` 存在、是 PNG、且不小于 128×128（市场要求）。
  *
- * 另外确认这个插件**只**注册 `.gram` 一种语言：不跟别的插件抢同一批扩展名。
+ * 另外确认这个插件**只**注册 HareParse 文法文件一种语言：不跟别的插件抢同一批扩展名。
  *
  * 用法（在仓库任意目录执行都可以）：
  *   node vscode/tools/check-manifest.js
@@ -27,13 +27,13 @@ const path = require('node:path');
 const EXTENSION_DIR = path.resolve(__dirname, '..');
 
 /** 期望注册的语言 id。 */
-const LANGUAGE_ID = 'gram';
+const LANGUAGE_ID = 'hareparse';
 
 /** 期望的语言扩展名。 */
 const LANGUAGE_EXTENSION = '.gram';
 
 /** 期望的 TextMate scope 名。 */
-const SCOPE_NAME = 'source.gram';
+const SCOPE_NAME = 'source.hareparse';
 
 let failures = 0;
 
@@ -137,7 +137,7 @@ function main() {
     }
   }
 
-  // 4. 激活事件：打开 .gram 时才激活。
+  // 4. 激活事件：打开文法文件时才激活。
   const activationEvents = pkg.activationEvents || [];
   check(
     `activationEvents 包含 onLanguage:${LANGUAGE_ID}`,
@@ -153,15 +153,15 @@ function main() {
   check(`声明了 [${LANGUAGE_ID}] 编辑器默认值`, !!defaults[`[${LANGUAGE_ID}]`]);
 
   const commands = contributes.commands || [];
-  check('注册了解析预览命令', commands.some((item) => item.command === 'gram.preview'));
+  check('注册了解析预览命令', commands.some((item) => item.command === 'hareparse.preview'));
   const keybindings = contributes.keybindings || [];
   check('F7 绑定解析预览', keybindings.some((item) =>
-    item.command === 'gram.preview' && String(item.key).toLowerCase() === 'f7'));
+    item.command === 'hareparse.preview' && String(item.key).toLowerCase() === 'f7'));
 
-  // 这个插件只认 `.gram`：多注册一种语言就会跟别的插件抢同一批扩展名。
+  // 这个插件只认 HareParse 文法文件：多注册一种语言就会跟别的插件抢同一批扩展名。
   check('只注册了一种语言', languages.length === 1, `实际 ${languages.length} 种`);
   check(
-    '所有语言的扩展名都只有 .gram',
+    '所有语言的扩展名都只有一种文法文件后缀',
     languages.every(
       (item) =>
         Array.isArray(item && item.extensions) &&
@@ -172,7 +172,7 @@ function main() {
   );
   check('只注册了一条语法高亮', grammars.length === 1, `实际 ${grammars.length} 条`);
   check(
-    '没有声明除 .gram 之外的扩展名',
+    '没有声明其它扩展名',
     !languages.some((item) =>
       (item && item.extensions ? item.extensions : []).some((ext) => ext !== LANGUAGE_EXTENSION),
     ),
@@ -198,7 +198,7 @@ function main() {
     }
   }
 
-  console.log(failures === 0 ? '\n清单检查通过：只注册 .gram（语言、扩展名与语法各一条）'
+  console.log(failures === 0 ? '\n清单检查通过：只注册 HareParse 文法文件（语言、扩展名与语法各一条）'
                              : `\n清单检查失败 ${failures} 项`);
   process.exit(failures === 0 ? 0 : 1);
 }

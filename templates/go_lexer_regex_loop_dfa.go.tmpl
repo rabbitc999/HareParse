@@ -1,0 +1,11 @@
+		// %token regex：每条规则一张 DFA 表，扫一遍取最长接受前缀。
+		// 同长度时按词法声明序（先声明优先），与 regexp 那条路径一致。
+		for regexIndex := 0; regexIndex < len(sParserRegexTypes); regexIndex++ {
+			matched := sParserLexDfaScan(0, int32(regexIndex), p.text, p.bytePos)
+			if matched > bestLength {
+				bestLength = matched
+				bestKind = sParserRegexTypes[regexIndex]
+				bestFromRegex = true
+				bestOrder = sParserRegexOrders[regexIndex]
+			}
+		}

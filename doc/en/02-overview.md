@@ -12,7 +12,7 @@ This page describes where documentation across the HareParse repository lives. T
 
 | Project | Documentation | Content |
 | --- | --- | --- |
-| HareParse parser generator | [Usage entry](../../doc/11-grammar-usage.md) · [Topic document index](../README.md) | `.gram` grammar, analysis modes, eight target languages, output artifacts and implementation |
+| HareParse parser generator | [Usage entry](../../doc/11-grammar-usage.md) · [Topic document index](../README.md) | 文法文件 grammar, analysis modes, eight target languages, output artifacts and implementation |
 | Lepus | [Language entry](https://github.com/rabbitc999/Lepus/blob/master/README.md) · [EBNF grammar reference](https://github.com/rabbitc999/Lepus/blob/master/doc/14-grammar-ebnf.md) · [Topic documents](https://github.com/rabbitc999/Lepus/blob/master/doc/README.md) · Lepus exporter | Language syntax baseline, standard library, StackVM, glue and export |
 | MetroLang | [Toolchain entry](https://github.com/rabbitc999/metro-lang/blob/master/README.md) · [Language reference](https://github.com/rabbitc999/metro-lang/blob/master/doc/01-metrolang-reference.md) · [JSON format](https://github.com/rabbitc999/metro-lang/blob/master/doc/02-json-format.md) · [Interactive viewer](https://github.com/rabbitc999/metro-lang/blob/master/map_view/README.md) | A metro network data language: grammar, compilation / decompilation, SVG maps and route queries (**independent repository**) |
 | RustView | [Project entry](https://github.com/rabbitc999/rust-view/blob/master/README.md) · [Preview page and demo](https://github.com/rabbitc999/rust-view/blob/master/doc/preview.html) · [Grammar](https://github.com/rabbitc999/rust-view/blob/master/rust_subset.gram) | Borrow-semantics visualization for minimal Rust pseudocode: HareParse-generated frontend, scope stack + borrow state table analysis, hand-written SVG / HTML; **1.0 feature freeze** (**independent repository**) |
@@ -25,7 +25,7 @@ The generator's implementation and manual live in this directory alongside the r
 | --- | --- | --- |
 | 03 | [Architecture](../03-architecture.md) | Modules and data flow of the generator |
 | 04 | [Build and Test](../04-build-and-test.md) | Generator build, template rebuild and regression |
-| 05 | [Grammar](../05-grammar.md) | The `.gram` specification and validation |
+| 05 | [Grammar](../05-grammar.md) | The 文法文件 specification and validation |
 | 06 | [Analysis](../06-analysis.md) | Algorithms such as LL, LR and IELR |
 | 07 | [Code Generation](../07-codegen.md) | Templates and language backends |
 | 08 | [Generated Code](../08-generated-code.md) | Artifact structure and APIs |

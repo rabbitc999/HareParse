@@ -86,9 +86,9 @@ pub static PAGES: &[ManualPage] = &[
         id: "05",
         stem: "05-grammar",
         file: "05-grammar.md",
-        title: "05 文法定义文件（.gram）规范",
-        title_en: "05 .gram Grammar Specification",
-        summary: "本文所说的文法定义文件，指后缀为 .gram 的 UTF-8 文本文件：词法声明（%token、%identifier、%trivia 等）与产生式写在同一份文件里，编译器和文档共用这一份源。",
+        title: "05 文法定义文件规范",
+        title_en: "05 Grammar Definition File Specification",
+        summary: "本文所说的文法定义文件，指后缀为 HareParse 文法文件的 UTF-8 文本文件：词法声明（%token、%identifier、%trivia 等）与产生式写在同一份文件里，编译器和文档共用这一份源。",
         has_english: true,
     },
     ManualPage {
@@ -141,8 +141,8 @@ pub static PAGES: &[ManualPage] = &[
         stem: "11-grammar-usage",
         file: "11-grammar-usage.md",
         title: "11 用文法定义文件写文法（用户手册）",
-        title_en: "11 Writing Grammars in a Grammar Definition File (.gram)",
-        summary: "本章从 README.md 拆出：文法定义文件（.gram）的指令表、语义动作、语义值类型与用户代码注入、",
+        title_en: "11 Writing Grammars in a Grammar Definition File (文法文件)",
+        summary: "本章从 README.md 拆出：文法定义文件（文法文件）的指令表、语义动作、语义值类型与用户代码注入、",
         has_english: true,
     },
     ManualPage {
@@ -205,7 +205,7 @@ pub static PAGES: &[ManualPage] = &[
         file: "18-custom-error-messages.md",
         title: "18 自定义错误提示函数",
         title_en: "",
-        summary: "C99、C++17、Python、C#、Rust、Go、Java 和 JavaScript 全部八种目标语言都支持替换错误文案，覆盖各后端当前支持的解析模式。无需修改 .gram，也无需编辑生成代码。回调接收错误码、行号、列号和默认提示；替换文案不会改变返回状态、结构化诊断字段、错误数量限制或恢复流程。--lang gram 导出文法，没有运行时回调。",
+        summary: "C99、C++17、Python、C#、Rust、Go、Java 和 JavaScript 全部八种目标语言都支持替换错误文案，覆盖各后端当前支持的解析模式。无需修改 文法文件，也无需编辑生成代码。回调接收错误码、行号、列号和默认提示；替换文案不会改变返回状态、结构化诊断字段、错误数量限制或恢复流程。--lang gram 导出文法，没有运行时回调。",
         has_english: false,
     },
     ManualPage {
@@ -241,7 +241,7 @@ pub static PAGES: &[ManualPage] = &[
         file: "22-vscode-workflow.md",
         title: "22 VS Code 大文法编辑与增量生成",
         title_en: "",
-        summary: "GramEditor 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工作区引用、安全重命名",
+        summary: "HareParse 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工作区引用、安全重命名",
         has_english: false,
     },
     ManualPage {
@@ -295,8 +295,8 @@ pub static ENTRIES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "%cpp_lexer",
-        usage: "%cpp_lexer std|dfa|vm",
-        summary: "C++17 词法引擎，命令行 --cpp-lexer 优先。std（缺省）使用标准库字节正则；dfa 只优化已证明等价的 ASCII 子集，其余回退标准库；vm 将全部规则编译到支持资源预算的有序运行时。显式 (?u) 规则始终使用共享运行时。非 C++ 目标不接受文法中的此指令。详见 正则资源预算。",
+        usage: "%cpp_lexer std|dfa|vm / %rust_lexer std|dfa / %go_lexer std|dfa",
+        summary: "旧的目标专属写法，仅为兼容保留；命令行 --cpp-lexer / --rust-lexer 优先。新文法统一写 %lexer 即可。详见 正则资源预算。",
         summary_en: "",
     },
     ManualEntry {
@@ -374,7 +374,7 @@ pub static ENTRIES: &[ManualEntry] = &[
     ManualEntry {
         name: "%include",
         usage: "%include \"路径\"",
-        summary: "文件级包含：把被引 .gram 的内容内联进来（也接受 %include='路径' 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；%code / %class_body / %epilogue / %main 段内不展开。内联后报错行号指向拼接后的文本（含被引文件内容）",
+        summary: "文件级包含：把被引文法文件的内容内联进来（也接受 %include='路径' 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；%code / %class_body / %epilogue / %main 段内不展开。内联后报错行号指向拼接后的文本（含被引文件内容）",
         summary_en: "",
     },
     ManualEntry {
@@ -388,6 +388,12 @@ pub static ENTRIES: &[ManualEntry] = &[
         usage: "%left / %right / %nonassoc",
         summary: "声明 Token 的结合性与优先级，行内自左向右递增，后声明的行更高",
         summary_en: "Declares token associativity and precedence; within a line it increases from left to right, and later lines are higher",
+    },
+    ManualEntry {
+        name: "%lexer",
+        usage: "%lexer std|dfa|vm",
+        summary: "统一词法引擎（推荐）。std 使用目标语言的标准正则库；dfa 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Go），其余正则整份回退；vm 仅 C++17 支持，Rust / Go 写 vm 时静默忽略。不支持该指令的目标语言声明 DFA 也不受影响。",
+        summary_en: "",
     },
     ManualEntry {
         name: "%lookahead",
@@ -460,12 +466,6 @@ pub static ENTRIES: &[ManualEntry] = &[
         usage: "%prec TOKEN",
         summary: "写在产生式右部末尾，覆盖该产生式的优先级来源",
         summary_en: "Written at the end of a production's right-hand side to override the source of that production's precedence",
-    },
-    ManualEntry {
-        name: "%rust_lexer",
-        usage: "%rust_lexer std|dfa",
-        summary: "Rust 产物词法引擎，命令行 --rust-lexer 优先。std（缺省）用官方 regex crate；dfa 把已证明等价的 ASCII 子集编译成独立 DFA 表，产物不再依赖 regex（可离线编译），其余正则整份回退 regex。非 Rust 目标不接受此指令。",
-        summary_en: "",
     },
     ManualEntry {
         name: "%space",

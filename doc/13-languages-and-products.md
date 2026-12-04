@@ -57,8 +57,8 @@ C++17 产物**不是**把 C 产物塞进 `.cpp`，而是另一套模板（`templ
 可以 `cargo build`——详细对照见下面的 [Rust 产物](#rust-产物--lang-rust)。
 
 第六种是 `--lang go`：产物是一个 Go 模块（`go.mod` + `parser.go` / `token.go` /
-`main.go`），**只用标准库**（词法正则用标准库的 `regexp`），`go build` / `go run .`
-即可——详细对照见下面的 [Go 产物](#go-产物--lang-go)。
+`main.go`），**只用标准库**（词法正则缺省用标准库的 `regexp`，`%lexer dfa` 时改为生成期 DFA 表），
+`go build` / `go run .` 即可——详细对照见下面的 [Go 产物](#go-产物--lang-go)。
 
 第七、八种是 DD/Earley/CYK 专用窄后端。`--lang java` 生成自包含 `Parser.java`，用
 `javac -encoding UTF-8 Parser.java` 编译；`--lang js` 生成 `parser.ts` 与 `package.json`，
@@ -279,7 +279,7 @@ cd /tmp/cs && dotnet build && printf '{"a": [1, 2]}' | dotnet run
 | 语法树 | `Parser.Tree`（`print()`） |
 | 歧义结果 | `runGlr(text)` / `runGlrTree(text)`；`glrResultCount()`、`glrResult(i)`、`glrTree(i)`；`setAmbiguityResolver(...)` 可选择保留结果 |
 | 语义值 | `%value_type` 原样填；`%union` → 顶层类 `ParserValue`；都没写 → `object` |
-| 报错定位 | 五处「来自 `.gram` 的代码段」前后插 `// 在 <文法文件> 的第 <N> 行` 注释（行号与 C 的 `#line` 完全一致） |
+| 报错定位 | 五处「来自文法文件的代码段」前后插 `// 在 <文法文件> 的第 <N> 行` 注释（行号与 C 的 `#line` 完全一致） |
 
 三个只对 csharp 生效的指令：`%package`（C# 的 `namespace NAME;`）、`%import`
 （C# 的 `using NAME;`，可重复）、`%class_body` … `%endbody`（原样插进解析器类
@@ -311,7 +311,7 @@ cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 | 语法树 | `engine.parse_tree(&text)` → `ParseResult<Tree>`（`Tree::print()` / `child(i)` / `child_count()`） |
 | 位置 | `ParserLocation` / `engine.current_location()`（行 / 列 1 起，`offset` 是 UTF-8 字节偏移） |
 | 语义值 | 缺省 `i64`（数字 Token 给整数、其它 Token 给 0）；`%union` → 带 `#[derive(Clone, Copy, Default, Debug)]` 的 `ParserValue` |
-| 报错定位 | 与其它档一致：来自 `.gram` 的代码段前后插 `// 在 <文法文件> 的第 <N> 行` 注释 |
+| 报错定位 | 与其它档一致：来自文法文件的代码段前后插 `// 在 <文法文件> 的第 <N> 行` 注释 |
 | 词法正则 | 缺省走 Rust **官方的 `regex` crate**（`Cargo.toml` 里一个 `regex = "1"`；模式原样交给它，`OnceLock` 里各编译一次）；`%rust_lexer dfa` / `--rust-lexer dfa` 见下 |
 | 内存 | 语义值按值拷贝，**不支持 `%destructor`**（由所有权回收，写了生成期直接报错） |
 
@@ -368,15 +368,16 @@ cd /tmp/go && go build && printf '1+2*3' | go run .
 | 语法树 | `engine.ParseTree(text)` → `*Tree`（`tree.Print()` / `tree.Child(i)` / `tree.ChildCount()`） |
 | 位置 | `ParserLocation` / `engine.CurrentLocation()`（行 / 列 1 起，`Offset` 是 UTF-8 字节偏移） |
 | 语义值 | 缺省 `int64`（数字 Token 给整数、其它 Token 给零值）；`%union` → 带成员字段的 `ParserValue` 结构体（成员照 C 的声明写，如 `int64 ival;`，生成器拼成 Go 字段写法） |
-| 报错定位 | 与其它档一致：来自 `.gram` 的代码段前后插 `// 在 <文法文件> 的第 <N> 行` 注释 |
-| 词法正则 | Go **标准库的 `regexp`**（RE2；产物里没有 DFA 表，模式原样交给它，包级变量初始化时 `regexp.MustCompile` 各编译一遍）；`%identifier` / `%commit` / `%trivia` 同样走 `regexp` |
+| 报错定位 | 与其它档一致：来自文法文件的代码段前后插 `// 在 <文法文件> 的第 <N> 行` 注释 |
+| 词法正则 | 缺省走 Go **标准库的 `regexp`**（RE2；包级变量初始化时 `regexp.MustCompile` 各编译一遍）；写 `%lexer dfa` / `%go_lexer dfa` 时，已证明等价的 ASCII 子集改为生成期 DFA 表，产物不再依赖 `regexp`；其它正则整份回退 `regexp` |
 | 内存 | 语义值按值拷贝，**不支持 `%destructor`**（由 GC 回收，写了生成期直接报错） |
 
 `%union` 的成员写法与 C / C# 一致（`int64 ival;`），Rust 档才是 `ival: i32` 那种写法；
 语义值在分析栈上按值拷贝，标量 / 结构体 / 切片都能用（切片这类引用类型拷贝的是引用）。
 
-三个对 go 生效的指令：`%package`（module path）、`%import`（进 `import ( … )` 块，可重复，
-`::` 当路径分隔符、与标准库重复的包会被跳过）、`%class_body` … `%endbody`（原样贴在
+对 go 生效的指令：`%lexer dfa` / `%go_lexer dfa`（词法引擎）、`%package`（module path）、
+`%import`（进 `import ( … )` 块，可重复，`::` 当路径分隔符、与标准库重复的包会被跳过）、
+`%class_body` … `%endbody`（原样贴在
 解析器代码之后，写成一组 `func (p *Parser) …` 方法——Go 没有 class 这一层）。
 `%code ... %endcode` / `%epilogue` / `%main` 照常用，只是正文要写
 **Go 自己的代码**：`%code ... %endcode` 的正文插在 import 块之后（**正文里不要再写 `import`**），
@@ -445,7 +446,7 @@ LL(1) 暂不支持自动左递归改写后的语义动作，须直接提供 LL(1
 ### 文法导出（`--lang gram`）
 
 最后一档不是编程语言，而是**只要文法与分析报告、不要代码**的导出档：产物目录里
-只有输入的那份 `.gram`（逐字节导出）、它的分析报告 `<文法名>.analysis.md`
+只有输入的那份 文法文件（逐字节导出）、它的分析报告 `<文法名>.analysis.md`
 （冲突消解 / 未消解冲突 + 分析报告全文）与 `RESULT.md`（生成信息 + 产物清单 +
 怎么用），没有解析器、词法器，也没有构建脚本。
 
@@ -460,7 +461,7 @@ head -n 30 out/pl0.analysis.md  # 冲突消解 / 未消解冲突 / 分析报告
 | 文件 | `<原文件名>.gram`（没给文件时 `grammar.gram`）/ `<文法名>.analysis.md` / `RESULT.md` / `%copy` 的文件 |
 | 模式 | 16 种模式均可导出；`glr` / `earley` / `cyk` 只导出文法与对应分析报告，不生成运行时。`--mode lex` 报告为词法一节 + Token 表，详见 [支持矩阵](14-language-mode-support.md) |
 | 绘图 | `gram` 不生成 Python 运行时或 `--svg` / `--dot` 演示程序；Python 产物的绘图另见 [`10`](12-modes.md) |
-| 报告 | 分析报告单独成文件、和 `.gram` 成对（`pl0.gram` ↔ `pl0.analysis.md`），正文与 `--report FILE` 写出来的是同一份 |
+| 报告 | 分析报告单独成文件、和 文法文件 成对（`pl0.gram` ↔ `pl0.analysis.md`），正文与 `--report FILE` 写出来的是同一份 |
 | 不适用指令 | `%namespace` / `%class` / `%package` / `%import` / `%class_body` / `%destructor` / `%cpp_only` 全部提示一句并忽略 |
 
 用途：把「这份文法 + 当时的分析结果」一起归档 / 提交 / 交接；产物目录里只有生成
@@ -483,7 +484,7 @@ head -n 30 out/pl0.analysis.md  # 冲突消解 / 未消解冲突 / 分析报告
   （只用标准库，语义值按值拷贝，没有 `%destructor`）。
 - 和 Lepus 工程集成：`--lang lepus`，生成自包含 `parser.lep`，用 Lepus 编译器运行或构建。
 - 只想留一份「文法 + 分析报告」、不要任何代码（归档、交接、写实验报告）：
-  `--lang gram`，产物就是 `.gram` 原文件与 `RESULT.md`；换 `--mode` 再导一次
+  `--lang gram`，产物就是 文法文件 原文件与 `RESULT.md`；换 `--mode` 再导一次
   就是另一套分析（例如 `--mode lalr --teach` 看冲突）。
 
 ## 生成产物

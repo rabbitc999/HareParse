@@ -5,7 +5,7 @@
       | `src/analysis*.rs` | `Analysis`、`AnalysisResult`、`LrItem` / `Lr1Item` / `LrAction` / `LrConflict` / `LrResolution` | 十一种分析…
   04-build-and-test.md      04 构建、模板与小测
       # 3) --dump-slr-tables 能看到第二层的「归约列」（列 = k 元组展望符）
-  05-grammar.md             05 文法定义文件（.gram）规范
+  05-grammar.md             05 文法定义文件规范
       | `%lookahead N`（等价命令行 `--lookahead N`） | 展望符长度 k：N 取 **0..INT_MAX**、缺省 **2**——**没有策略上限，…
   06-analysis.md            06 文法分析：LL(1) / SLR(1) / LALR(1) / IELR(1)
       LR(1) 项再加一个展望符 $a\in T\cup\{\$\}$，记 $[A\to\alpha\cdot\beta,\ a]$：

@@ -14,7 +14,7 @@ const { spawn } = require('node:child_process');
 /**
  * `--check` 每行诊断的正则。
  *
- * 输出形如：`D:\repo\example\x.gram:12:5: error: 消息 [code]`
+ * 输出形如：`D:\repo\example\文法文件:12:5: error: 消息 [code]`
  * 注意不能用 `split(':')`：Windows 路径自带盘符冒号，会把列切错。
  */
 const DIAGNOSTIC_LINE = /^(?<file>.+):(?<line>\d+):(?<column>\d+):\s*(?<level>\w+)\s*:\s*(?<message>.*)$/;

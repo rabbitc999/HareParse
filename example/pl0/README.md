@@ -15,4 +15,4 @@ PL/0 是编译原理教材的经典示例语言。
 ./build/bin/HareParse example/pl0/pl0.gram --lang c --out-dir build/examples/pl0
 ```
 
-每份 `.gram` 都有同名 `.expected` 期望输出，供冒烟测试比对。
+每份 文法文件 都有同名 `.expected` 期望输出，供冒烟测试比对。

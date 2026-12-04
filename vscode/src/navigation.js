@@ -30,7 +30,7 @@ class NavigationIndex {
     this.deps.flushDocument?.(document);
     if (document.uri.scheme !== 'file') {
       const text = document.getText(), version = document.version;
-      const model = await client.request('gram/symbolIndex', { text }, token);
+      const model = await client.request('hareparse/symbolIndex', { text }, token);
       if (model.includes.length) throw new Error('请先保存文法，以便解析包含文件的位置。');
       const key = document.uri.toString();
       const current = { ...model, key, uri: document.uri, editor: document, version, text, includes: [] };
@@ -59,7 +59,7 @@ class NavigationIndex {
       }
       let cached = this.cache.get(key);
       if (!cached || cached.text !== text) {
-        const model = await client.request('gram/symbolIndex', { text }, token);
+        const model = await client.request('hareparse/symbolIndex', { text }, token);
         cached = { text, model }; this.cache.set(key, cached);
       }
       const includes = [];

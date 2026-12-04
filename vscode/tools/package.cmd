@@ -20,5 +20,5 @@ node "%~dp0package.js" %*
 exit /b %ERRORLEVEL%
 
 :no_node
-echo [GramEditor] node not found. Install Node.js 18+ first.
+echo [HareParse] node not found. Install Node.js 18+ first.
 exit /b 1

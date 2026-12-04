@@ -616,7 +616,10 @@ const DIRECTIVE_DOCS: &[(&str, &str)] = &[
     ("%copy", "把文法目录下的文件/目录拷进产物：%copy [file|dir] 路径"),
     ("%build_files", "是否导出工程构建文件（Makefile / CMakeLists.txt）：%build_files on / off，只能声明一次"),
     ("%naming_style", "C/C++ 产物的命名风格：legacy（默认）或 snake_case，命令行 --naming-style 优先。"),
-    ("%cpp_lexer", "C++17 产物的词法引擎：%cpp_lexer dfa / std，只能声明一次（命令行 --cpp-lexer 优先）。dfa（缺省）生成期把正则编译成 DFA 表，产物不依赖 <regex>；std 交给 std::regex"),
+    ("%cpp_lexer", "C++17 产物的词法引擎（旧指令）：std / dfa / vm；新文法推荐用 %lexer 统一指定"),
+    ("%lexer", "统一词法引擎：%lexer std|dfa|vm。C++17 支持三档；Rust / Go 支持 std / dfa，写 vm 时静默忽略。不支持该指令的目标语言不受影响"),
+    ("%rust_lexer", "Rust 产物的词法引擎（旧指令）：std / dfa；新文法推荐用 %lexer 统一指定"),
+    ("%go_lexer", "Go 产物的词法引擎（旧指令）：std / dfa；新文法推荐用 %lexer 统一指定"),
     ("%include", "文件级包含：把被引 .gram 的内容内联进来，`%include \"路径\"`（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；%code / %class_body / %epilogue / %main 段内不展开。内联后报错行号指向拼接后的文本"),
     ("%cpp_only", "声明这份文法只能生成 C++17 产物"),
 ];
@@ -1694,19 +1697,27 @@ impl GrammarDocument {
             });
             return items;
         }
-        if line_directive == "%cpp_lexer" {
-            items.push(CompletionItem {
-                label: "dfa".to_string(),
-                kind: "enum".to_string(),
-                detail: "生成期编译成 DFA 表（缺省，产物不依赖 <regex>）".to_string(),
-                insert_text: "dfa".to_string(),
-            });
+        if matches!(line_directive.as_str(), "%cpp_lexer" | "%rust_lexer" | "%go_lexer" | "%lexer") {
             items.push(CompletionItem {
                 label: "std".to_string(),
                 kind: "enum".to_string(),
-                detail: "交给 std::regex".to_string(),
+                detail: "交给目标语言的标准正则库（缺省）".to_string(),
                 insert_text: "std".to_string(),
             });
+            items.push(CompletionItem {
+                label: "dfa".to_string(),
+                kind: "enum".to_string(),
+                detail: "等价 ASCII 子集生成期编译成 DFA 表，产物不依赖正则库".to_string(),
+                insert_text: "dfa".to_string(),
+            });
+            if matches!(line_directive.as_str(), "%cpp_lexer" | "%lexer") {
+                items.push(CompletionItem {
+                    label: "vm".to_string(),
+                    kind: "enum".to_string(),
+                    detail: "仅 C++17 支持：编译到带资源预算的有序运行时".to_string(),
+                    insert_text: "vm".to_string(),
+                });
+            }
             return items;
         }
         if line_directive == "%build_files" {

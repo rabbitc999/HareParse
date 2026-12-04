@@ -301,9 +301,9 @@ typedef union {
   类型**不要**用 `Parser_` 开头（那是生成器与 C++17 兼容层占用的前缀）。换个前缀
   （例如 `Demo_MakeNode`）即可。
 
-### 4.2 `#line` 指令：让编译器报错指回 `.gram`
+### 4.2 `#line` 指令：让编译器报错指回 文法文件
 
-生成器给所有「来自 `.gram` 的代码」前后各插一对 `#line`：
+生成器给所有「来自文法文件的代码」前后各插一对 `#line`：
 
 ```c
         case 3u:
@@ -315,7 +315,7 @@ typedef union {
         }
 ```
 
-前一行把「下一行」标成 `.gram` 的第 10 行，后一行把行号还给 `parser.c` 自己。
+前一行把「下一行」标成 文法文件的第 10 行，后一行把行号还给 `parser.c` 自己。
 插入位置：
 
 | 内容 | 落点 | 前向 `#line` 指向 |
@@ -331,7 +331,7 @@ typedef union {
 1. **行号是原文件行号**：`GrammarLoader` 在解析时用 `SourceLines`（字节偏移 →
    预处理行 → 原文件行）换算，`%if` 丢掉整行不会让行号漂移；跨行的动作只标起始行，
    后面的行交给 C 编译器自己递增。
-2. **占位符 + 回填**：拼装阶段只写 `@@SE_GRAMMAR_FILE@@`（`.gram` 路径）与
+2. **占位符 + 回填**：拼装阶段只写 `@@SE_GRAMMAR_FILE@@`（文法文件 路径）与
    `@@SE_LINE_BACK@@`（恢复行），收尾循环最后调
    `CodeGen::resolveLineDirectives(text, 文法路径, 产物名)`：
    - 前向行换成用户传给 `--grammar-file` 的那个路径（`\` 与 `"` 转义），保持相对 /
@@ -340,7 +340,7 @@ typedef union {
      `parser_user.h` 两个语言下同名）。
 3. **回填在最后一步**：`generateCpp17Project` 把 `parser.hpp` / `parser.cpp` /
    `main.cpp` / `parser_user.h` 都拼完之后（含 `%epilogue`）才逐个调
-   `resolveLineDirectives`，这样行号与产物名都是最终的；`.gram` 路径从来不会被
+   `resolveLineDirectives`，这样行号与产物名都是最终的；文法文件 路径从来不会被
    改名逻辑碰到。
 4. **纯生成内容不加**：`Makefile` / `CMakeLists.txt` / `RESULT.md` 里一行 `#line`
    都没有（用 `pl0.gram` 这类没有语义动作的示例可以直接验证）；C 产的
@@ -620,8 +620,8 @@ Python 产物最直接的用途是**给文法做快速分析**：不用装编译
 | `python_int_array.txt` / `python_int_rows.txt` | 整数表的排版（每行几个、续行缩进、`[[…], […]]` 的方括号）：`{% for %}` + `PyIntItem` / `PyIntRow` |
 | `python_lex_rules.py` / `python_lex_skip_chars.py` / `python_keywords.py` / `python_lex_regexes.py` / `python_lex_constants.py` | 词法表这一节（`# ---------- 词法表 ----------` 标题在 `python_lex_rules.py` 里）与词法模式的常量段 |
 | `python_constants.py` / `python_token_types.py` / `python_misc_tables.py` | 容量常量段（`_EXPECTED` 每行走 `PyExpectedRow`）、Token 类型段、`%sync`/`error` 与非终结符名表 |
-| `python_action_cases.py` / `python_expand_cases.py` | `_apply_action` 的 `if/elif` 链与 LL 的 `_ll_expand` 分支：12 空格缩进、`.gram` 行号注释、逆序压栈都在模板里 |
-| `python_demo_commit_print.py` / `python_demo_tree_print.py` / `python_run_loop_method.py` / `python_grammar_line_marker.txt` | 演示 main 的两段片段、`_run_loop` 外壳、注释里的 `.gram` 行号 |
+| `python_action_cases.py` / `python_expand_cases.py` | `_apply_action` 的 `if/elif` 链与 LL 的 `_ll_expand` 分支：12 空格缩进、文法文件 行号注释、逆序压栈都在模板里 |
+| `python_demo_commit_print.py` / `python_demo_tree_print.py` / `python_run_loop_method.py` / `python_grammar_line_marker.txt` | 演示 main 的两段片段、`_run_loop` 外壳、注释里的 文法文件 行号 |
 | `python_user_code_block.txt` / `python_main_block.txt` | 用户正文块与 `%main` 块的「标题 + 正文」；**故意不以换行收尾** |
 | `result_run_section_python.md` / `result_tree_section_python.md` | `RESULT.md` 的「运行」段与 `%tree` 语法树小节 |
 
@@ -803,7 +803,7 @@ Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语�
   与「词法器 + `tokenize`」的引擎（`python_lex_engine.py`）；Tree 类与
   `_append_tree_text` 整段去掉（词法产物不该带语法树 API）。
 - C / C++17 产物的 `#line` 占位符照旧由 `resolveLineDirectives()` 落地：
-  `%code ... %endcode`、`%union`、`%main` 里的编译器报错同样能指回 `.gram`；`%epilogue`
+  `%code ... %endcode`、`%union`、`%main` 里的编译器报错同样能指回 文法文件；`%epilogue`
   贴到 `lexer.c` 末尾；`%copy` 的文件进 `liblexer.a` 的源码列表。Python 词法产物
   与解析产物一样，用 `# 语法文件 … 行 N` 注释标出行号（见 §4.2）。
 - 目标语言**六档都支持**：C 走 `generateLexProject()`、C++17 走
@@ -844,7 +844,7 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 | 语法树 | `Parser.Tree`（字段 `Name` / `Text` / `Children`，`Print()` 出缩进文本） |
 | 语义值 | `%value_type` 原样填进产物；`%union` 生成一个带成员字段的顶层类 `ParserValue`；都没写时是 `object` |
 | 内存 | 全部由 GC 托管，没有分配器、没有释放钩子（也就不支持 `%destructor`） |
-| 报错定位 | 没有可移植的 `#line`：五处「来自 `.gram` 的代码段」前后各插一行 `// 在 <文法文件> 的第 <N> 行` / `// 继续 <产物文件> 的正文` 注释 |
+| 报错定位 | 没有可移植的 `#line`：五处「来自文法文件的代码段」前后各插一行 `// 在 <文法文件> 的第 <N> 行` / `// 继续 <产物文件> 的正文` 注释 |
 
 入口类按 C# 惯例叫 `Program`（C# 不允许成员名与类名相同，所以入口类不能叫
 `Main`）。
@@ -988,7 +988,7 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 
 | | 文法导出档（`--lang gram`） |
 | --- | --- |
-| 产物 | ① 输入的那份 `.gram`（**逐字节**导出，文件名沿用输入文件；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram`）② 它的分析报告 `<文法名>.analysis.md`（`pl0.gram` → `pl0.analysis.md`）③ `RESULT.md`（生成信息 + 产物清单 + 怎么用），外加 `%copy` 的文件 |
+| 产物 | ① 输入的那份 文法文件（**逐字节**导出，文件名沿用输入文件；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram`）② 它的分析报告 `<文法名>.analysis.md`（`pl0.gram` → `pl0.analysis.md`）③ `RESULT.md`（生成信息 + 产物清单 + 怎么用），外加 `%copy` 的文件 |
 | 组装 | `src/project.rs` 的 `generateGramProject()` + `generatorGramAnalysisMd()` / `generatorGramResultMd()`（`Project::generateParserProject` 在模式分岔之前先走这一条） |
 | 模式 | 16 种模式均可导出；报告随模式变化（LL 预测表 / LR 状态机与 ACTION-GOTO / GLR 多路径 / Earley-CYK 图表 / `lex` Token 表），详见 [支持矩阵](14-language-mode-support.md) |
 | 报告 | `<文法名>.analysis.md` = 生成信息（源文法 / 导出文件 / 模式）+ 冲突消解 + 未消解冲突 + `--report` 那份分析报告全文（`request.reportText`，与 `--report` 逐字一致）；`RESULT.md` 只讲产出了什么、怎么用，不重复贴报告 |
@@ -996,7 +996,7 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 
 它解决的问题：产物目录里只有生成出来的源码时，「这份代码是从哪份文法来的、
 当时的分析结果是什么」只能回去翻命令行。导出档把这两样钉在一起，方便归档 /
-提交 / 交接给别的工具；分析报告单独成文件、和 `.gram` 成对（`pl0.gram` ↔
+提交 / 交接给别的工具；分析报告单独成文件、和 文法文件 成对（`pl0.gram` ↔
 `pl0.analysis.md`），报告内容就是 `--report` 那份，不用再单独存。
 
 ```sh

@@ -11,7 +11,7 @@ flowchart TB
     A["argv"] --> M["src/cli.rs<br/>解析命令行、决定模式 / 输出目录 / 报告"]
     M --> P["Preprocessor<br/>%if 条件编译：按 --define 丢掉条件为假的行<br/>（逐行处理，保留到原文件的行号映射）"]
     P --> TD["TokenDict<br/>%token NAME include #quot;csv#quot;：把 CSV 第二列作为<br/>字面量别名追加到该 Token（全量唯一性判定）"]
-    TD --> G["GrammarLoader<br/>.gram 文本 → GrammarConfig<br/>（词法、语法、指令、校验、字面量解码）"]
+    TD --> G["GrammarLoader<br/>文法文件文本 → GrammarConfig<br/>（词法、语法、指令、校验、字面量解码）"]
     G --> AN["Analysis<br/>按 mode 走 LL(0) / LL(1) / LL(k) / LR(0) / SLR(1) / SLR(k) /<br/>LALR(1) / LALR(k) / LR(1) / LR(k) / IELR(1)<br/>→ AnalysisResult（FIRST/FOLLOW、项集、ACTION/GOTO、冲突）<br/>（lex 不走分析层：直接跳到词法 DFA）"]
     AN --> PR["Project<br/>组装分文件工程（按 %lang / --lang 分岔）"]
     PR --> CG["CodeGenC99<br/>生成 C99 产物各段"]
@@ -87,7 +87,7 @@ flowchart TB
 | `src/cli.rs` | `CommandLine`、`printUsage`、`main` | 解析 `--grammar-file` / `--out-dir` / `--mode` / `--lang` / `--class` / `--teach` / `--no-teach` / `--mermaid` / `--no-mermaid` / `--report` / `--full-report` / `--dump-*`；命令行覆盖 `%mode` / `%lang` / `%class` / `%teach` / `%mermaid`，目标语言缺省 `cpp17`；`--class` 只配 Python 产物，`%namespace` 只配 C++17 产物，配错在进生成前就报错 |
 | `src/error.rs` | `Error`、`fail`、`fatalInternal` | 生成器的错误值（说明 + 原文件行号）与「内部错误」兜底；所有失败路径共用的错误槽 |
 | `src/grammar_types.rs` | `OrderedMap`、`Grammar`、`Production`、`PriorityConfig`、`LexSpec`、`CopySpec`、`GrammarConfig` | 纯数据模型，不依赖其它模块 |
-| `src/grammar_loader.rs` | `GrammarLoader`、内部 `GramParser` | `.gram` 词法/语法解析、指令处理、全部生成期校验、字面量与正则解码；`%class` 按标识符规则 + Python 关键字表校验，`%lang` 接受 `c` / `cpp17` / `python` / `csharp` / `rust` / `go` / `gram`，并解析 C# / Rust / Go 的 `%package` / `%import` / `%class_body … %endbody` |
+| `src/grammar_loader.rs` | `GrammarLoader`、内部 `文法解析器` | 文法文件 词法/语法解析、指令处理、全部生成期校验、字面量与正则解码；`%class` 按标识符规则 + Python 关键字表校验，`%lang` 接受 `c` / `cpp17` / `python` / `csharp` / `rust` / `go` / `gram`，并解析 C# / Rust / Go 的 `%package` / `%import` / `%class_body … %endbody` |
 | `src/preprocessor.rs` | `Preprocessor`、`runConditions` | `%if` / `%elif` / `%else` / `%endif` 条件编译：在**解析文法之前**逐行处理，条件为假的整行丢掉（连解析都不做），保留「处理后行号 → 原文件行号」的映射供报错定位；条件表达式只认 `\|\|` / `&&` / `!` / 括号 / 变量名，取值来自 `--define` |
 | `src/token_dict.rs` | `TokenDict`、`TokenDictExpandResult` | `%token NAME include "csv"` 展开：在 `Preprocessor` **之后**、`GrammarLoader` **之前**跑一次纯文本变换——读 CSV（只取第一列等于该 Token 名的行），把第二列作为**字面量**追加到该 Token 的别名列表，并合并成一条 `%token NAME "a\|b\|c"` 声明；别名唯一性在这里做**一次全量扫描**（同 Token 去重 / 跨 Token 重复报错 / 撞上已声明 Token 名报错）。不做正则、不新建 Token |
 
@@ -116,7 +116,7 @@ flowchart TB
 | 模块 | 主要类型 / 函数 | 职责 |
 | --- | --- | --- |
 | `src/project.rs` | `Project`、`ProjectRequest`、`k_projectFiles` | 决定产物清单、按目标语言分派到 `CodeGen`（C99）/ `CodeGenCpp17`（C++17）/ `CodeGenPython`（Python）/ `CodeGenCsharp`（C#）/ `CodeGenRust`（Rust）/ `CodeGenGo`（Go）组装各文件、按 `%namespace` 改产物文件名、写出目录；`ProjectRequest::mermaid` 为真时把 `Mermaid::projectFiles` 的 `mermaid/*` 追加进清单（与 `teach` 无关）；`generatorResultMd` 按目标语言选 `RESULT.md` 的「编译 / 运行」与语法树小节，C# 用 `generatorCsharpResultMd`、Rust 用 `generatorRustResultMd`、Go 用 `generatorGoResultMd` |
-| `src/grammar_loader.rs`（指令表） | `GramParser`、`GramTokenizer` | 除原有指令外，`%lang` 接受 `c` / `cpp17` / `python` / `csharp` / `rust` / `go` / `gram` 七个取值（缺省 `cpp17`，命令行 `--lang` 优先）；`%package NAME`（分段标识符，`.` 或 `::` 连接）、`%import NAME`（可重复、末段可 `*`；Go 档允许带引号的 import 路径）、`%class_body … %endbody` 三个只对 **csharp / rust / go** 生效：C# 落文件级 `namespace NAME;`、Rust 落 crate 名与 `use`、Go 落 `go.mod` 的 module path 与 import 块（`%class_body` 与 `%code … %endcode` 同一套「两个标记各自单独成行、正文原样收集」） |
+| `src/grammar_loader.rs`（指令表） | `文法解析器`、`GramTokenizer` | 除原有指令外，`%lang` 接受 `c` / `cpp17` / `python` / `csharp` / `rust` / `go` / `gram` 七个取值（缺省 `cpp17`，命令行 `--lang` 优先）；`%package NAME`（分段标识符，`.` 或 `::` 连接）、`%import NAME`（可重复、末段可 `*`；Go 档允许带引号的 import 路径）、`%class_body … %endbody` 三个只对 **csharp / rust / go** 生效：C# 落文件级 `namespace NAME;`、Rust 落 crate 名与 `use`、Go 落 `go.mod` 的 module path 与 import 块（`%class_body` 与 `%code … %endcode` 同一套「两个标记各自单独成行、正文原样收集」） |
 | `src/mermaid.rs` | `Mermaid`、`MermaidDiagram` | 状态机图：把 LR 自动机（LR 项集 + GOTO + ACTION）与词法 DFA 画成 Mermaid `flowchart`，拼成自带 CSS、走 CDN 的自包含 HTML 页面；由 `%mermaid` / `--mermaid` 独立开关控制，与教学模式无关；见 [`06-analysis.md`](06-analysis.md) §5.4 |
 | `src/utils.rs` | `Utils` | `loadTemplate`（内联表 + `SCRIPT_ENGINE_TEMPLATES` 覆盖）、`varCString`、`collapseBlankLines` |
 

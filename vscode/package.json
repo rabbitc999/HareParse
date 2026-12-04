@@ -1,8 +1,8 @@
 {
-  "name": "gram-editor",
+  "name": "hareparse",
   "displayName": "HareParse 文法编辑器",
   "description": "编辑 HareParse 文法定义文件；自带编译器与内嵌语言服务器，支持诊断、补全、Token 与语法树预览、一键生成解析器。",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "publisher": "rabbitc999",
   "author": {
     "name": "小兔糖糖OvO",
@@ -18,9 +18,8 @@
     "Formatters"
   ],
   "keywords": [
-    "gram",
-    "parser",
     "hareparse",
+    "parser",
     "lalr",
     "ielr"
   ],
@@ -39,15 +38,15 @@
   },
   "icon": "icon.png",
   "activationEvents": [
-    "onLanguage:gram"
+    "onLanguage:hareparse"
   ],
   "contributes": {
     "languages": [
       {
-        "id": "gram",
+        "id": "hareparse",
         "aliases": [
-          "HareParse Grammar",
-          "gram"
+          "HareParse 文法文件",
+          "HareParse 文法"
         ],
         "extensions": [
           ".gram"
@@ -57,13 +56,13 @@
     ],
     "grammars": [
       {
-        "language": "gram",
-        "scopeName": "source.gram",
-        "path": "./syntaxes/gram.tmLanguage.json"
+        "language": "hareparse",
+        "scopeName": "source.hareparse",
+        "path": "./syntaxes/hareparse.tmLanguage.json"
       }
     ],
     "configurationDefaults": {
-      "[gram]": {
+      "[hareparse]": {
         "editor.tabSize": 4,
         "editor.insertSpaces": true,
         "editor.detectIndentation": false,
@@ -75,78 +74,78 @@
     },
     "commands": [
       {
-        "command": "gram.check",
+        "command": "hareparse.check",
         "title": "HareParse: 校验当前文法"
       },
       {
-        "command": "gram.generate",
+        "command": "hareparse.generate",
         "title": "HareParse: 生成解析器…",
         "icon": "$(tools)"
       },
       {
-        "command": "gram.preview",
+        "command": "hareparse.preview",
         "title": "HareParse: 预览 Token 与语法树"
       },
       {
-        "command": "gram.restartServer",
+        "command": "hareparse.restartServer",
         "title": "HareParse: 重启语言服务器"
       },
       {
-        "command": "gram.openDoc",
+        "command": "hareparse.openDoc",
         "title": "HareParse: 打开文法指令手册"
       },
       {
-        "command": "gram.generateAgain",
+        "command": "hareparse.generateAgain",
         "title": "HareParse: 按上次配置增量生成"
       },
       {
-        "command": "gram.rebuild",
+        "command": "hareparse.rebuild",
         "title": "HareParse: 按上次配置强制重新生成"
       },
       {
-        "command": "gram.generateProfile",
+        "command": "hareparse.generateProfile",
         "title": "HareParse: 选择生成配置…"
       },
       {
-        "command": "gram.cancelGeneration",
+        "command": "hareparse.cancelGeneration",
         "title": "HareParse: 取消全部生成任务"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "gram.generate",
-          "when": "resourceLangId == gram && resourceScheme == file",
+          "command": "hareparse.generate",
+          "when": "resourceLangId == hareparse && resourceScheme == file",
           "group": "navigation@2"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "gram.preview",
+        "command": "hareparse.preview",
         "key": "f7",
-        "when": "editorLangId == gram"
+        "when": "editorLangId == hareparse"
       }
     ],
     "configuration": {
       "title": "HareParse",
       "properties": {
-        "gram.lspServerPath": {
+        "hareparse.lspServerPath": {
           "type": "string",
           "default": "",
           "description": "【一般不用填】独立构建的 lsp-server 可执行文件路径。留空时用 HareParse 内嵌的语言服务器（HareParse lsp --stdio）。"
         },
-        "gram.hareParsePath": {
+        "hareparse.hareParsePath": {
           "type": "string",
           "default": "",
           "description": "HareParse 可执行文件路径；留空时依次用仓库里的 build/bin/（开发态）、插件自带的 bin/、PATH 里的 HareParse。"
         },
-        "gram.pythonPath": {
+        "hareparse.pythonPath": {
           "type": "string",
           "default": "",
           "description": "解析预览使用的 Python 3 命令或可执行文件路径；留空时依次尝试 python、python3、py -3。"
         },
-        "gram.defaultMode": {
+        "hareparse.defaultMode": {
           "type": "string",
           "default": "ielr",
           "enum": [
@@ -169,7 +168,7 @@
           ],
           "description": "「生成解析器」对话框里默认选中的生成模式。"
         },
-        "gram.defaultLang": {
+        "hareparse.defaultLang": {
           "type": "string",
           "default": "cpp17",
           "enum": [
@@ -186,7 +185,7 @@
           ],
           "description": "「生成解析器」对话框里默认选中的目标语言。"
         },
-        "gram.traceServer": {
+        "hareparse.traceServer": {
           "type": "string",
           "default": "off",
           "enum": [
@@ -195,17 +194,17 @@
           ],
           "description": "把与语言服务器的协议消息写进输出面板，排查问题时打开。"
         },
-        "gram.incrementalGeneration": {
+        "hareparse.incrementalGeneration": {
           "type": "boolean",
           "default": true,
           "description": "生成解析器时启用持久化二进制分析缓存。"
         },
-        "gram.cacheDirectory": {
+        "hareparse.cacheDirectory": {
           "type": "string",
           "default": "",
           "description": "缓存目录；相对路径以文法所属工作区为基准，留空使用输出目录下的 .hareparse-cache。"
         },
-        "gram.generationProfiles": {
+        "hareparse.generationProfiles": {
           "type": "array",
           "default": [],
           "description": "可重复使用的具名生成配置；路径相对文法所属工作区。",

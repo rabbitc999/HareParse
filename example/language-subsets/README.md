@@ -16,4 +16,4 @@
 ./build/bin/HareParse example/language-subsets/c89_subset.gram --lang c --out-dir build/examples/c89
 ```
 
-每份 `.gram` 都有同名 `.expected` 期望输出，供冒烟测试比对。
+每份 文法文件 都有同名 `.expected` 期望输出，供冒烟测试比对。

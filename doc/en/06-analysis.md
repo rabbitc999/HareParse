@@ -479,7 +479,7 @@ top-of-stack item → give up this layer" relies entirely on it (see
 
 ## 5. LR(0) / LR(1) canonical-automaton modes (`src/analysis/modes/lr0.rs` / `src/analysis/modes/lr1.rs`)
 
-`--mode lr0` / `--mode lr1` (`%mode lr0` / `%mode lr1` in a `.gram`) compute the
+`--mode lr0` / `--mode lr1` (`%mode lr0` / `%mode lr1` in a 文法文件) compute the
 two item-set families of §2.5 as-is—LR(0) does not consult FOLLOW, LR(1) does not merge states with the same core—then fill in
 ACTION / GOTO. These two modes are entirely on a par with the rest: they share the lexer, front end, output-artifact templates,
 LR runtime and semantic-action translation, and **need no switch at all** to generate, compile and run code. The only

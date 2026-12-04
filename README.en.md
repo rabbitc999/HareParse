@@ -1,8 +1,8 @@
 # HareParse · Parser Generator
 
-<img src="image/gram-editor-256.png" alt="HareParse parser generator icon" width="120" align="right" />
+<img src="image/hareparse-256.png" alt="HareParse parser generator icon" width="120" align="right" />
 
-HareParse generates a lexer, a parser and a buildable project from a single **grammar definition file** (`.gram`), together
+HareParse generates a lexer, a parser and a buildable project from a single **grammar definition file** (文法文件), together
 with an analysis report. It targets language front ends, configuration formats and teaching examples:
 **nine target languages** and **sixteen analysis modes**, with incremental APIs for C++17 and Rust.
 One grammar is both the syntax definition and the documentation — declarations such as `%token`,
@@ -87,7 +87,7 @@ HareParse lsp --check FILE      # one-shot validation, prints FILE:line:col: lev
 ```
 
 Diagnostics, hover, completion, go-to-definition, document symbols, semantic highlighting, conservative
-formatting and quick fixes all live there, plus `gram/symbolIndex` for workspace rename. The implementation
+formatting and quick fixes all live there, plus `hareparse/symbolIndex` for workspace rename. The implementation
 is in [`src/lsp/`](src/lsp/); editor wiring is described in [`library/lsp/README.md`](library/lsp/README.md).
 
 ## Build

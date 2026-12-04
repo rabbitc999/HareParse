@@ -105,11 +105,11 @@ Earley / CYK 也覆盖 Go；其余语言限制与固定输入以 manifest 为准
 | `if_demo.gram` | LALR | `%value_type double` | `%if` 条件编译控制 `%token`、产生式与动作片段 |
 | `epilogue_demo.gram` | LALR | `%value_type double` | `%epilogue` 放函数定义，语义动作调用 |
 | `main_demo.gram` | LALR | `%value_type double` | `%main` 替换内建 demo main |
-| `line_demo.gram` | LALR | `%value_type double` | `#line` 成对插入，报错指回 `.gram` |
+| `line_demo.gram` | LALR | `%value_type double` | `#line` 成对插入，报错指回 文法文件 |
 | `namespace_demo.gram` | LALR | `%value_type double` | `%namespace myapp` 改 C++17 命名空间与文件名 |
 | `prefix_demo.gram` | LALR | `%value_type int` | `%prefix Demo` 改 C99 公开符号前缀 |
 | `code_demo.gram` | LALR | `%value_type double` | `%code ... %endcode` 用户代码块 |
-| `include_demo.gram` | LALR | `%value_type double` | `%code include` / `%epilogue include` / `%main include`：正文放外部文件，`.gram` 只留文法 |
+| `include_demo.gram` | LALR | `%value_type double` | `%code include` / `%epilogue include` / `%main include`：正文放外部文件，文法文件 只留文法 |
 | `python_demo.gram` | LALR | 任意 Python 对象 | `%class PyCalc` + Python 动作，只出 Python 产物 |
 
 生成任意一个（默认 C++17 产物，加 `--lang c` 切回 C99，加 `--lang python`
@@ -204,9 +204,9 @@ cmake -S . -B build && cmake --build build
   定义放 `%epilogue`、动作里调用；`1+2*3` → 13）与 `main_demo.gram`
   （`--define PROD` 用生产入口，不传回落内建 demo main）。要 include 一堆自己的
   头文件就用 `%copy`，别把函数定义塞进 `%code ... %endcode`（会重复定义）。
-- **想验证「报错指回 `.gram`」**：`line_demo.gram`——注释里写了把某一行改成
+- **想验证「报错指回 文法文件」**：`line_demo.gram`——注释里写了把某一行改成
   `return NoSuchGlobal;` 再用 `gcc -std=c99 -c parser.c`（或 `g++ -std=c++17 -c
-  parser.cpp`）编译，就会看到报错指向 `.gram` 的行号并回显那一行源码。
+  parser.cpp`）编译，就会看到报错指向文法文件的行号并回显那一行源码。
   动作 / `%union` / `%code ... %endcode` / `%epilogue` / `%main` 五处都能这样核对。
 - **想同时链接两个解析器**：`namespace_demo.gram`——同一份文法用 `--namespace alpha`
   与 `--namespace beta` 生成两份，两个头可以一起 include，`alpha::Engine` 与
@@ -283,4 +283,4 @@ printf "/* c1 */ 1+2 0x1F @tag #tag // c2" | ./parser_demo
    [`04-build-and-test.md`](04-build-and-test.md) §4 手工生成 + 编译 + 喂输入，把输出存成
    同目录的 `example/<主题>/<名字>.expected`（按语言分开时用 `<名字>.<lang>.expected`）；
 5. 再按 §4 把这一步走一遍，输出与 `.expected` 逐字一致才算过；`example/` 下漏写清单的
-   `.gram` 也要补齐。
+   文法文件 也要补齐。

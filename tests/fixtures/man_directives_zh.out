@@ -6,7 +6,7 @@
   %code                   用户 C 代码块，可跨行、可写多段；按出现顺序原样拼接进 parser_user.h
   %commit                 把「识别但不进语法层」的文本收进容器（元素 {line, type, text}）；
   %copy                   把文法目录下的库文件 / 目录拷进产物目录；
-  %cpp_lexer              C++17 词法引擎，命令行 --cpp-lexer 优先。
+  %cpp_lexer              旧的目标专属写法，仅为兼容保留；命令行 --cpp-lexer / --rust-lexer 优先。
   %cpp_only               声明「这份文法只能生成 C++17 产物」：配 --lang c / --lang python / --lang csharp / --lang rust / --lang …
   %define                 固定字符串 Token，用 | 分隔多个候选：%define EQ "==|="（%token NAME "字面量" 完全等价）
   %destructor             给 %union 成员登记清理代码：语义值被丢弃（错误恢复弹栈 / 解析失败收尾清栈）时执行，…
@@ -19,9 +19,10 @@
   %identifier             声明标识符正则，生成标识符识别与关键字查表接口
   %if                     条件编译：按 --define 决定哪些行进产物，见条件编译
   %import                 C# 的 using NAME; / Rust 的 use NAME; / Go 的 import ( … )（:: 归一成 /，与标准库重复的包跳过）；
-  %include                文件级包含：把被引 .gram 的内容内联进来（也接受 %include='路径' 与单引号，必须单独成行…
+  %include                文件级包含：把被引文法文件的内容内联进来（也接受 %include='路径' 与单引号，必须单独…
   %lang                   产物语言；与命令行 --lang 不一致时以命令行为准，都缺省时取 cpp17。
   %left                   声明 Token 的结合性与优先级，行内自左向右递增，后声明的行更高
+  %lexer                  统一词法引擎（推荐）。
   %lookahead              展望符长度 k，取 0..INT_MAX、缺省 2；
   %main                   段标记：之后的正文替换产物 main.c（C++17 是 main.cpp，Python 是 main.py 的演示体）里的内建 dem…
   %max_errors             一次解析最多报几条错（PARSER_MAX_ERRORS，1..4096，缺省 8）
@@ -34,7 +35,6 @@
   %postlex                匹配普通 Token 后、交给语法分析前，执行目标语言代码
   %posttokens             整段输入分词成功后、语法分析前执行一次，可修改 Token 序列。支持 %posttokens include "文件"
   %prec                   写在产生式右部末尾，覆盖该产生式的优先级来源
-  %rust_lexer             Rust 产物词法引擎，命令行 --rust-lexer 优先。
   %space                  取 Token 前跳过哪些空白（缺省 "\b" = 全部空白；%space "" = 一个都不跳过）。
   %start                  起始非终结符（缺省取第一条规则的左部）
   %sync                   声明错误恢复的同步锚点 Token（见错误恢复）：LR 家族在 error 产生式找不到恢复点时兜底…

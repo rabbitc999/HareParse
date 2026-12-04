@@ -104,7 +104,7 @@ SCRIPT_ENGINE_TEMPLATES=templates ./build/bin/HareParse --grammar-file example/c
 程序的固定输入（单行，`printf '%b'` 解 `\n` 之类的转义；留空表示只做「生成 + 编译」）。
 比对基线是 `example/<主题>/<名字>.expected`（需要按语言分开时用
 `<名字>.<lang>.expected`），两侧都做 CRLF → LF 归一化（C# 在 Windows 上是平台行尾）。
-`example/` 下每个 `.gram` 都必须在清单里有行。
+`example/` 下每个 文法文件 都必须在清单里有行。
 
 > Windows 上跑 `cargo test` 如果报一堆「写文件失败 / 拒绝访问」，先看 `TEMP`、`TMP`
 > 指向哪里：测试会往 `std::env::temp_dir()` 下建临时目录，Git Bash 把 `/tmp` 设成
@@ -270,7 +270,7 @@ done
 
 另外用 `--lang gram`（[文法导出档](13-languages-and-products.md#文法导出--lang-gram)）
 把同一批文法的原文件 + 分析报告导一遍：它不该生成任何代码（产物只有
-`<原文件名>.gram` / `<文法名>.analysis.md` / `RESULT.md`），且导出的 `.gram`
+`<原文件名>.gram` / `<文法名>.analysis.md` / `RESULT.md`），且导出的 文法文件
 应当与输入**逐字节相同**（`cmp 原文件 产物目录/<原文件名>.gram`）、
 `<文法名>.analysis.md` 里的分析报告与 `--report` 写出来的一致。
 

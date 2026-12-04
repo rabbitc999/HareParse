@@ -305,9 +305,9 @@ A few corner cases:
   types defined there should **not** start with `Parser_` (that prefix is reserved by the generator and the C++17 compatibility layer). Just
   switch to another prefix (for example `Demo_MakeNode`).
 
-### 4.2 The `#line` directive: pointing compiler errors back to `.gram`
+### 4.2 The `#line` directive: pointing compiler errors back to 文法文件
 
-The generator inserts a pair of `#line` directives before and after all "code coming from `.gram`":
+The generator inserts a pair of `#line` directives before and after all "code coming from 文法文件":
 
 ```c
         case 3u:
@@ -319,7 +319,7 @@ The generator inserts a pair of `#line` directives before and after all "code co
         }
 ```
 
-The first line marks "the next line" as line 10 of `.gram`, and the second gives the line number back to `parser.c` itself.
+The first line marks "the next line" as line 10 of 文法文件, and the second gives the line number back to `parser.c` itself.
 Insertion points:
 
 | Content | Placement | Forward `#line` points to |
@@ -335,7 +335,7 @@ Line number source and implementation notes:
 1. **The line number is the original file line number**: `GrammarLoader` converts using `SourceLines` during parsing (byte offset →
    preprocessed line → original file line), so a whole line dropped by `%if` does not make the line number drift; a multi-line action only marks its
    starting line, and the following lines are left for the C compiler to increment on its own.
-2. **Placeholder + backfill**: the assembly phase only writes `@@SE_GRAMMAR_FILE@@` (the `.gram` path) and
+2. **Placeholder + backfill**: the assembly phase only writes `@@SE_GRAMMAR_FILE@@` (the 文法文件 path) and
    `@@SE_LINE_BACK@@` (the restore line), and the finishing loop finally calls
    `CodeGen::resolveLineDirectives(text, grammar path, artifact name)`:
    - The forward line is replaced with the path the user passed to `--grammar-file` (with `\` and `"` escaped), keeping the relative /
@@ -344,7 +344,7 @@ Line number source and implementation notes:
      `parser_user.h` has the same name in both languages).
 3. **Backfill happens in the last step**: `generateCpp17Project` only calls `resolveLineDirectives` one by one after
    `parser.hpp` / `parser.cpp` / `main.cpp` / `parser_user.h` are all assembled (including `%epilogue`), so the line numbers and artifact names
-   are final; the `.gram` path is never touched by the renaming logic.
+   are final; the 文法文件 path is never touched by the renaming logic.
 4. **Not added to purely generated content**: `Makefile` / `CMakeLists.txt` / `RESULT.md` contain not a single `#line`
    (you can verify directly with an example without semantic actions such as `pl0.gram`); the same applies to the C-produced
    `parser_table.c` / `parser_token.c` / `parser.h`.
@@ -607,8 +607,8 @@ the generator only computes data + fills values, and there is no longer any arti
 | `python_int_array.txt` / `python_int_rows.txt` | Layout of integer tables (how many per line, continuation indent, the brackets of `[[…], […]]`): `{% for %}` + `PyIntItem` / `PyIntRow` |
 | `python_lex_rules.py` / `python_lex_skip_chars.py` / `python_keywords.py` / `python_lex_regexes.py` / `python_lex_constants.py` | The lexer table section (the `# ---------- 词法表 ----------` heading is in `python_lex_rules.py`) and the constant segments of lexer mode |
 | `python_constants.py` / `python_token_types.py` / `python_misc_tables.py` | The capacity constant section (`_EXPECTED` uses `PyExpectedRow` for each row), the Token type section, `%sync`/`error` and the non-terminal name tables |
-| `python_action_cases.py` / `python_expand_cases.py` | The `if/elif` chain of `_apply_action` and the `_ll_expand` branch of LL: the 12-space indent, the `.gram` line number comments, and the reverse-order pushing are all in the template |
-| `python_demo_commit_print.py` / `python_demo_tree_print.py` / `python_run_loop_method.py` / `python_grammar_line_marker.txt` | The two fragments of the demo main, the `_run_loop` shell, and the `.gram` line number in comments |
+| `python_action_cases.py` / `python_expand_cases.py` | The `if/elif` chain of `_apply_action` and the `_ll_expand` branch of LL: the 12-space indent, the 文法文件 line number comments, and the reverse-order pushing are all in the template |
+| `python_demo_commit_print.py` / `python_demo_tree_print.py` / `python_run_loop_method.py` / `python_grammar_line_marker.txt` | The two fragments of the demo main, the `_run_loop` shell, and the 文法文件 line number in comments |
 | `python_user_code_block.txt` / `python_main_block.txt` | The "heading + body" of the user body block and the `%main` block; **deliberately not ending with a newline** |
 | `result_run_section_python.md` / `result_tree_section_python.md` | The "run" section and the `%tree` syntax tree subsection of `RESULT.md` |
 
@@ -787,7 +787,7 @@ Key points:
   and the "lexer + `tokenize`" engine (`python_lex_engine.py`); the `Tree` class and
   `_append_tree_text` are removed entirely (lexer artifacts should not carry the syntax tree API).
 - The `#line` placeholders of C / C++17 artifacts are still resolved by `resolveLineDirectives()`:
-  compiler errors in `%code ... %endcode`, `%union`, and `%main` can likewise point back to `.gram`; `%epilogue`
+  compiler errors in `%code ... %endcode`, `%union`, and `%main` can likewise point back to 文法文件; `%epilogue`
   is pasted to the end of `lexer.c`; `%copy` files go into the source list of `liblexer.a`. Python lexer artifacts,
   like parse artifacts, mark line numbers with `# 语法文件 … 行 N` comments (see §4.2).
 - The target language is **supported in all six tiers**: C goes through `generateLexProject()`, C++17 through
@@ -828,7 +828,7 @@ C / C++17 / Python (the command-line `--lang` overrides the grammar's `%lang`, d
 | Syntax tree | `Parser.Tree` (fields `Name` / `Text` / `Children`, with `Print()` yielding indented text) |
 | Semantic value | `%value_type` is filled into the artifact as-is; `%union` generates a top-level class `ParserValue` with member fields; when neither is written it is `object` |
 | Memory | All managed by the GC; there is no allocator and no release hook (hence no `%destructor` support) |
-| Error location | No portable `#line`: each of the five "code segments coming from `.gram`" gets one comment line `// 在 <文法文件> 的第 <N> 行` / `// 继续 <产物文件> 的正文` inserted before and after |
+| Error location | No portable `#line`: each of the five "code segments coming from 文法文件" gets one comment line `// 在 <文法文件> 的第 <N> 行` / `// 继续 <产物文件> 的正文` inserted before and after |
 
 The entry class is called `Program` per C# convention (C# does not allow a member name to equal the class name, so the entry class cannot be called
 `Main`).
@@ -964,7 +964,7 @@ build scripts such as `Makefile` / `parser.csproj`.
 
 | | Grammar export tier (`--lang gram`) |
 | --- | --- |
-| Artifacts | ① the input `.gram` (**exported byte for byte**, the file name follows the input file; when no file is given it is the built-in `default_grammar.gram`, exported as `grammar.gram`) ② its analysis report `<grammar name>.analysis.md` (`pl0.gram` → `pl0.analysis.md`) ③ `RESULT.md` (generation info + artifact list + how to use), plus `%copy` files |
+| Artifacts | ① the input 文法文件 (**exported byte for byte**, the file name follows the input file; when no file is given it is the built-in `default_grammar.gram`, exported as `grammar.gram`) ② its analysis report `<grammar name>.analysis.md` (`pl0.gram` → `pl0.analysis.md`) ③ `RESULT.md` (generation info + artifact list + how to use), plus `%copy` files |
 | Assembly | `generateGramProject()` in `src/project.rs` + `generatorGramAnalysisMd()` / `generatorGramResultMd()` (`Project::generateParserProject` takes this path before the mode branch) |
 | Modes | All 16 modes can be exported; the report varies with the mode (LL predictive table / LR state machine and ACTION-GOTO / GLR multi-path / Earley-CYK chart / `lex` Token table), see [Support Matrix](../14-language-mode-support.md) for details |
 | Report | `<grammar name>.analysis.md` = generation info (source grammar / exported files / mode) + conflict resolution + unresolved conflicts + the full text of the analysis report from `--report` (`request.reportText`, identical word for word to `--report`); `RESULT.md` only says what was produced and how to use it, and does not repeat the report |
@@ -972,7 +972,7 @@ build scripts such as `Makefile` / `parser.csproj`.
 
 The problem it solves: when the artifact directory contains only the generated source, "which grammar did this code come from,
 and what was the analysis result at the time" can only be answered by going back to the command line. The export tier nails the two together, convenient
-for archiving / committing / handing over to other tools; the analysis report becomes its own file, paired with the `.gram` (`pl0.gram` ↔
+for archiving / committing / handing over to other tools; the analysis report becomes its own file, paired with the 文法文件 (`pl0.gram` ↔
 `pl0.analysis.md`), and its content is exactly the one from `--report`, so there is no need to store it separately.
 
 ```sh

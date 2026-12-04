@@ -110,7 +110,7 @@ async function findPython(configured) {
  */
 async function runPreview(hareParse, options) {
   const mode = SUPPORTED_MODES.has(options.mode) ? options.mode : 'ielr';
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gram-vscode-preview-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hareparse-vscode-preview-'));
   const lexerDir = path.join(root, 'lexer');
   const parserDir = path.join(root, 'parser');
 
@@ -145,7 +145,7 @@ async function runPreview(hareParse, options) {
 
     const python = await findPython(options.pythonPath || '');
     if (!python) {
-      return fail('找不到 Python 3', '请安装 Python 3，或设置 gram.pythonPath。');
+      return fail('找不到 Python 3', '请安装 Python 3，或设置 hareparse.pythonPath。');
     }
 
     const driver = path.join(root, 'preview.py');

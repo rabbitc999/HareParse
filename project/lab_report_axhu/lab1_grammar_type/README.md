@@ -38,7 +38,7 @@ Windows 电脑；本仓库的 **HareParse**（文法分析器生成器，用 C++
 ### 3.3 怎么用 HareParse 做
 
 实验输入本身是一门**小语言**：一行一条产生式，左边是左部，中间是 `->`，右边是
-用 `|` 隔开的若干候选式。把这门小语言写成 `.gram`（就是本实验的程序）：
+用 `|` 隔开的若干候选式。把这门小语言写成 文法文件（就是本实验的程序）：
 
 > **节选**：下面是文法开头的一段，`%define` 里的运算符 / 分隔符与后面的产生式
 > 没有全列出来；**完整可生成的定义见
@@ -82,7 +82,7 @@ build/bin/HareParse project/lab_report_axhu/lab1_grammar_type/lab1_grammar_type.
 cargo build --manifest-path out/lab1/Cargo.toml
 ```
 
-判定部分的核心（`.gram` 的 `%main` 里）：
+判定部分的核心（文法文件的 `%main` 里）：
 
 ```rust
 // 3 型：A -> a、A -> aB、A -> Ba、A -> ε

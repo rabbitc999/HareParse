@@ -27,7 +27,7 @@
 
 包含（include / import）**同一个文件默认只展开一次**，并且带循环检测与最大深度
 （`Options::maxIncludeDepth`，默认 32）。不认识的指令默认报错，也可以用
-`Options::UnknownDirective::Keep` 原样保留（`.gram` 就用这个策略）。
+`Options::UnknownDirective::Keep` 原样保留（文法文件 就用这个策略）。
 
 ## 条件表达式
 
@@ -106,7 +106,7 @@ row2 name=南京东路 lon=121.49 lat=31.24
 | --- | --- | --- |
 | `Preprocessor::forC()` | `#` | C / C++ / Objective-C：`#define`、`#ifdef`、`#pragma once`、`#import` |
 | `Preprocessor::forMetro()` | `%` | metro_editor 那种 `%define` / `%if` / `%include` / `%import` |
-| `Preprocessor::forGrammar()` | `%` | `.gram`：`%token` 等非预处理指令原样保留，`%code … %endcode` / `%class_body … %endbody` 里不解析 |
+| `Preprocessor::forGrammar()` | `%` | 文法文件：`%token` 等非预处理指令原样保留，`%code … %endcode` / `%class_body … %endbody` 里不解析 |
 
 换别的语言时按需改 `Options`：
 
@@ -115,7 +115,7 @@ row2 name=南京东路 lon=121.49 lat=31.24
 | `syntax` / `directivePrefixes` | 指令写法：`Auto`（默认，`#` 与 `%`）/ `Hash` / `Percent` / `Custom` |
 | `lineComments` / `blockComments` | 注释起始串（默认 `//` 与 `/* … */`；SQL 的 `--`、Python 的 `#` 都可以加） |
 | `stringDelimiters` | 字符串定界符（默认单双引号；注释与字符串里的指令不当指令） |
-| `opaqueRegions` | 成对的"不解析区域"（默认空，`.gram` 预设里带三处） |
+| `opaqueRegions` | 成对的"不解析区域"（默认空，文法文件 预设里带三处） |
 | `percentDefineIsSymbol` | `%define NAME [VALUE]` 是否也算符号定义（yacc / metro 风格） |
 | `unknownDirective` | 不认识的指令：`Error` / `Keep` / `Ignore` |
 | `caseInsensitive` | 符号名是否大小写不敏感 |
@@ -201,7 +201,7 @@ library/preprocess/
 ## 与生成器自带预处理的关系
 
 `HareParse` 主程序里本来就有一段条件编译（`src/preprocessor.cpp`，只处理
-`%if` / `%elif` / `%else` / `%endif` 与 `--define`，并且知道 `.gram` 的
+`%if` / `%elif` / `%else` / `%endif` 与 `--define`，并且知道 文法文件的
 `%code ... %endcode` 段落）。这个库是**独立、通用**的那一份：多了 `include` / `import`、
 符号定义、自定义加载器、行号映射与 `#line`，供编辑器、构建脚本或别的 DSL 使用。
 两者行为对齐（表达式语法、变量真假判定一致），但互不依赖——生成器主程序不链接本库，

@@ -7,7 +7,7 @@ HareParse 内嵌手册
   02  02-overview.md                02 仓库文档总览  [en]
   03  03-architecture.md            03 总体架构  [en]
   04  04-build-and-test.md          04 构建、模板与小测
-  05  05-grammar.md                 05 文法定义文件（.gram）规范  [en]
+  05  05-grammar.md                 05 文法定义文件规范  [en]
   06  06-analysis.md                06 文法分析：LL(1) / SLR(1) / LALR(1) / IELR(1)  [en]
   07  07-codegen.md                 07 代码生成与模板系统  [en]
   08  08-generated-code.md          08 生成产物与生成代码 API  [en]

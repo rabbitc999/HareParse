@@ -165,9 +165,9 @@ control memory, either make the semantic value type adhere to RAII (`std::string
 or register cleanup code per member with `%union`'s `%destructor <member>` (see §9.1), which is the form shared by
 C and C++17.
 
-### 1.4 `#line`: Errors Point Back to `.gram`
+### 1.4 `#line`: Errors Point Back to 文法文件
 
-In the artifacts, every piece of **code that comes from `.gram`** carries a pair of `#line` directives:
+In the artifacts, every piece of **code that comes from 文法文件** carries a pair of `#line` directives:
 
 ```c
 #line 10 "example/calculator/calc.gram"
@@ -175,7 +175,7 @@ In the artifacts, every piece of **code that comes from `.gram`** carries a pair
 #line 511 "parser.c"
 ```
 
-So when `gcc -std=c99 -c parser.c` reports an error it points straight at the `.gram` line number and echoes that
+So when `gcc -std=c99 -c parser.c` reports an error it points straight at the 文法文件 line number and echoes that
 source line (the same holds for `g++ -std=c++17 -c parser.cpp` under C++17, where the restoring lines point at
 `parser.cpp` / `main.cpp`). The positions covered are: semantic actions (`parser.c`), `%code ... %endcode` and
 `%union` (`parser_user.h`), `%epilogue` (the end of `parser.c`), and `%main` (`main.c`).
@@ -985,7 +985,7 @@ not become an `IndentationError`; nothing other than leading whitespace is chang
 section is not inserted.
 
 Each body is additionally preceded by a **line marker** comment `# 语法文件 <grammar file> 行 <N>` (Python has no
-`#line`, so a comment is the only option), indicating which line of the `.gram` this code comes from; the line numbers
+`#line`, so a comment is the only option), indicating which line of the 文法文件 this code comes from; the line numbers
 pointed at match the C target's `#line` exactly (actions → the line where the action starts, `%code` / `%epilogue` /
 `%main` → the first line of the body).
 
@@ -1174,10 +1174,10 @@ and generation proceeds as usual. The DFA produced by validation is no longer wr
 ### 12.3 Line Markers in C# Artifacts
 
 C# has no portable `#line` (`#line` can only change line numbers, not point at another file), so a comment line is
-inserted before and after each "code segment coming from the `.gram`":
+inserted before and after each "code segment coming from the 文法文件":
 
 ```csharp
-            // 在 example/calculator/calc.gram 的第 10 行
+            // 在 example/calculator/calc文法文件的第 10 行
             result.value = values[0] + values[2];
             // 继续 Parser.cs 的正文
 ```
@@ -1201,7 +1201,7 @@ its analysis report, and `RESULT.md`.
 
 | File | Contents |
 | --- | --- |
-| `<original file name>.gram` | The `.gram` that was the input, exported **byte for byte** (`%if` not expanded, comments and blank lines all present); when no file is given it is the built-in `default_grammar.gram`, exported as `grammar.gram` |
+| `<original file name>.gram` | The 文法文件 that was the input, exported **byte for byte** (`%if` not expanded, comments and blank lines all present); when no file is given it is the built-in `default_grammar.gram`, exported as `grammar.gram` |
 | `<grammar name>.analysis.md` | Analysis report: source grammar / exported file / generation mode + conflict resolution + unresolved conflicts + the full text of the `--report` report (`pl0.gram` → `pl0.analysis.md`) |
 | `RESULT.md` | Generation info (source grammar / exported file / analysis report name / generation mode) + product file list + "how to use" |
 | Files from `%copy` | Copied into the output directory as before (none if there are none) |

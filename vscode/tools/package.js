@@ -439,7 +439,7 @@ function runScript(title, script) {
 
 /**
  * 打包前的检查：
- *   1. 清单检查始终执行——`gram` 语言注册不完整就不该产出安装包；
+ *   1. 清单检查始终执行——HareParse 文法文件语言注册不完整就不该产出安装包；
  *   2. 两个冒烟测试可以用 --skip-tests 跳过（例如只想快速看包大小）。
  *
  * @param {boolean} skipTests 是否跳过冒烟测试。
@@ -478,7 +478,7 @@ function main() {
     'extension.js',
     'language-configuration.json',
     `bin/HareParse${process.platform === 'win32' ? '.exe' : ''}`,
-    'syntaxes/gram.tmLanguage.json',
+    'syntaxes/hareparse.tmLanguage.json',
     'icon.png',
     'README.md',
     'src/lspClient.js',
@@ -529,7 +529,7 @@ function main() {
 
   // 7. 写文件。
   // 产物名统一用 HareParse，和发布页上的 zip 对齐。插件在 VS Code 里的身份仍是
-  // package.json 的 `name`（gram-editor），文件名不参与安装后的标识。
+  // package.json 的 `name`（hareparse），文件名不参与安装后的标识。
   const vsixName = `HareParse-${pkg.version}${platform ? `-${platform}` : ''}.vsix`;
   const vsixPath = path.join(outDir, vsixName);
   if (DRY_RUN) {

@@ -1516,6 +1516,82 @@ impl GramParser {
         }
     }
 
+    /// 解析 `%lexer std|dfa|vm` 指令（统一词法引擎声明）。
+    ///
+    /// 统一指令一次写入 C++17 / Rust / Go 三种目标用到的引擎字段，但不打上
+    /// 各目标的「显式声明」标记：这样对不支持某个取值的目标（比如 Rust / Go
+    /// 的 `vm`）就能静默忽略，不会触发旧 `%cpp_lexer` / `%rust_lexer` 的
+    /// 「只对某语言有意义」提示。旧指令仍然兼容，显式写过时提示照旧。
+    pub(super) fn parse_lexer_directive(&mut self) {
+        let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
+        self.pos += 1;
+        let token = self.peek_text(0).to_string();
+        if self.peek_token(0).is_none() || token == "\n" {
+            self.fail(
+                "%lexer 后面要写词法引擎：std（缺省，按目标语言选标准正则库）或 dfa（等价 ASCII 子集编译成生成期 DFA 表）或 vm（仅 C++17 支持，其余目标忽略）".to_string(),
+                line,
+            );
+            return;
+        }
+        if token != "std" && token != "dfa" && token != "vm" {
+            self.fail(
+                format!("%lexer 只接受 std、dfa 或 vm，实际得到 '{}'", token),
+                line,
+            );
+            return;
+        }
+        if self.lexer_declared {
+            self.fail("%lexer 只能声明一次".to_string(), line);
+            return;
+        }
+        self.lexer_declared = true;
+        self.cpp_lexer = token.clone();
+        self.rust_lexer = token.clone();
+        self.go_lexer = token.clone();
+        self.pos += 1;
+        if self.peek_text(0) == "\n" {
+            self.pos += 1;
+        } else if self.peek_token(0).is_some() {
+            self.fail(
+                format!("%lexer {} 后有多余内容 '{}'", token, self.peek_text(0)),
+                line,
+            );
+        }
+    }
+
+    /// 解析 %go_lexer 指令（Go 产物的词法引擎：std / dfa）。
+    pub(super) fn parse_go_lexer_directive(&mut self) {
+        let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
+        self.pos += 1;
+        let token = self.peek_text(0).to_string();
+        if self.peek_token(0).is_none() || token == "\n" {
+            self.fail(
+                "%go_lexer 后面要写词法引擎：std（缺省，交给标准库 regexp）或 dfa（等价 ASCII 子集使用生成期 DFA 表，产物不依赖 regexp）".to_string(),
+                line,
+            );
+            return;
+        }
+        if token != "std" && token != "dfa" {
+            self.fail(format!("%go_lexer 只接受 std 或 dfa，实际得到 '{}'", token), line);
+            return;
+        }
+        if self.go_lexer_declared {
+            self.fail("%go_lexer 只能声明一次".to_string(), line);
+            return;
+        }
+        self.go_lexer = token.clone();
+        self.go_lexer_declared = true;
+        self.pos += 1;
+        if self.peek_text(0) == "\n" {
+            self.pos += 1;
+        } else if self.peek_token(0).is_some() {
+            self.fail(
+                format!("%go_lexer {} 后有多余内容 '{}'", token, self.peek_text(0)),
+                line,
+            );
+        }
+    }
+
     /// 解析 %prefix 指令（C99 公开符号前缀）。
     pub(super) fn parse_prefix_directive(&mut self) {
         let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));

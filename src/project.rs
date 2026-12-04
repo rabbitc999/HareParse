@@ -106,6 +106,8 @@ pub struct ProjectRequest<'a> {
     pub cpp_lexer: String,
     /// Rust 产物的词法引擎（`%rust_lexer` / `--rust-lexer`）：std / dfa。
     pub rust_lexer: String,
+    /// Go 产物的词法引擎（`%go_lexer`）：std / dfa。
+    pub go_lexer: String,
     /// 生成期回填：Rust DFA 是否真正启用（规则全兼容）。
     pub rust_dfa_active: bool,
     /// 使用下划线风格生成 C/C++ 接口。
@@ -184,6 +186,7 @@ impl<'a> ProjectRequest<'a> {
             c_prefix: String::new(),
             cpp_lexer: "std".to_string(),
             rust_lexer: "std".to_string(),
+            go_lexer: "std".to_string(),
             rust_dfa_active: false,
             snake_case: false,
             python_class: String::new(),

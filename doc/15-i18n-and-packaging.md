@@ -41,24 +41,24 @@ HareParse man --lang en 12        # 正文语言：zh / en / auto（缺省自动
 
 ## 内嵌语言服务器与插件自带的编译器
 
-`.gram` 语言服务器（`src/lsp/` 下的 `json` / `types` / `grammar` / `server`）**一起编进生成器**，所以同一个可执行文件既是解析器生成器、又是语言服务器：
+文法文件 语言服务器（`src/lsp/` 下的 `json` / `types` / `grammar` / `server`）**一起编进生成器**，所以同一个可执行文件既是解析器生成器、又是语言服务器：
 
 ```sh
 HareParse lsp --stdio              # 起 LSP（Content-Length 帧 + JSON-RPC）
 HareParse lsp --check FILE...      # 只做一次校验，诊断打到标准输出
-HareParse lsp --version            # hareparse-lsp 1.0.0
+HareParse lsp --version            # HareParse-lsp 1.0.0
 ```
 
 `lsp --check` 干净文法退出 0、有错退出 1、参数错误退出 2。**VS Code 插件默认就用内嵌的这份**，并把编译器打进 `.vsix`：
 
 | 环节 | 做法 |
 | --- | --- |
-| 找编译器 | `vscode/src/serverLocator.js` 按「设置 `gram.hareParsePath` → 仓库 `build/bin` → 插件自带 `bin/` → `PATH`」依次找 `HareParse[.exe]` |
+| 找编译器 | `vscode/src/serverLocator.js` 按「设置 `hareparse.hareParsePath` → 仓库 `build/bin` → 插件自带 `bin/` → `PATH`」依次找 `HareParse[.exe]` |
 | 起服务器 | `HareParse lsp --stdio`（`gram.lspServerPath` 填了独立 `lsp-server` 就改用它，参数回到 `--stdio`） |
 | 校验文法 | `HareParse lsp --check FILE`；诊断按 `error` / `warning` / `info` 映射到问题面板的三档 |
 | 自带编译器 | 打包时 `vscode/tools/embed-compiler.js` 把 `HareParse[.exe]` 拷进 `vscode/bin/`（内容一致就跳过；`vscode/bin/` 不入库） |
 | 平台标记 | `vscode/tools/package.js` 给 `.vsix` 的 `Identity` 写 `TargetPlatform`（如 `win32-x64`）并把同样的后缀缀进文件名；`--universal` 可以产出不带标记的通用包 |
-| 打开手册 | `Gram: 打开文法指令手册` 优先打开仓库里的 `doc/11-grammar-usage.md`；仓库不在旁边时改用 `HareParse man 11-grammar-usage`，把同一份正文显示在编辑器里 |
+| 打开手册 | `HareParse: 打开文法指令手册` 优先打开仓库里的 `doc/11-grammar-usage.md`；仓库不在旁边时改用 `HareParse man 11-grammar-usage`，把同一份正文显示在编辑器里 |
 
 插件自身的目录、命令与打包细节见 [`vscode/README.md`](../vscode/README.md)。
 

@@ -24,7 +24,7 @@ use super::json::Json;
 use super::types::{Diagnostic, Position, Range};
 
 /// 服务器名（`initialize` 的 `serverInfo.name`）。
-const SERVER_NAME: &str = "hareparse-lsp";
+const SERVER_NAME: &str = "HareParse-lsp";
 /// 服务器版本。跟生成器版本走，`lsp --version` 才不会与发行版对不上。
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -422,7 +422,7 @@ impl Server {
                 return frame_message(&notification.dump());
             }
             // 编辑器工作区索引只建立文法符号模型，不读磁盘、不改已打开的文档。
-            "gram/symbolIndex" => {
+            "hareparse/symbolIndex" => {
                 let mut text = params.get_string("text", "");
                 if let Some(stripped) = text.strip_prefix('\u{feff}') {
                     text = stripped.to_string();
@@ -729,7 +729,7 @@ pub fn run_stdio<R: BufRead, O: Write, L: Write>(
 /// 命令行帮助（`HareParse lsp --help`）。
 fn print_help() {
     println!(
-        "hareparse-lsp {SERVER_VERSION} —— `.gram` 文法语言服务器\n\
+        "HareParse-lsp {SERVER_VERSION} —— `.gram` 文法语言服务器\n\
          \n\
          用法：\n  \
          HareParse lsp --stdio            在标准输入输出上跑 LSP（编辑器默认用法）\n  \
@@ -766,7 +766,7 @@ pub fn run_command_line(arguments: &[String]) -> i32 {
                 return 0;
             }
             "--version" | "-v" => {
-                println!("hareparse-lsp {SERVER_VERSION}");
+                println!("HareParse-lsp {SERVER_VERSION}");
                 return 0;
             }
             "--check" => mode = "--check",

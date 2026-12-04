@@ -6,7 +6,7 @@
  * 为什么需要它：test/smoke.js 只测 src/ 下的纯 Node 模块，测不到 extension.js
  * 本身（它第一行就 require('vscode')）。这里把 `vscode` 换成一个最小实现，
  * 就能在没有 VS Code 的机器上验证：
- *   1. activate 注册了 6 个语言 provider 与 5 个命令（只针对 `.gram`）；
+ *   1. activate 注册了 6 个语言 provider 与 5 个命令（只针对 HareParse 文法文件）；
  *   2. 语言服务器真的被启动起来了（状态栏变成"运行中"）——走的是内嵌的
  *      `HareParse lsp --stdio`；
  *   3. deactivate 会把服务器关掉。
@@ -354,10 +354,10 @@ async function main() {
     console.log(`   注册的能力：${kinds.join('、')}`);
     check('注册了 8 个语言能力入口', state.providers.length === 8);
     // `.lep`（Lepus）归 Lepus/vscode 插件，MetroLang 的编辑器也已经从这个仓库搬走；
-    // 本插件只认 `.gram` 一个语言。
-    check('只注册 .gram 一个语言',
+    // 本插件只认 HareParse 文法文件一种语言。
+    check('只注册 HareParse 文法文件一种语言',
       state.providers.every((item) =>
-        item.selector.every((entry) => entry.language === 'gram')));
+        item.selector.every((entry) => entry.language === 'hareparse')));
     check('宏补全支持 $ 触发', state.providers.some((item) =>
       item.kind === 'completion' && item.triggers.includes('$')));
     check('包含悬停 / 补全 / 跳转 / 大纲 / 格式化 / 快速修复', [
@@ -369,22 +369,22 @@ async function main() {
     check('注册了 9 个命令', commandIds.length === 9);
     check(
       '命令 id 正确',
-      ['gram.check', 'gram.generate', 'gram.preview', 'gram.restartServer', 'gram.openDoc']
+      ['hareparse.check', 'hareparse.generate', 'hareparse.preview', 'hareparse.restartServer', 'hareparse.openDoc']
         .every((id) => commandIds.includes(id)),
     );
     check('注册了全部可释放资源', context.subscriptions.items.length >= 10);
 
-    const modeSettings = manifest.contributes.configuration.properties['gram.defaultMode'].enum;
+    const modeSettings = manifest.contributes.configuration.properties['hareparse.defaultMode'].enum;
     check('设置允许 Earley / CYK', ['earley', 'cyk'].every((mode) => modeSettings.includes(mode)));
     api.window.activeTextEditor = {
-      document: { languageId: 'gram', uri: api.Uri.file(path.join(repoRoot, 'example', 'calculator', 'calc.gram')), isDirty: false },
+      document: { languageId: 'hareparse', uri: api.Uri.file(path.join(repoRoot, 'example', 'calculator', 'calc.gram')), isDirty: false },
     };
     state.selections.push('cpp17');
-    await state.commands.get('gram.generate')();
+    await state.commands.get('hareparse.generate')();
     check('生成菜单列出 Earley / CYK', state.quickPicks.some((items) =>
       ['earley', 'cyk'].every((mode) => items.includes(mode))));
 
-    await state.commands.get('gram.preview')();
+    await state.commands.get('hareparse.preview')();
     const previewPanel = state.webviews[0];
     check('预览命令创建 Webview', !!previewPanel);
     const html = previewPanel ? previewPanel.webview.html : '';

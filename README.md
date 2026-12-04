@@ -1,8 +1,8 @@
 # HareParse · 解析器生成器
 
-<img src="image/gram-editor-256.png" alt="HareParse 解析器生成器图标" width="120" align="right" />
+<img src="image/hareparse-256.png" alt="HareParse 解析器生成器图标" width="120" align="right" />
 
-HareParse 从一份**文法定义文件**（`.gram`）生成词法器、解析器和可构建的工程，并附上分析报告。它面向语言前端、
+HareParse 从一份**文法定义文件**（文法文件）生成词法器、解析器和可构建的工程，并附上分析报告。它面向语言前端、
 配置格式与教学示例：**九种目标语言**、**十六种分析模式**，C++17 与 Rust 另提供增量 API。
 一份文法同时是语法定义与文档——`%token`、`%identifier`、`%trivia` 这些声明就是词法规则，
 产生式里点得出关键字、块与命令，而不是靠一个大正则去"提取词素"。
@@ -79,7 +79,7 @@ HareParse lsp --check 文法文件   # 一次性校验，输出 文件:行:列: 
 ```
 
 诊断、悬停、补全、跳转定义、文档大纲、语义高亮、保守格式化与快速修复都在里面，
-另有 `gram/symbolIndex` 供工作区重命名。实现在 [`src/lsp/`](src/lsp/)，
+另有 `hareparse/symbolIndex` 供工作区重命名。实现在 [`src/lsp/`](src/lsp/)，
 编辑器接入说明见 [`library/lsp/README.md`](library/lsp/README.md)。
 
 ## 构建

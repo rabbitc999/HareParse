@@ -1,8 +1,8 @@
-[05-grammar.md] 05 文法定义文件（.gram）规范
+[05-grammar.md] 05 文法定义文件规范
 
-# 05 文法定义文件（`.gram`）规范
+# 05 文法定义文件规范
 
-本文所说的**文法定义文件**，指后缀为 `.gram` 的 UTF-8 文本文件：词法声明（`%token`、`%identifier`、`%trivia` 等）与产生式写在同一份文件里，编译器和文档共用这一份源。
+本文所说的**文法定义文件**，指后缀为 HareParse 文法文件的 UTF-8 文本文件：词法声明（`%token`、`%identifier`、`%trivia` 等）与产生式写在同一份文件里，编译器和文档共用这一份源。
 
 `%lang` 与 `%mode` 的可用组合见 [14 各语言支持的模式](14-language-mode-support.md)；
 前端识别某种模式不代表每个后端都能生成该模式。
@@ -39,7 +39,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%lookahead N`（等价命令行 `--lookahead N`） | 展望符长度 k：N 取 **0..INT_MAX**、缺省 **2**——**没有策略上限，大 k 代价自负**（见下面「k 的取值」），只对 `ll0` / `llk` / `lrk` / `lalrk` / `slrk` 有意义（N = 0 只有 LL 家族有意义，就是 LL(0)），写成别的模式直接报错。N = 1 时这几种分别等价于 `ll1` / `ll1` / `lr1` / `lalr` / `slr` |
 | `%teach`（等价命令行 `--teach` / `--no-teach`） | 打开教学模式：`slr` / `lalr` / `ielr` 的未消解冲突只报不中止，报告多出 `[教学提示]` / `[教学对照]`；缺省**关闭**，`--no-teach` 可覆盖文法里的 `%teach`；`ll1` 下被忽略并提示一句。与 `%mermaid` 相互独立。见 [`06-analysis.md`](06-analysis.md) §5 |
 | `%mermaid`（等价命令行 `--mermaid` / `--no-mermaid`） | 生成 [Mermaid 状态机图](https://mermaid.js.org/)：产物里多出 `mermaid/` 目录（文法 LR 自动机 + 词法 DFA）；缺省**关闭**，`--no-mermaid` 可覆盖文法里的 `%mermaid`；与教学模式无关。见 [`07-codegen.md`](07-codegen.md) |
-| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | 产物语言；与命令行 `--lang` 不一致时以命令行为准，都缺省时取 `cpp17`。`python` 出免编译的 `parser.py` / `main.py`（见下面的 `%class` 一节），`csharp` 出 `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`，`rust` 出 Cargo 工程 `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`，`go` 出 Go 模块 `go.mod` + `parser.go` / `token.go` / `main.go`（三者都见下面的 `%package` / `%import` / `%class_body` 一节）；`gram` 是**文法导出档**：不生成任何代码，只把 `.gram` 原文件与分析报告 `RESULT.md` 导出到 `--out-dir`（见 [`13-languages-and-products.md`](13-languages-and-products.md#文法导出--lang-gram)） |
+| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | 产物语言；与命令行 `--lang` 不一致时以命令行为准，都缺省时取 `cpp17`。`python` 出免编译的 `parser.py` / `main.py`（见下面的 `%class` 一节），`csharp` 出 `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`，`rust` 出 Cargo 工程 `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`，`go` 出 Go 模块 `go.mod` + `parser.go` / `token.go` / `main.go`（三者都见下面的 `%package` / `%import` / `%class_body` 一节）；`gram` 是**文法导出档**：不生成任何代码，只把 文法文件 原文件与分析报告 `RESULT.md` 导出到 `--out-dir`（见 [`13-languages-and-products.md`](13-languages-and-products.md#文法导出--lang-gram)） |
 | `%namespace NAME` | C++17 产物的命名空间名与文件名前缀（命令行 `--namespace` 优先）。NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 C++ 关键字、不支持 `::`；不写时用默认 `Parser` + 不带前缀的文件名 |
 | `%prefix NAME` | C99 公开符号前缀（命令行 `--prefix` 优先）；不能以 `Parser` / `PARSER` 开头；只对 `--lang c` 生效，其它语言提示并忽略 |
 | `%class NAME` | Python 产物的解析器类名（命令行 `--class` 优先；不写是 `Parser`）。NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 Python 关键字；只对 `--lang python` 有效，配 C / C++17 直接报错 |
@@ -81,15 +81,15 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%main` | 段标记：之后的正文替换产物 `main.c`（C++17 是 `main.cpp`，Python 是 `main.py` 的演示体）里的内建 demo main |
 | `%cpp_only` | 声明「这份文法只能生成 C++17 产物」：命令行再写 `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` 会直接报错（`%lang` 里写那几个也一样）。文法依赖 C++17 产物才有的东西（`Engine`、`std::string_view`、兼容层）时用它提前拦住误用 |
 | `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%cpp_lexer std\|dfa\|vm` | C++17 词法引擎，命令行 `--cpp-lexer` 优先。`std`（缺省）使用标准库字节正则；`dfa` 只优化已证明等价的 ASCII 子集，其余回退标准库；`vm` 将全部规则编译到支持资源预算的有序运行时。显式 `(?u)` 规则始终使用共享运行时。非 C++ 目标不接受文法中的此指令。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
-| `%rust_lexer std\|dfa` | Rust 产物词法引擎，命令行 `--rust-lexer` 优先。`std`（缺省）用官方 `regex` crate；`dfa` 把已证明等价的 ASCII 子集编译成独立 DFA 表，产物不再依赖 `regex`（可离线编译），其余正则整份回退 `regex`。非 Rust 目标不接受此指令。 |
+| `%lexer std\|dfa\|vm` | 统一词法引擎（推荐）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Go），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Go 写 `vm` 时静默忽略。不支持该指令的目标语言声明 DFA 也不受影响。 |
+| `%cpp_lexer std\|dfa\|vm` / `%rust_lexer std\|dfa` / `%go_lexer std\|dfa` | 旧的目标专属写法，仅为兼容保留；命令行 `--cpp-lexer` / `--rust-lexer` 优先。新文法统一写 `%lexer` 即可。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
 | `%tree` | 生成 CST 接口，纯 `%tree` 文法可以不写语义动作 |
 | `%left` / `%right` / `%nonassoc` | 声明 Token 结合性与优先级，行越靠下优先级越高 |
 | `%prec TOKEN` | 写在分支右部末尾，覆盖该产生式的优先级来源 |
 | `%expect N` | 允许保留 N 个冲突（未消解的移进/归约 + 按 yacc 惯例自动消解的归约/归约），详见 [`06-analysis.md`](06-analysis.md) |
 | `%sync TOKEN...` | 声明 panic mode 的恢复锚点 Token；LR 家族在 `error` 产生式找不到恢复点时兜底；LL 家族本来就靠 FOLLOW 集恢复，它只是额外汇进来的锚点（`ll0` 用不上）。见 §3.2 |
 | `%copy [file\|dir] 路径` | 把文法目录下的文件/目录拷进产物目录，缺省 `file` |
-| `%include "路径"` | 文件级包含：把被引 `.gram` 的内容**内联**进来（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；`%code` / `%class_body` / `%epilogue` / `%main` 段内不展开。内联后报错行号指向拼接后的文本 |
+| `%include "路径"` | 文件级包含：把被引文法文件的内容**内联**进来（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；`%code` / `%class_body` / `%epilogue` / `%main` 段内不展开。内联后报错行号指向拼接后的文本 |
 | `%build_files on\|off` | 是否导出工程构建文件（`Makefile` / `CMakeLists.txt`），等价命令行 `--build-files` / `--no-build-files`（命令行优先），只能声明一次 |
 | `%code` … `%endcode` | 用户代码块：`%code` 与 `%endcode` 各自单独成行，中间内容原样拼进 `parser_user.h`；可写多段，按出现顺序拼接。旧 `%{{ ... }}%` 语法已禁用 |
 | `%if` / `%elif` / `%else` / `%endif` | 条件编译（由预处理层处理，不是解析器的指令）：条件来自命令行 `--define`，条件为假的整行丢掉。见下节 |
@@ -851,7 +851,7 @@ CSV、用一条 `%token` 指令追加进来：
 example/calculator/calc.gram:8:1: 找不到 CSV 文件 1.csv
 ```
 
-CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这一行本身的
+CSV 内的错误用**相对 文法文件 目录的路径**；`%token … include` 这一行本身的
 错误（缺文件）用文法路径 + 行列。最终都由 `main` 打印成 `错误：…`，退出码 1。
 
 **与其它指令的关系**：
@@ -859,7 +859,7 @@ CSV 内的错误用**相对 `.gram` 目录的路径**；`%token … include` 这
 - 展开发生在 `%if` 条件编译**之后**、`grammar_loader` 正式解析之前——被
   `%if` 假分支包住的 `%token … include` **不读 CSV、不报缺文件**。
 - 展开出来的别名声明位于该条指令的**原始位置**，按 CSV 行顺序排列。
-- `--lang gram` 的导出行为**不变**：它导出的仍是输入的 `.gram` 原文件，展开只
+- `--lang gram` 的导出行为**不变**：它导出的仍是输入的 文法文件 原文件，展开只
   发生在内存里。
 - **不实现**：`%commit include` / `%trivia include` / `%identifier include`、
   整个 Token 表的 CSV 外置、CSV 里的正则列、别名「新建 Token」语义。

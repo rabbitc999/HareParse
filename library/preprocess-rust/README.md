@@ -58,7 +58,7 @@ cargo test --manifest-path library/preprocess-rust/Cargo.toml
 
 包含（include / import）**同一个文件默认只展开一次**，并且带循环检测与最大深度
 （`Options::max_include_depth`，默认 32）。不认识的指令默认报错，也可以用
-`UnknownDirective::Keep` 原样保留（`.gram` 就用这个策略）。
+`UnknownDirective::Keep` 原样保留（文法文件 就用这个策略）。
 
 ## 条件表达式
 
@@ -142,7 +142,7 @@ row2 name=南京东路 lon=121.49 lat=31.24
 | --- | --- | --- |
 | `Preprocessor::for_c()` | `#` | C / C++ / Objective-C：`#define`、`#ifdef`、`#pragma once`、`#import` |
 | `Preprocessor::for_metro()` | `%` | metro_editor 那种 `%define` / `%if` / `%include` / `%import` |
-| `Preprocessor::for_grammar()` | `%` | `.gram`：`%token` 等非预处理指令原样保留，`%code … %endcode` / `%class_body … %endbody` 里不解析 |
+| `Preprocessor::for_grammar()` | `%` | 文法文件：`%token` 等非预处理指令原样保留，`%code … %endcode` / `%class_body … %endbody` 里不解析 |
 
 换别的语言时按需改 `Options`：
 
@@ -151,7 +151,7 @@ row2 name=南京东路 lon=121.49 lat=31.24
 | `syntax` / `directive_prefixes` | 指令写法：`Auto`（默认，`#` 与 `%`）/ `Hash` / `Percent` / `Custom` |
 | `line_comments` / `block_comments` | 注释起始串（默认 `//` 与 `/* … */`；SQL 的 `--`、Python 的 `#` 都可以加） |
 | `string_delimiters` | 字符串定界符（默认单双引号；注释与字符串里的指令不当指令） |
-| `opaque_regions` | 成对的“不解析区域”（默认空，`.gram` 预设里带三处） |
+| `opaque_regions` | 成对的“不解析区域”（默认空，文法文件 预设里带三处） |
 | `percent_define_is_symbol` | `%define NAME [VALUE]` 是否也算符号定义（yacc / metro 风格） |
 | `unknown_directive` | 不认识的指令：`Error` / `Keep` / `Ignore` |
 | `case_insensitive` | 符号名是否大小写不敏感 |
@@ -284,7 +284,7 @@ library/preprocess-rust/
 空文件、`-U` 与多种 `-D` 写法，以及 `--deps` / `--stats` / `--help` 与 6 种用法错误。
 
 `HareParse` 主程序里本来就有一段条件编译（`src/preprocessor.cpp`，只处理 `%if` 系列
-与 `--define`，并且知道 `.gram` 的 `%code ... %endcode` 段落）。这个 crate 是**独立、通用**的
+与 `--define`，并且知道 文法文件的 `%code ... %endcode` 段落）。这个 crate 是**独立、通用**的
 那一份（与 C++ 版对齐）：多了 `include` / `import`、符号定义、自定义加载器、行号映射
 与 `#line`，供编辑器、构建脚本或别的 DSL 使用。生成器主程序不链接本 crate，本 crate
 也不依赖主程序。

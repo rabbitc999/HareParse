@@ -83,7 +83,7 @@ no parse table / parse stack / `RunText` (only `Tokenize`).
 
 `--lang gram` ([grammar export mode](../13-languages-and-products.md#文法导出--lang-gram)) also accepts
 `--lang gram` ([grammar export mode](../13-languages-and-products.md#文法导出--lang-gram)) also accepts
-`--mode lex`, but that profile does not even generate a lexer: the artifact is the original `.gram` file + `RESULT.md`,
+`--mode lex`, but that profile does not even generate a lexer: the artifact is the original 文法文件 file + `RESULT.md`,
 and the report lists a lexical section and the token table (fixed literals / `%token regex` / `%identifier`).
 ```sh
 # C 产物

@@ -1,8 +1,8 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
-# 11 Writing Grammars in a Grammar Definition File (`.gram`)
+# 11 Writing Grammars in a Grammar Definition File (文法文件)
 
-This chapter was split out of [`README.md`](../../README.md): the directive tables of a grammar definition file (`.gram`), semantic actions, semantic value types and user code injection, conflict resolution, error recovery, conditional compilation (`%if`), custom entry points (`%main` / `%epilogue`) and error location (`#line`).
+This chapter was split out of [`README.md`](../../README.md): the directive tables of a grammar definition file (文法文件), semantic actions, semantic value types and user code injection, conflict resolution, error recovery, conditional compilation (`%if`), custom entry points (`%main` / `%epilogue`) and error location (`#line`).
 
 For the specification and generation-time validation, see [`05-grammar.md`](../05-grammar.md); for the translation and template implementation, see [`07-codegen.md`](../07-codegen.md); for the API on the artifact side, see [`08-generated-code.md`](../08-generated-code.md).
 Before choosing a target language and mode, first check [14 Modes Supported by Each Language and the Incremental API](../14-language-mode-support.md).
@@ -85,7 +85,7 @@ An action may be written as `{ ... }`, or written at the end of the line without
 
 ### Maintaining a Literal Alias Table with CSV
 
-For cases such as keyword tables / directive tables / enum-name tables where "one token has hundreds of literals", put the alias list into a CSV and append it with a single `%token` directive (no need to pile up a long `"a\|b\|c"` in the `.gram`):
+For cases such as keyword tables / directive tables / enum-name tables where "one token has hundreds of literals", put the alias list into a CSV and append it with a single `%token` directive (no need to pile up a long `"a\|b\|c"` in the 文法文件):
 
 ```gram
 %token A include "kw.csv"                 /* A 的别名来自 kw.csv */
@@ -115,7 +115,7 @@ NOT_TOKENS,"这一行也会被忽略",不在文法里,
 - **Aliases must be unique**: a duplicate alias under the same token is silently deduplicated; the same alias used by
   different tokens is an error (the error points to the CSV row and to the place it was first assigned); an alias that collides with an already-declared
   token name is also an error. `%token regex` does not take part in this check.
-- The path is resolved relative to **the directory of the `.gram` file that declares it**, and subdirectories are allowed; the same CSV
+- The path is resolved relative to **the directory of the 文法文件 file that declares it**, and subdirectories are allowed; the same CSV
   referenced in several places is read only once.
 - A `%token ... include` wrapped in a **false** `%if` branch **does not read the CSV** (conditional compilation runs before expansion).
 - **Editors know this too**: the language server (`src/lsp/`) and the VS Code extension that follows it
@@ -124,7 +124,7 @@ NOT_TOKENS,"这一行也会被忽略",不在文法里,
   come from. But the LSP is a plain-text model and **does not open the CSV**: a missing CSV, an empty first column, and
   aliases conflicting across tokens are still reported by the generator at generation time.
 
-Errors inside the CSV carry file, line and column (paths relative to the `.gram` directory):
+Errors inside the CSV carry file, line and column (paths relative to the 文法文件 directory):
 
 ```text
 1.csv:5:2: 第 2 列（字面量）不能为空
@@ -614,7 +614,7 @@ or the end of the file. Key points:
 
 ### Putting Large User Code Blocks in External Files (include)
 
-A section body can also be read from a file, leaving only the grammar in the `.gram`:
+A section body can also be read from a file, leaving only the grammar in the 文法文件:
 
 ```text
 %code include "demo_user.h"        /* 等价于 %code … %endcode 里贴上这个文件 */
@@ -626,9 +626,9 @@ A section body can also be read from a file, leaving only the grammar in the `.g
 
 - `%code ... %endcode` and `%code include "…"` can be mixed, concatenated in order of appearance;
 - Relative paths are based on **the directory of the grammar file** (the same rule set as `%copy`), and absolute paths are used as-is;
-- An included file is **taken into the artifacts as-is**: it does not take part in `%if` conditional compilation, and it is not recursively parsed as a `.gram`;
+- An included file is **taken into the artifacts as-is**: it does not take part in `%if` conditional compilation, and it is not recursively parsed as a 文法文件;
   if the file cannot be opened, generation reports the resolved full path;
-- Error locations still point to that marker line in the `.gram` (not to lines in the included file);
+- Error locations still point to that marker line in the 文法文件 (not to lines in the included file);
 - For a complete example see `example/directives/include_demo.gram` (all three sections `%code` / `%epilogue` / `%main` go through include,
   and the outputs of the c and cpp17 language backends are identical).
 
@@ -661,7 +661,7 @@ the product is multiplied by 2 by the function in the epilogue) and [`example/di
 
 ## Error Location (#line)
 
-In the generated code, every part **coming from the `.gram`** is surrounded by a pair of `#line`s:
+In the generated code, every part **coming from the 文法文件** is surrounded by a pair of `#line`s:
 
 ```c
         case 3u:
@@ -674,7 +674,7 @@ In the generated code, every part **coming from the `.gram`** is surrounded by a
 ```
 
 So when `gcc -std=c99 -c parser.c` (for C++17 `g++ -std=c++17 -c parser.cpp`) reports an error you see the
-`.gram`'s line number and original text, not the position in the generated file:
+文法文件's line number and original text, not the position in the generated file:
 
 ```text
 example/calculator/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use in this function)
@@ -693,7 +693,7 @@ Coverage and conventions:
 
 - Line numbers are **original-file line numbers**: `%if` dropping whole lines does not make the line numbers drift (they are converted through the preprocessor layer's line-number mapping table);
 - The line number of the restore line is filled back with the artifact's actual line number, so later errors do not shift as a whole;
-- The `.gram` path uses the path you passed to `--grammar-file` (relative stays relative), and Windows backslashes
+- The 文法文件 path uses the path you passed to `--grammar-file` (relative stays relative), and Windows backslashes
   are escaped as `\\`;
 - **Purely generated content carries no `#line`**: not a single one in `Makefile` / `CMakeLists.txt` / `RESULT.md`
   (nor in `parser_table.c` / `parser_token.c` / `parser.h` of C99 artifacts; nor in the `parser.c` of a `%tree` example
@@ -733,7 +733,7 @@ A few conventions:
 - The path uses the path you passed to `--grammar-file` (relative stays relative), **with no C-style escaping**
   (not needed in a comment), and Windows backslashes are written as-is;
 - It is only **navigation for humans**: Python's traceback still reports `parser.py`'s own line numbers,
-  which differs from C's `#line` — for an exact correspondence, follow the comment back to the `.gram`.
+  which differs from C's `#line` — for an exact correspondence, follow the comment back to the 文法文件.
 # Alias Example
 
 `example/lexer/alias_demo.gram` demonstrates the `alias` forms of `%token`, `%token regex`, `%identifier`, `%commit` and `%trivia` in one place; it is a `%mode lex` grammar, and all six target languages are listed in `example/manifest.tsv`.

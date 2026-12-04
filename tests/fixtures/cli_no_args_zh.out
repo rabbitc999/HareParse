@@ -45,10 +45,12 @@
                         dfa 使用等价 ASCII 子集的表，其余回退标准库；
                         vm 使用支持资源预算的有序运行时。Unicode 规则
                         在三种配置下都使用共享运行时。
+                        新文法推荐 %lexer std|dfa|vm 统一指定。
   --rust-lexer {std,dfa} Rust 产物的词法引擎（也可用 %rust_lexer 指定；
                         命令行优先）。std（缺省）使用官方 regex crate；
                         dfa 把等价 ASCII 子集编译成独立 DFA 表，产物不再
                         依赖 regex；不兼容的正则整份回退 regex。
+                        Go 产物的 dfa 用 %lexer dfa / %go_lexer dfa 指定。
   --prefix NAME        C99 产物的公开符号前缀（也可用 %prefix 指定；
                         命令行优先；不能以 Parser/PARSER 开头）
   --class NAME          Python 产物的解析器类名（也可用 %class 指定；
@@ -86,7 +88,7 @@
   --ui-lang zh|en|auto   显示语言；默认自动检测，与 --lang 目标语言独立
   lsp [--stdio|--check FILE...]  内嵌的 `.gram` 语言服务器（编辑器用法；
                         诊断 / 悬停 / 补全 / 跳转 / 大纲 / 高亮 / 格式化 /
-                        快速修复，另含 gram/symbolIndex 供工作区重命名）
+                        快速修复，另含 hareparse/symbolIndex 供工作区重命名）
   man [目标] [--json]   内嵌手册：列出文档页、文法指令、生成模式、目标语言
                         与示例；`man <页>` 显示正文，`man --search <文本>` 搜
                         关键词，`man --help` 看全部用法（--lang 选正文语言）

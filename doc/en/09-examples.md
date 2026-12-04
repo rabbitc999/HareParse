@@ -106,11 +106,11 @@ For usage and limitations see "recursive descent (`%mode dd`)" in [`12-modes.md`
 | `if_demo.gram` | LALR | `%value_type double` | `%if` conditional compilation controlling `%token`, productions and action fragments |
 | `epilogue_demo.gram` | LALR | `%value_type double` | `%epilogue` holds function definitions, called by semantic actions |
 | `main_demo.gram` | LALR | `%value_type double` | `%main` replaces the built-in demo main |
-| `line_demo.gram` | LALR | `%value_type double` | `#line` inserted in pairs, so errors point back to the `.gram` |
+| `line_demo.gram` | LALR | `%value_type double` | `#line` inserted in pairs, so errors point back to the 文法文件 |
 | `namespace_demo.gram` | LALR | `%value_type double` | `%namespace myapp` changes the C++17 namespace and file names |
 | `prefix_demo.gram` | LALR | `%value_type int` | `%prefix Demo` changes the C99 public symbol prefix |
 | `code_demo.gram` | LALR | `%value_type double` | a `%code ... %endcode` user code block |
-| `include_demo.gram` | LALR | `%value_type double` | `%code include` / `%epilogue include` / `%main include`: the body lives in an external file, leaving only the grammar in the `.gram` |
+| `include_demo.gram` | LALR | `%value_type double` | `%code include` / `%epilogue include` / `%main include`: the body lives in an external file, leaving only the grammar in the 文法文件 |
 | `python_demo.gram` | LALR | any Python object | `%class PyCalc` + Python actions, producing Python artifacts only |
 
 To generate any one of them (C++17 artifacts by default; add `--lang c` to switch back to C99, add `--lang python`
@@ -206,9 +206,9 @@ branch carries its own action (a `%tree` grammar may omit all actions).
   function definitions in `%epilogue`, called from actions; `1+2*3` → 13) and `main_demo.gram`
   (`--define PROD` uses the production entry point; without it, it falls back to the built-in demo main). To include a bunch of your own
   headers use `%copy`, and do not stuff function definitions into `%code ... %endcode` (they would be defined twice).
-- **Want to verify that "errors point back to the `.gram`"**: `line_demo.gram` — the comment tells you to change a certain line to
+- **Want to verify that "errors point back to the 文法文件"**: `line_demo.gram` — the comment tells you to change a certain line to
   `return NoSuchGlobal;` and then compile with `gcc -std=c99 -c parser.c` (or `g++ -std=c++17 -c
-  parser.cpp`), and you will see the error point to the `.gram` line number and echo that source line.
+  parser.cpp`), and you will see the error point to the 文法文件 line number and echo that source line.
   All five places — actions / `%union` / `%code ... %endcode` / `%epilogue` / `%main` — can be checked this way.
 - **Want to link two parsers at the same time**: `namespace_demo.gram` — the same grammar generated twice with `--namespace alpha`
   and `--namespace beta`; the two headers can be included together, and `alpha::Engine` and
@@ -284,4 +284,4 @@ the `%main` entry point of `main_demo` parses `argv` itself and runs according t
    `tools/smoke.sh capture` once (**the script is currently a stub**, so you first have to let it through; or generate + compile + feed
    input by hand as in [`04-build-and-test.md`](../04-build-and-test.md) §4) to produce `example/<主题>/<名字>.expected` in the same directory;
 5. `make -C source test-smoke` should turn green (**the script is currently a stub**, so before letting it through verify with the manual approach in §4);
-   a `.gram` under `example/` that is missing from the manifest reports FAIL.
+   a 文法文件 under `example/` that is missing from the manifest reports FAIL.

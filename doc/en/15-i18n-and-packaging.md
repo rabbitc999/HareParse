@@ -46,13 +46,13 @@ HareParse man --lang en 12        # body language: zh / en / ja / auto (auto-det
 
 ## Embedded Language Server and the Bundled Compiler
 
-The `.gram` language server (`json` / `types` / `grammar` / `server` under `src/lsp/`) is **compiled into
+The 文法文件 language server (`json` / `types` / `grammar` / `server` under `src/lsp/`) is **compiled into
 the generator**, so one executable is both the parser generator and the language server:
 
 ```sh
 HareParse lsp --stdio              # start the LSP (Content-Length framing + JSON-RPC)
 HareParse lsp --check FILE...      # validate once, print diagnostics to stdout
-HareParse lsp --version            # hareparse-lsp 1.0.0
+HareParse lsp --version            # HareParse-lsp 1.0.0
 ```
 
 `lsp --check` exits 0 for a clean grammar, 1 when there are errors and 2 on bad arguments.
@@ -60,12 +60,12 @@ HareParse lsp --version            # hareparse-lsp 1.0.0
 
 | Step | How |
 | --- | --- |
-| Locating the compiler | `vscode/src/serverLocator.js` tries the `gram.hareParsePath` setting → the repository's `build/bin` → the bundled `bin/` → `PATH`, in that order |
+| Locating the compiler | `vscode/src/serverLocator.js` tries the `hareparse.hareParsePath` setting → the repository's `build/bin` → the bundled `bin/` → `PATH`, in that order |
 | Starting the server | `HareParse lsp --stdio` (setting `gram.lspServerPath` to a standalone `lsp-server` switches back to plain `--stdio`) |
 | Validating a grammar | `HareParse lsp --check FILE`; `error` / `warning` / `info` map to the three severities of the problems panel |
 | Bundling the compiler | while packaging, `vscode/tools/embed-compiler.js` copies `HareParse[.exe]` into `vscode/bin/` (skipped when the content already matches; `vscode/bin/` is not checked in) |
 | Platform tag | `vscode/tools/package.js` writes `TargetPlatform` (e.g. `win32-x64`) into the `.vsix` `Identity` and appends the same suffix to the file name; `--universal` produces a tag-free package |
-| Opening the manual | `Gram: 打开文法指令手册` prefers `doc/11-grammar-usage.md` in the repository; when the repository is not next to the extension it falls back to `HareParse man 11-grammar-usage` and shows the same text inside the editor |
+| Opening the manual | `HareParse: 打开文法指令手册` prefers `doc/11-grammar-usage.md` in the repository; when the repository is not next to the extension it falls back to `HareParse man 11-grammar-usage` and shows the same text inside the editor |
 
 The extension's own layout, commands and packaging details are in [`vscode/README.md`](../../vscode/README.md).
 

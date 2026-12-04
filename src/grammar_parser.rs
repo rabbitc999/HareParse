@@ -324,16 +324,22 @@ pub struct GramParser {
     c_prefix: String,
     /// 是否声明过 %prefix
     c_prefix_declared: bool,
+    /// %lexer（std / dfa / vm，统一声明）
+    lexer_declared: bool,
     /// %cpp_lexer（std / dfa / vm）
     cpp_lexer: String,
     /// %rust_lexer（std / dfa）
     rust_lexer: String,
+    /// %go_lexer（std / dfa）
+    go_lexer: String,
     /// %naming_style 的显式选择
     snake_case: Option<bool>,
     /// 是否声明过 %cpp_lexer
     cpp_lexer_declared: bool,
     /// 是否声明过 %rust_lexer
     rust_lexer_declared: bool,
+    /// 是否声明过 %go_lexer
+    go_lexer_declared: bool,
     /// %class（空 = 缺省 Parser）
     python_class: String,
     /// 是否声明过 %class
@@ -454,11 +460,14 @@ impl GramParser {
             cpp_namespace_declared: false,
             c_prefix: String::new(),
             c_prefix_declared: false,
+            lexer_declared: false,
             cpp_lexer: "std".to_string(),
             rust_lexer: "std".to_string(),
+            go_lexer: "std".to_string(),
             snake_case: None,
             cpp_lexer_declared: false,
             rust_lexer_declared: false,
+            go_lexer_declared: false,
             python_class: String::new(),
             python_class_declared: false,
             package_name: String::new(),

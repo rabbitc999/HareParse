@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "运行 GramEditor 插件（vscode/）",
+      "name": "运行 HareParse 插件（vscode/）",
       "type": "extensionHost",
       "request": "launch",
       "args": [

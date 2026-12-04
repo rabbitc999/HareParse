@@ -48,7 +48,7 @@ function check(title, ok) {
  * @returns {string} 目录路径。
  */
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'gram-vscode-smoke-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'hareparse-vscode-smoke-'));
 }
 
 /**
@@ -59,7 +59,7 @@ function tempDir() {
  * @param {string} text 文档内容。
  * @returns {Promise<Array<any>>} 诊断列表（超时返回空数组）。
  */
-function openAndWait(client, uri, text, languageId = 'gram') {
+function openAndWait(client, uri, text, languageId = 'hareparse') {
   return new Promise((resolve) => {
     // 1. 先订阅：只认当前文档的第一次推送。
     const onDiagnostics = (event) => {
@@ -305,7 +305,7 @@ async function main() {
   //
   // v1.5.0 起生成器是 Rust 版，`library/lsp` 是附属模块、**没有编进二进制**：
   // 这种情况下 `HareParse lsp` 会以退出码 2 明确拒绝。这时把 LSP 那一段标成
-  // SKIP（而不是失败），并提示用 `LSP_SERVER=... lsp-server` 或 `gram.lspServerPath`
+  // SKIP（而不是失败），并提示用 `LSP_SERVER=... lsp-server` 或 `hareparse.lspServerPath`
   // 单独接一份语言服务器。
   const sample = path.join(repoRoot, 'library', 'lsp', 'examples', 'sample.gram');
   const broken = path.join(repoRoot, 'library', 'lsp', 'examples', 'sample_broken.gram');
@@ -318,7 +318,7 @@ async function main() {
     console.log('\n== LSP：跳过 ==');
     console.log(
       `   ${lspCommand} 没有内嵌语言服务器（v1.5.0 起 library/lsp 需单独构建）；` +
-        '用 LSP_SERVER=<lsp-server 路径> 或设置 gram.lspServerPath 再测这一段。',
+        '用 LSP_SERVER=<lsp-server 路径> 或设置 hareparse.lspServerPath 再测这一段。',
     );
   }
 

@@ -11,9 +11,9 @@
 const vscode = require('vscode');
 
 /** 语言 id，与 package.json 里的 contributes.languages 保持一致。 */
-const LANGUAGE_ID = 'gram';
+const LANGUAGE_ID = 'hareparse';
 
-/** 这个插件只认 `.gram`。 */
+/** 这个插件只认 HareParse 文法文件。 */
 const isSupportedLanguage = (languageId) => languageId === LANGUAGE_ID;
 
 /** 语言选择器：磁盘文件与未命名文档都要支持。 */
@@ -147,7 +147,7 @@ function toDiagnostics(diagnostics) {
     );
 
     // 来源与短码保留下来，方便用户按 code 过滤或抑制。
-    item.source = diagnostic.source || 'gram-lsp';
+    item.source = diagnostic.source || 'HareParse-lsp';
     if (diagnostic.code) item.code = diagnostic.code;
     return item;
   });

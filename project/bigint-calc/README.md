@@ -1,6 +1,6 @@
 # bigint-calc：大整数计算器（C++17）
 
-一份 `.gram` + 仓库里的 [`library/big_number`](../../library/big_number/README.md)，
+一份 文法文件 + 仓库里的 [`library/big_number`](../../library/big_number/README.md)，
 就是一个**只受内存限制**的整数计算器：
 
 ```sh

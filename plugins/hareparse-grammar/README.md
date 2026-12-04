@@ -1,6 +1,6 @@
 # hareparse-grammar
 
-DeepSeek Harness 插件：让模型直接编写、检查、生成、构建并试跑 **完整** 的 HareParse `.gram` 文法。插件内嵌真实的 HareParse 生成器原程序（`bin/HareParse.exe`）、起步模板与文法编写 Skill，安装后不依赖仓库路径或系统 `PATH`。
+DeepSeek Harness 插件：让模型直接编写、检查、生成、构建并试跑 **完整** 的 HareParse 文法文件 文法。插件内嵌真实的 HareParse 生成器原程序（`bin/HareParse.exe`）、起步模板与文法编写 Skill，安装后不依赖仓库路径或系统 `PATH`。
 
 覆盖范围：
 
@@ -13,7 +13,7 @@ DeepSeek Harness 插件：让模型直接编写、检查、生成、构建并试
 | 组成 | 说明 |
 | --- | --- |
 | `hareparse-grammar` Skill | 来自 `skills/hareparse-grammar/SKILL.md`，工作前自动进入模型上下文；构建时附加 DSH 工具使用说明。 |
-| `hareparse_write_grammar` | 写入完整 `.gram`，默认立即 `--check`。 |
+| `hareparse_write_grammar` | 写入完整 文法文件，默认立即 `--check`。 |
 | `hareparse_check` | 只做内存校验：冲突、缺失语义动作、正则兼容性；不写产物。 |
 | `hareparse_generate` | 生成目标语言工程；支持模式、语言、`lookahead`、`namespace`、`className`、`prefix`、`cppLexer`、`defines`、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`。 |
 | `hareparse_run` | 构建并运行生成目录的演示程序：C / C++17 / Python / C# / Rust / Go / Java / JS。 |

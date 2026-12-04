@@ -1,10 +1,10 @@
 'use strict';
 
 /**
- * 工具定位：找 HareParse（生成器 + 内嵌的 `.gram` 语言服务器）。
+ * 工具定位：找 HareParse（生成器 + 内嵌的 HareParse 文法文件语言服务器）。
  *
  * 查找顺序（先命中先用）：
- *   1. 设置里的显式路径（`gram.hareParsePath`）；
+ *   1. 设置里的显式路径（`hareparse.hareParsePath`）；
  *   2. 仓库里的 `build/bin/` 或 `target/release/`（**只在真的身处源码仓库里时才查**，
  *      开发时刚 `sh build.sh` 出来的那份最新，不该被旧的打包副本盖住）；
  *   3. **插件自带的 `bin/`**——发布出去的 `.vsix` 里就有，装上就能用，
@@ -13,7 +13,7 @@
  *
  * 语言服务器不再单独找一个 `lsp-server`：它已经内嵌进生成器，用
  * `HareParse lsp --stdio` 启动、`HareParse lsp --check FILE` 校验。
- * 仍然支持 `gram.lspServerPath` 指到独立构建的 `lsp-server`（老配置 / 自定义构建），
+ * 仍然支持 `hareparse.lspServerPath` 指到独立构建的 `lsp-server`（老配置 / 自定义构建），
  * 那条路用原来的 `--stdio` / `--check` 参数。
  *
  * 这个模块故意不依赖 `vscode`，因此可以在纯 Node 下单独测试（见 test/smoke.js）。

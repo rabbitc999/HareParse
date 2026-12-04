@@ -16,4 +16,4 @@ LR / LL 各模式下的错误恢复策略示例。
 ./build/bin/HareParse example/recovery/error_recovery.gram --lang c --out-dir build/examples/recovery
 ```
 
-每份 `.gram` 都有同名 `.expected` 期望输出，供冒烟测试比对。
+每份 文法文件 都有同名 `.expected` 期望输出，供冒烟测试比对。

@@ -107,6 +107,17 @@ a := NUM a { $$ = $1 + $2; }
   | { $$ = 0; } ;
 ";
 
+const G_GO_DFA_TEXT: &str = "\
+%mode slr
+%tree
+%go_lexer dfa
+%define PLUS \"+\"
+%token regex NUM \"[0-9]+\"
+%start s
+s := s PLUS NUM
+  | NUM ;
+";
+
 fn lex_spec_of(config: &GrammarConfig) -> LexSpec {
     LexSpec {
         regex: config.regex_defs.clone(),
@@ -177,6 +188,7 @@ impl GoCase {
         request.lex_spec = Some(&self.lex_spec);
         request.user_code = config.user_code.clone();
         request.cpp_namespace = config.cpp_namespace.clone();
+        request.go_lexer = config.go_lexer.clone();
         request.value_type = config.value_type.as_deref();
         if config.has_union {
             request.union_body = Some(config.union_body.as_str());
@@ -337,4 +349,36 @@ fn go_products_match_cpp() {
             name
         );
     }
+}
+
+/// `%go_lexer dfa` 生成独立 DFA 表，产物不再 import `regexp`。
+#[test]
+fn go_dfa_lexer_emits_tables_without_regexp() {
+    let case = GoCase::new(G_GO_DFA_TEXT, "g_go_dfa.gram", "slr", 1);
+    let (parser_text, _, _, _) = case.assemble("slr", 1);
+    assert!(parser_text.contains("var sParserDfaTrans"), "没有生成 DFA 转移表");
+    assert!(parser_text.contains("func sParserLexDfaScan"), "没有生成 DFA 扫描器");
+    assert!(parser_text.contains("sParserLexDfaScan(0"), "正则 Token 没有走 DFA");
+    assert!(!parser_text.contains("\"regexp\""), "DFA 档仍 import 了 regexp");
+}
+
+/// 统一 `%lexer dfa` 对 Go 生效；vm 在 Go 下静默忽略，退回到 std。
+#[test]
+fn unified_lexer_directive_maps_to_go() {
+    let dfa = GrammarLoader::load_grammar_text(
+        "%lexer dfa\n%token A \"a\"\n%start s\ns := A { $$ = 1; } ;\n",
+    )
+    .expect("解析 %lexer dfa 失败");
+    assert!(dfa.lexer_declared);
+    assert_eq!(dfa.go_lexer, "dfa");
+    assert_eq!(dfa.cpp_lexer, "dfa");
+    assert_eq!(dfa.rust_lexer, "dfa");
+
+    let vm = GrammarLoader::load_grammar_text(
+        "%lexer vm\n%token A \"a\"\n%start s\ns := A { $$ = 1; } ;\n",
+    )
+    .expect("解析 %lexer vm 失败");
+    // 解析层原样记下 vm；入口按目标语言把 Rust / Go 的 vm 降级为 std。
+    assert_eq!(vm.go_lexer, "vm");
+    assert_eq!(vm.cpp_lexer, "vm");
 }

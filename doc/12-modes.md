@@ -80,7 +80,7 @@ Token 表：固定字面量 / 正则 / `%identifier`）；C / C++17 的构建产
 没有分析表 / 分析栈 / `RunText`（只有 `Tokenize`）。
 
 `--lang gram`（[文法导出档](13-languages-and-products.md#文法导出--lang-gram)）也接受
-`--mode lex`，但那一档连词法器都不生成：产物里是 `.gram` 原文件 + `RESULT.md`，
+`--mode lex`，但那一档连词法器都不生成：产物里是 文法文件 原文件 + `RESULT.md`，
 报告里列出词法一节与 Token 表（固定字面量 / `%token regex` / `%identifier`）。
 
 ```sh

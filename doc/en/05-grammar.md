@@ -1,4 +1,4 @@
-# 05 `.gram` Grammar Specification
+# 05 Grammar Definition File Specification
 
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
@@ -37,7 +37,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%lookahead N` (equivalent to command-line `--lookahead N`) | The lookahead length k: N ranges over **0..INT_MAX**, defaulting to **2** — **there is no policy limit, and a large k is at your own risk** (see "Values of k" below); it is meaningful only for `ll0` / `llk` / `lrk` / `lalrk` / `slrk` (N = 0 is meaningful only for the LL family, i.e. LL(0)), and writing it with any other mode is a direct error. For N = 1, these are equivalent to `ll1` / `ll1` / `lr1` / `lalr` / `slr` respectively |
 | `%teach` (equivalent to command-line `--teach` / `--no-teach`) | Turns on teaching mode: the unresolved conflicts of `slr` / `lalr` / `ielr` are reported but do not abort, and the report gains `[教学提示]` / `[教学对照]`; the default is **off**, and `--no-teach` overrides `%teach` in the grammar; under `ll1` it is ignored with a note. It is independent of `%mermaid`. See [`06-analysis.md`](../06-analysis.md) §5 |
 | `%mermaid` (equivalent to command-line `--mermaid` / `--no-mermaid`) | Generates [Mermaid state machine diagrams](https://mermaid.js.org/): an extra `mermaid/` directory appears in the artifacts (the grammar LR automaton + the lexical DFA); the default is **off**, and `--no-mermaid` overrides `%mermaid` in the grammar; it is unrelated to teaching mode. See [`07-codegen.md`](../07-codegen.md) |
-| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | The artifact language; when it disagrees with the command-line `--lang`, the command line wins, and when both are absent `cpp17` is used. `python` produces the compilation-free `parser.py` / `main.py` (see the `%class` section below), `csharp` produces `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`, `rust` produces the Cargo project `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`, and `go` produces the Go module `go.mod` + `parser.go` / `token.go` / `main.go` (all three are covered in the `%package` / `%import` / `%class_body` section below); `gram` is the **grammar export target**: it generates no code and only exports the original `.gram` file and the analysis report `RESULT.md` to `--out-dir` (see [`13-languages-and-products.md`](../13-languages-and-products.md#文法导出--lang-gram)) |
+| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | The artifact language; when it disagrees with the command-line `--lang`, the command line wins, and when both are absent `cpp17` is used. `python` produces the compilation-free `parser.py` / `main.py` (see the `%class` section below), `csharp` produces `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`, `rust` produces the Cargo project `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`, and `go` produces the Go module `go.mod` + `parser.go` / `token.go` / `main.go` (all three are covered in the `%package` / `%import` / `%class_body` section below); `gram` is the **grammar export target**: it generates no code and only exports the original 文法文件 file and the analysis report `RESULT.md` to `--out-dir` (see [`13-languages-and-products.md`](../13-languages-and-products.md#文法导出--lang-gram)) |
 | `%namespace NAME` | The namespace name and file name prefix of the C++17 artifacts (command-line `--namespace` takes precedence). NAME matches `[A-Za-z_][A-Za-z0-9_]*`, may not be a C++ keyword, and does not support `::`; when absent, the default `Parser` + unprefixed file names are used |
 | `%prefix NAME` | The public symbol prefix for C99 (command-line `--prefix` takes precedence); it may not start with `Parser` / `PARSER`; it takes effect only for `--lang c`, and for other languages it notes and ignores it |
 | `%class NAME` | The parser class name of the Python artifacts (command-line `--class` takes precedence; defaults to `Parser`). NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a Python keyword; it is valid only for `--lang python`, and pairing it with C / C++17 is a direct error |
@@ -549,7 +549,7 @@ Rules:
 - **Under the Python artifacts there is no `parser_user.h` and no `#line`** (Python has no such directive);
   the body is normalized by Python's indentation rules (stripping the common indentation, replacing leading tabs with 4 spaces) and then appended to
   the end of `parser.py`, preceded by a comment line `# 语法文件 <文法文件> 行 <N>` marking its
-  position in the `.gram` (pointing to the same line as the C target's `#line`, see
+  position in the 文法文件 (pointing to the same line as the C target's `#line`, see
   [`07-codegen.md`](../07-codegen.md) §4.2); the body is in the same module as the parser class, so the
   class's internal methods can be called directly;
 - It adds no new artifact file — it is part of `parser.c`;
@@ -786,8 +786,8 @@ so it does not depend on the order in which they are "expanded and seen".
   to mean one double quote, as are commas inside a field; **multi-line fields are not supported**.
 - An empty column 1 / column 2 is an error; whitespace around columns 1 / 2 is **not automatically trimmed** (whitespace inside a
   literal is meaningful).
-- CSV paths are resolved relative to **the directory of the `.gram` file that declares it**, and subdirectories are allowed.
-- When the same CSV is referenced from several places within one `.gram`, the on-disk read result is cached by normalized path.
+- CSV paths are resolved relative to **the directory of the 文法文件 file that declares it**, and subdirectories are allowed.
+- When the same CSV is referenced from several places within one 文法文件, the on-disk read result is cached by normalized path.
 
 **Column 2 is always treated as a literal and is never parsed as a regex**: for regex tokens keep using
 `%token regex NAME "…"`; this directive offers no regex channel, does not read a regex column from the CSV,
@@ -802,7 +802,7 @@ and you should not add a `regex` column to the CSV.
 example/calculator/calc.gram:8:1: 找不到 CSV 文件 1.csv
 ```
 
-Errors inside a CSV use a **path relative to the `.gram` directory**; errors in the `%token … include` line itself
+Errors inside a CSV use a **path relative to the 文法文件 directory**; errors in the `%token … include` line itself
 (a missing file) use the grammar path + line and column. In the end all are printed by `main` as `错误：…`, with exit code 1.
 
 **Relationship with other directives**:
@@ -810,7 +810,7 @@ Errors inside a CSV use a **path relative to the `.gram` directory**; errors in 
 - Expansion happens **after** `%if` conditional compilation and before `grammar_loader` officially parses — a
   `%token … include` wrapped in a false `%if` branch **reads no CSV and reports no missing file**.
 - The alias declarations produced by expansion sit at the **original position** of that directive, ordered by CSV row.
-- The export behavior of `--lang gram` is **unchanged**: it still exports the input `.gram` file as-is, and the expansion
+- The export behavior of `--lang gram` is **unchanged**: it still exports the input 文法文件 file as-is, and the expansion
   happens only in memory.
 - **Not implemented**: `%commit include` / `%trivia include` / `%identifier include`,
   externalizing the whole token table as CSV, a regex column in the CSV, and the "create a new token" semantics for aliases.

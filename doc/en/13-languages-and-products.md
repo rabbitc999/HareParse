@@ -191,7 +191,7 @@ cd /tmp/cs && dotnet build && printf '{"a": [1, 2]}' | dotnet run
 | Syntax tree | `Parser.Tree` (`print()`) |
 | Ambiguity results | `runGlr(text)` / `runGlrTree(text)`; `glrResultCount()`, `glrResult(i)`, `glrTree(i)`; `setAmbiguityResolver(...)` can choose which results to keep |
 | Semantic value | `%value_type` is filled in verbatim; `%union` → the top-level class `ParserValue`; neither → `object` |
-| Error location | around each of the five "code sections coming from the `.gram`" a comment `// 在 <文法文件> 的第 <N> 行` is inserted (line numbers exactly match C's `#line`) |
+| Error location | around each of the five "code sections coming from the 文法文件" a comment `// 在 <文法文件> 的第 <N> 行` is inserted (line numbers exactly match C's `#line`) |
 
 Three directives that take effect only for csharp: `%package` (C#'s `namespace NAME;`), `%import` (C#'s `using NAME;`, repeatable), `%class_body` … `%endbody` (inserted verbatim inside the parser class, for helper methods / fields / nested classes). `%code ... %endcode`, `%epilogue`, `%main` work as usual, except the body must be written in **the target language's own code** (the generator does not rewrite a single character).
 
@@ -215,7 +215,7 @@ cd /tmp/rs && cargo build && printf '1+2*3' | ./target/debug/parser_demo
 | Syntax tree | `engine.parse_tree(&text)` → `ParseResult<Tree>` (`Tree::print()` / `child(i)` / `child_count()`) |
 | Location | `ParserLocation` / `engine.current_location()` (line / column start at 1, `offset` is a UTF-8 byte offset) |
 | Semantic value | default `i64` (numeric Tokens give the integer, other Tokens give 0); `%union` → a `ParserValue` with `#[derive(Clone, Copy, Default, Debug)]` |
-| Error location | same as the other profiles: around code sections coming from the `.gram`, a comment `// 在 <文法文件> 的第 <N> 行` is inserted |
+| Error location | same as the other profiles: around code sections coming from the 文法文件, a comment `// 在 <文法文件> 的第 <N> 行` is inserted |
 | Lexer regex | by default Rust's **official `regex` crate** (one `regex = "1"` in `Cargo.toml`; each pattern compiled once inside a `OnceLock`); see below for `%rust_lexer dfa` / `--rust-lexer dfa` |
 | Memory | semantic values are copied by value, **no `%destructor` support** (reclaimed by ownership; writing it is an immediate error at generation time) |
 
@@ -253,7 +253,7 @@ cd /tmp/go && go build && printf '1+2*3' | go run .
 | Syntax tree | `engine.ParseTree(text)` → `*Tree` (`tree.Print()` / `tree.Child(i)` / `tree.ChildCount()`) |
 | Location | `ParserLocation` / `engine.CurrentLocation()` (line / column start at 1, `Offset` is a UTF-8 byte offset) |
 | Semantic value | default `int64` (numeric Tokens give the integer, other Tokens give the zero value); `%union` → a `ParserValue` struct with member fields (members are written as in C declarations, e.g. `int64 ival;`, and the generator assembles them into Go field syntax) |
-| Error location | same as the other profiles: around code sections coming from the `.gram`, a comment `// 在 <文法文件> 的第 <N> 行` is inserted |
+| Error location | same as the other profiles: around code sections coming from the 文法文件, a comment `// 在 <文法文件> 的第 <N> 行` is inserted |
 | Lexer regex | Go's **standard-library `regexp`** (RE2; the artifact has no DFA table, patterns are handed to it verbatim and each compiled once by `regexp.MustCompile` at package-variable initialization); `%identifier` / `%commit` / `%trivia` also go through `regexp` |
 | Memory | semantic values are copied by value, **no `%destructor` support** (reclaimed by the GC; writing it is an immediate error at generation time) |
 
@@ -326,7 +326,7 @@ regression commands, and the runnable examples
 
 ### Grammar Export (`--lang gram`)
 
-The last profile is not a programming language but the export profile that gives **only the grammar and an analysis report, no code**: the output directory contains only the input `.gram` (exported byte for byte), its analysis report `<grammar name>.analysis.md` (conflict resolution / unresolved conflicts + the full analysis report) and `RESULT.md` (generation info + artifact list + how to use it). There is no parser, no lexer, and no build script.
+The last profile is not a programming language but the export profile that gives **only the grammar and an analysis report, no code**: the output directory contains only the input 文法文件 (exported byte for byte), its analysis report `<grammar name>.analysis.md` (conflict resolution / unresolved conflicts + the full analysis report) and `RESULT.md` (generation info + artifact list + how to use it). There is no parser, no lexer, and no build script.
 
 ```sh
 HareParse example/pl0/pl0.gram --out-dir out --lang gram
@@ -339,7 +339,7 @@ head -n 30 out/pl0.analysis.md  # 冲突消解 / 未消解冲突 / 分析报告
 | Files | `<original file name>.gram` (`grammar.gram` when no file is given) / `<grammar name>.analysis.md` / `RESULT.md` / files from `%copy` |
 | Modes | All 16 modes can be exported; `glr` / `earley` / `cyk` export only the grammar and the corresponding analysis report, without generating a runtime. `--mode lex` reports as a lexical section + Token table; see the [support matrix](../14-language-mode-support.md) |
 | Plotting | `gram` does not generate a Python runtime or `--svg` / `--dot` demo programs; for plotting of Python artifacts see [`10`](../12-modes.md) |
-| Report | the analysis report is its own file, paired with the `.gram` (`pl0.gram` ↔ `pl0.analysis.md`), and its body is the same as what `--report FILE` writes |
+| Report | the analysis report is its own file, paired with the 文法文件 (`pl0.gram` ↔ `pl0.analysis.md`), and its body is the same as what `--report FILE` writes |
 | Inapplicable directives | `%namespace` / `%class` / `%package` / `%import` / `%class_body` / `%destructor` / `%cpp_only` are all reported with one line and ignored |
 
 Purpose: to archive / commit / hand over "this grammar + the analysis result at the time" together; when the output directory contains only the generated source, confirming later "which grammar and which analysis this code came from" would require digging through the command line. Details are in [`07-codegen.md`](../07-codegen.md) §14 and [`08-generated-code.md`](../08-generated-code.md) §13.
@@ -354,7 +354,7 @@ Purpose: to archive / commit / hand over "this grammar + the analysis result at 
 - To integrate with a Rust project: `--lang rust`; the artifact is a Cargo project (the only dependency is the official `regex`), and `cargo build` will do (standard library only, the semantic value must be `Copy + Default + Debug`, no `%destructor`).
 - To integrate with a Go project: `--lang go`; the artifact is a Go module, and `go build` / `go run .` will do (standard library only, semantic values copied by value, no `%destructor`).
 - To integrate with Lepus: `--lang lepus` emits a self-contained `parser.lep` for the Lepus compiler.
-- To keep only "a grammar + an analysis report" and no code at all (archiving, handover, writing a lab report): `--lang gram`; the artifact is the original `.gram` file and `RESULT.md`; switching `--mode` and exporting again gives another set of analyses (for example `--mode lalr --teach` to inspect conflicts).
+- To keep only "a grammar + an analysis report" and no code at all (archiving, handover, writing a lab report): `--lang gram`; the artifact is the original 文法文件 file and `RESULT.md`; switching `--mode` and exporting again gives another set of analyses (for example `--mode lalr --teach` to inspect conflicts).
 
 ## Generated Artifacts
 

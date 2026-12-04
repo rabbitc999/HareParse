@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成 GramEditor（VS Code 插件）的应用图标。
+"""生成 HareParse（VS Code 插件）的应用图标。
 
 只依赖 Pillow，画的是确定性的几何图形，随时可以重新生成：
 
@@ -9,8 +9,8 @@
     python tools/make_icon.py --variant assign
 
 产物：
-    image/gram-editor-1024.png … -16.png   各尺寸 PNG（README / 商店用）
-    image/gram-editor.ico                  多尺寸 ICO（16…256）
+    image/hareparse-1024.png … -16.png   各尺寸 PNG（README / 商店用）
+    image/hareparse.ico                  多尺寸 ICO（16…256）
     vscode/icon.png                         VS Code 插件图标（256×256）
 
 设计约束（都是为了"不土"）：
@@ -208,12 +208,12 @@ def write_outputs(variant: str) -> list:
 
     # 1. 各尺寸 PNG。
     for size in PNG_SIZES:
-        path = os.path.join(image_dir, f"gram-editor-{size}.png")
+        path = os.path.join(image_dir, f"hareparse-{size}.png")
         _resize(master, size).save(path)
         written.append(path)
 
     # 2. 多尺寸 ICO。
-    ico_path = os.path.join(image_dir, "gram-editor.ico")
+    ico_path = os.path.join(image_dir, "hareparse.ico")
     _resize(master, 256).save(ico_path, format="ICO", sizes=[(s, s) for s in ICO_SIZES])
     written.append(ico_path)
 
@@ -240,7 +240,7 @@ def write_previews() -> list:
 
 def main(argv: list) -> int:
     """命令行入口。"""
-    parser = argparse.ArgumentParser(description="生成 GramEditor 图标")
+    parser = argparse.ArgumentParser(description="生成 HareParse 图标")
     parser.add_argument("--variant", choices=sorted(VARIANTS), default=DEFAULT_VARIANT,
                         help="字形（默认 %(default)s）")
     parser.add_argument("--preview", action="store_true",

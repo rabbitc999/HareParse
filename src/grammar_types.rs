@@ -265,6 +265,11 @@ pub struct GrammarConfig {
     pub c_prefix: String,
     /// 是否写了 %prefix
     pub c_prefix_explicit: bool,
+    /// `%lexer std | dfa | vm`：统一词法引擎声明（对所有支持词法引擎的目标语言生效）。
+    ///
+    /// 这个字段只记录「写过统一指令」。具体值映射到 `cpp_lexer` / `rust_lexer` /
+    /// `go_lexer`；不支持该引擎的目标语言会静默忽略，不报错也不提示。
+    pub lexer_declared: bool,
     /// `%cpp_lexer dfa | std | vm`：C++17 产物的词法引擎（`--cpp-lexer`）。
     ///
     /// `std`（缺省）使用标准库字节正则；`dfa` 只优化等价 ASCII 子集，其余回退；
@@ -277,6 +282,13 @@ pub struct GrammarConfig {
     pub rust_lexer: String,
     /// 是否写了 %rust_lexer
     pub rust_lexer_declared: bool,
+    /// `%go_lexer std | dfa`：Go 产物的词法引擎（`%go_lexer`）。
+    ///
+    /// `std`（缺省）使用 Go 标准库 `regexp`；`dfa` 把已证明等价的 ASCII
+    /// 子集编译成生成期 DFA 表，产物不再依赖 `regexp`。
+    pub go_lexer: String,
+    /// 是否写了 %go_lexer
+    pub go_lexer_declared: bool,
     /// %naming_style 指定下划线风格
     pub snake_case: bool,
     /// 是否写了 %cpp_lexer

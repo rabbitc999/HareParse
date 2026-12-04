@@ -1,6 +1,6 @@
 {
-  "name": "HareParse Grammar",
-  "scopeName": "source.gram",
+  "name": "HareParse 文法文件",
+  "scopeName": "source.hareparse",
   "fileTypes": [
     ".gram"
   ],
@@ -44,17 +44,17 @@
       "patterns": [
         {
           "comment": "段标记的 include 写法：%code include \"user.h\" 等 —— 正文在外部文件里，整行只高亮标记 + include + 路径",
-          "name": "meta.section.include.gram",
+          "name": "meta.section.include.hareparse",
           "match": "^(\\s*)(%(?:code|class_body|epilogue|main|postlex|posttokens))\\s+(include)\\s*=?\\s*(\"[^\"]*\"|'[^']*')",
           "captures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             },
             "3": {
-              "name": "keyword.control.include.gram"
+              "name": "keyword.control.include.hareparse"
             },
             "4": {
-              "name": "string.quoted.gram"
+              "name": "string.quoted.hareparse"
             }
           }
         }
@@ -64,11 +64,11 @@
       "patterns": [
         {
           "comment": "%token 的行内关键字。`include \"表.csv\"` 从 CSV 追加字面量别名（不是 Token 名，后面跟的字符串是表路径）；`alias \"显示名\"` 给 Token 一个显示名。两者都必须紧跟一个字符串，所以用前瞻限制，免得把规则里同名的非终结符也涂成关键字。",
-          "name": "keyword.control.include.gram",
+          "name": "keyword.control.include.hareparse",
           "match": "\\binclude\\b(?=\\s*=?\\s*[\"'])"
         },
         {
-          "name": "keyword.control.alias.gram",
+          "name": "keyword.control.alias.hareparse",
           "match": "\\balias\\b(?=\\s*[\"'])"
         }
       ]
@@ -76,12 +76,12 @@
     "comments": {
       "patterns": [
         {
-          "name": "comment.block.gram",
+          "name": "comment.block.hareparse",
           "begin": "/\\*",
           "end": "\\*/"
         },
         {
-          "name": "comment.line.double-slash.gram",
+          "name": "comment.line.double-slash.hareparse",
           "match": "//.*$"
         }
       ]
@@ -89,115 +89,115 @@
     "code-sections": {
       "patterns": [
         {
-          "name": "meta.section.c-block.gram",
+          "name": "meta.section.c-block.hareparse",
           "begin": "^(\\s*)(%\\{\\{)",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "(%\\}\\}%)",
           "endCaptures": {
             "1": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
         },
         {
-          "name": "meta.section.code.gram",
+          "name": "meta.section.code.hareparse",
           "begin": "^(\\s*)(%code)\\b",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "^(\\s*)(%endcode)\\b",
           "endCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
         },
         {
-          "name": "meta.section.postlex.gram",
+          "name": "meta.section.postlex.hareparse",
           "begin": "^(\\s*)(%postlex)\\b",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "^(\\s*)(%endpostlex)\\b",
           "endCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
         },
         {
-          "name": "meta.section.posttokens.gram",
+          "name": "meta.section.posttokens.hareparse",
           "begin": "^(\\s*)(%posttokens)\\b",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "^(\\s*)(%endposttokens)\\b",
           "endCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
         },
         {
-          "name": "meta.section.class-body.gram",
+          "name": "meta.section.class-body.hareparse",
           "begin": "^(\\s*)(%class_body)\\b",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "^(\\s*)(%endbody)\\b",
           "endCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
         },
         {
-          "name": "meta.section.epilogue.gram",
+          "name": "meta.section.epilogue.hareparse",
           "comment": "%epilogue：正文到下一个段标记（%main / %epilogue / %code / %class_body / %postlex / %posttokens）为止",
           "begin": "^(\\s*)(%epilogue)\\b",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "^(\\s*)(%(?:epilogue|main|code|class_body|postlex|posttokens))\\b",
           "endCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
         },
         {
-          "name": "meta.section.main.gram",
+          "name": "meta.section.main.hareparse",
           "comment": "%main：正文到下一个段标记为止（可以写多段，配合 %if）",
           "begin": "^(\\s*)(%main)\\b",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "end": "^(\\s*)(%(?:epilogue|main|code|class_body|postlex|posttokens))\\b",
           "endCaptures": {
             "2": {
-              "name": "keyword.control.directive.gram"
+              "name": "keyword.control.directive.hareparse"
             }
           },
           "contentName": "meta.embedded.block.gram-code"
@@ -207,7 +207,7 @@
     "action-bodies": {
       "patterns": [
         {
-          "name": "meta.action.gram",
+          "name": "meta.action.hareparse",
           "begin": "\\{",
           "end": "\\}",
           "contentName": "meta.embedded.action.gram-code"
@@ -217,12 +217,12 @@
     "strings": {
       "patterns": [
         {
-          "name": "string.quoted.double.gram",
+          "name": "string.quoted.double.hareparse",
           "begin": "\"",
           "end": "\"",
           "patterns": [
             {
-              "name": "constant.character.escape.gram",
+              "name": "constant.character.escape.hareparse",
               "match": "\\\\."
             }
           ]
@@ -234,12 +234,12 @@
         {
           "match": "^(\\s*)(%mode)(\\s+)(ll1|ll0|llk|lr0|slr|slrk|lalr|lalrk|lr1|lrk|ielr|glr|earley|cyk|dd|lex)\\b",
           "captures": {
-            "2": { "name": "keyword.control.directive.gram" },
-            "4": { "name": "constant.language.mode.gram" }
+            "2": { "name": "keyword.control.directive.hareparse" },
+            "4": { "name": "constant.language.mode.hareparse" }
           }
         },
         {
-          "name": "keyword.control.directive.gram",
+          "name": "keyword.control.directive.hareparse",
           "match": "%[A-Za-z_][A-Za-z0-9_]*"
         }
       ]
@@ -247,11 +247,11 @@
     "semantic-markers": {
       "patterns": [
         {
-          "name": "variable.language.semantic.gram",
+          "name": "variable.language.semantic.hareparse",
           "match": "\\$\\$|\\$[0-9]+|\\$[A-Za-z_][A-Za-z0-9_]*"
         },
         {
-          "name": "entity.name.type.member.gram",
+          "name": "entity.name.type.member.hareparse",
           "match": "<[A-Za-z_][A-Za-z0-9_]*>"
         }
       ]
@@ -259,11 +259,11 @@
     "symbols": {
       "patterns": [
         {
-          "name": "constant.other.token.gram",
+          "name": "constant.other.token.hareparse",
           "match": "\\b[A-Z][A-Z0-9_]*\\b"
         },
         {
-          "name": "entity.name.function.gram",
+          "name": "entity.name.function.hareparse",
           "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
         }
       ]
@@ -271,7 +271,7 @@
     "numbers": {
       "patterns": [
         {
-          "name": "constant.numeric.gram",
+          "name": "constant.numeric.hareparse",
           "match": "\\b\\d+(?:\\.\\d+)?\\b"
         }
       ]
@@ -279,15 +279,15 @@
     "punctuation": {
       "patterns": [
         {
-          "name": "keyword.operator.definition.gram",
+          "name": "keyword.operator.definition.hareparse",
           "match": "::=|:="
         },
         {
-          "name": "punctuation.separator.alternative.gram",
+          "name": "punctuation.separator.alternative.hareparse",
           "match": "\\|"
         },
         {
-          "name": "punctuation.terminator.gram",
+          "name": "punctuation.terminator.hareparse",
           "match": ";"
         }
       ]

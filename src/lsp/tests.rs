@@ -475,7 +475,7 @@ fn include_and_build_directives_are_known() {
 /// 用临时目录真实读写：include 是文件级的，绕开磁盘测不了。
 #[test]
 fn includes_are_credit_to_the_main_document() {
-    let base = std::env::temp_dir().join(format!("hareparse-lsp-include-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("HareParse-lsp-include-{}", std::process::id()));
     std::fs::create_dir_all(&base).expect("建临时目录失败");
     std::fs::write(
         base.join("base.gram"),
@@ -565,7 +565,7 @@ fn symbol_index_feeds_workspace_rename() {
     let mut server = Server::new();
     let text = "%token A \"a\"\n%start top\ntop := A;\n";
     let request = format!(
-        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"gram/symbolIndex\",\"params\":{{\"text\":\"{}\"}}}}",
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"hareparse/symbolIndex\",\"params\":{{\"text\":\"{}\"}}}}",
         text.replace('\n', "\\n").replace('"', "\\\"")
     );
     let response = server.handle_message(&request);

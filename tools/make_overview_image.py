@@ -422,7 +422,7 @@ def build() -> Canvas:
     # 编辑器
     c.text(x + 18, COL_TOP + 76, "编辑器（VS Code 插件）", f_ctitle, CTITLE)
     editors = (
-        ("GramEditor for VS Code", "零依赖，自带 .vsix 打包", "vscode/ · 接 library/lsp · 不需要 npm"),
+        ("HareParse 编辑器插件", "零依赖，自带 .vsix 打包", "vscode/ · 接 library/lsp · 不需要 npm"),
     )
     for i, (name, desc, note) in enumerate(editors):
         top = COL_TOP + 88 + i * 56

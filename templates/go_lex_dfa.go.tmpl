@@ -1,0 +1,108 @@
+{# 独立 DFA 词法器表（`%go_lexer dfa`）：字符类划分、每正则一张表、扫描器。
+   与 Rust / C++17 的 DFA 档共用生成期编译边界：只有已证明等价的 ASCII 子集
+   才走表，其余正则整份回退标准库 regexp（那种情况下不会渲染本模板）。
+   变量：class_count / class_map / has_regex / regexes / has_commits /
+         commits / commit_aliases / rows（kind / slot / type / order /
+         trans / accept）。
+   本模板自带行尾换行。 #}
+// sParserDfaClassCount 所有正则合起来的字符类数；转移表按它展平。
+const sParserDfaClassCount = {{ class_count }}
+
+// sParserDfaClassMap 字节 -> 字符类（DFA 档只编译 ASCII 等价子集）。
+var sParserDfaClassMap = []int32{
+{% for v in class_map %}{% if v.br %},
+	{% else %}{% if loop_first %}{% else %}, {% endif %}{% endif %}{{ v.value }}{% if loop_last %},{% endif %}{% endfor %}
+}
+{% if has_regex %}
+// sParserRegexTypes / sParserRegexOrders `%token regex` 的 Token 类型与声明序。
+var sParserRegexTypes = []int32{
+{% for r in regexes %}	{{ r.type }},
+{% endfor %}}
+var sParserRegexOrders = []int32{
+{% for r in regexes %}	{{ r.order }},
+{% endfor %}}
+{% endif %}{% if has_commits %}
+// `%commit` / `%trivia` 的类型 / 别名 / skip / 声明序。
+var sParserCommitTypes = []string{
+{% for c in commits %}	{{ c.type }},
+{% endfor %}}
+var sParserCommitSkips = []bool{
+{% for c in commits %}	{{ c.skip }},
+{% endfor %}}
+var sParserCommitOrders = []int32{
+{% for c in commits %}	{{ c.order }},
+{% endfor %}}
+
+// commitAlias `%commit` / `%trivia` 类型到显示别名的映射。
+func commitAlias(kind string) string {
+	switch kind {
+{% for a in commit_aliases %}	case {{ a.type }}:
+		return {{ a.alias }}
+{% endfor %}	}
+	return ""
+}
+{% endif %}
+// sParserDfaKinds / sParserDfaSlots：0 = %token regex，1 = %identifier，2 = %commit。
+var sParserDfaKinds = []int32{
+{% for dfa in rows %}	{{ dfa.kind }},
+{% endfor %}}
+var sParserDfaSlots = []int32{
+{% for dfa in rows %}	{{ dfa.slot }},
+{% endfor %}}
+
+// sParserDfaTrans / sParserDfaAccept：每条正则一张 DFA，按状态 × 字符类展平。
+var sParserDfaTrans = [][]int32{
+{% for dfa in rows %}	{
+{% for v in dfa.trans %}{% if v.br %},
+		{% else %}{% if loop_first %}{% else %}, {% endif %}{% endif %}{{ v.value }}{% if loop_last %},{% endif %}{% endfor %}
+	},
+{% endfor %}}
+var sParserDfaAccept = [][]byte{
+{% for dfa in rows %}	{
+{% for v in dfa.accept %}{% if v.br %},
+		{% else %}{% if loop_first %}{% else %}, {% endif %}{% endif %}{{ v.value }}{% if loop_last %},{% endif %}{% endfor %}
+	},
+{% endfor %}}
+
+// sParserLexDfaTable 按 (规则种类, 规则号) 取一张 DFA 的转移表与接受表。
+func sParserLexDfaTable(kind int32, slot int32) ([]int32, []byte) {
+	for index, itemKind := range sParserDfaKinds {
+		if itemKind == kind && sParserDfaSlots[index] == slot {
+			return sParserDfaTrans[index], sParserDfaAccept[index]
+		}
+	}
+	return nil, nil
+}
+
+// sParserLexDfaScan 从 start（UTF-8 字节偏移）起走一张 DFA，返回最长接受
+// 前缀的字符数（0 = 当前位置匹配不上）。DFA 档只处理 ASCII 等价子集，
+// 所以字节数就是字符数；这里仍按 rune 计数，和 regexp 那条路径口径一致。
+func sParserLexDfaScan(kind int32, slot int32, text string, start int) int {
+	trans, accept := sParserLexDfaTable(kind, slot)
+	if (len(trans) == 0) || (len(accept) == 0) || (start < 0) || (start > len(text)) {
+		return 0
+	}
+	state := 0
+	matchedBytes := 0
+	cursor := start
+	for cursor < len(text) {
+		cls := int(sParserDfaClassMap[int(text[cursor])])
+		index := state*sParserDfaClassCount + cls
+		if index >= len(trans) {
+			break
+		}
+		target := int(trans[index])
+		if target == 0 {
+			break
+		}
+		state = target
+		cursor++
+		if (state < len(accept)) && (accept[state] != 0) {
+			matchedBytes = cursor - start
+		}
+	}
+	if matchedBytes == 0 {
+		return 0
+	}
+	return len([]rune(text[start : start+matchedBytes]))
+}

@@ -161,9 +161,9 @@ C++17 产物的内存全部交给标准库：`std::string` / `std::string_view` 
 `%union` 的 `%destructor <成员>` 按成员登记清理代码（见 §9.1），后者是
 C 与 C++17 共用的写法。
 
-### 1.4 `#line`：报错指回 `.gram`
+### 1.4 `#line`：报错指回 文法文件
 
-产物里凡是**来自 `.gram` 的代码**都带一对 `#line`：
+产物里凡是**来自文法文件的代码**都带一对 `#line`：
 
 ```c
 #line 10 "example/calculator/calc.gram"
@@ -171,7 +171,7 @@ C 与 C++17 共用的写法。
 #line 511 "parser.c"
 ```
 
-所以 `gcc -std=c99 -c parser.c` 报错时会直接指向 `.gram` 的行号并回显那一行源码
+所以 `gcc -std=c99 -c parser.c` 报错时会直接指向文法文件的行号并回显那一行源码
 （C++17 下 `g++ -std=c++17 -c parser.cpp` 同理，恢复行指向 `parser.cpp` / `main.cpp`）。
 覆盖的位置：语义动作（`parser.c`）、`%code ... %endcode` 与 `%union`（`parser_user.h`）、
 `%epilogue`（`parser.c` 末尾）、`%main`（`main.c`）。
@@ -955,7 +955,7 @@ C 和 C++ `vm` 必须能通过共享编译器；原生扩展未识别时可以�
 `IndentationError`；行首空白之外的字符一个都不改。没有用户代码时不插这一段。
 
 每段正文前面还会贴一行 `# 语法文件 <文法文件> 行 <N>` 的**行标记**（Python 没有
-`#line`，只能用注释），指出这段代码来自 `.gram` 的哪一行；指向的行号与 C 目标的
+`#line`，只能用注释），指出这段代码来自文法文件的哪一行；指向的行号与 C 目标的
 `#line` 完全一致（动作 → 动作起始行，`%code` / `%epilogue` / `%main` → 正文第一行）。
 
 示例见 `example/directives/python_demo.gram`（动作里调用
@@ -1135,10 +1135,10 @@ C# 产物。
 ### 12.3 C# 产物的行标记
 
 C# 没有可移植的 `#line`（`#line` 只能改行号、不能指到别的文件），
-所以「来自 `.gram` 的代码段」前后各插一行注释：
+所以「来自文法文件的代码段」前后各插一行注释：
 
 ```csharp
-            // 在 example/calculator/calc.gram 的第 10 行
+            // 在 example/calculator/calc文法文件的第 10 行
             result.value = values[0] + values[2];
             // 继续 Parser.cs 的正文
 ```
@@ -1162,7 +1162,7 @@ C# 没有可移植的 `#line`（`#line` 只能改行号、不能指到别的文�
 
 | 文件 | 内容 |
 | --- | --- |
-| `<原文件名>.gram` | 输入的那份 `.gram`，**逐字节**导出（`%if` 没展开、注释与空行都在）；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram` |
+| `<原文件名>.gram` | 输入的那份 文法文件，**逐字节**导出（`%if` 没展开、注释与空行都在）；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram` |
 | `<文法名>.analysis.md` | 分析报告：源文法 / 导出文件 / 生成模式 + 冲突消解 + 未消解冲突 + `--report` 那份报告全文（`pl0.gram` → `pl0.analysis.md`） |
 | `RESULT.md` | 生成信息（源文法 / 导出文件 / 分析报告名 / 生成模式）+ 产物清单 + 「怎么用」 |
 | `%copy` 的文件 | 照旧原样拷进产物目录（没有的话就没有） |
@@ -1239,7 +1239,7 @@ Rust 的语义值在分析栈上**按值拷贝**，所以语义值类型要同�
 
 - **不支持 `%destructor`**：语义值按值拷贝、丢弃时由所有权自动回收，没有「丢弃时调
   清理代码」这一层；文法里写了会在生成期直接报错（`%lang rust` 或 `--lang rust`）。
-- **没有可移植的 `#line`**：报错只给 `src/parser.rs` 自己的行号，所以「来自 .gram 的
+- **没有可移植的 `#line`**：报错只给 `src/parser.rs` 自己的行号，所以「来自文法文件的
   代码段」前后各插一行注释——`// 在 <文法文件> 的第 <N> 行` 指明出处、
   `// 继续 parser.rs 的正文` 说明回到产物自己的正文。
 - 不做嵌套 `%union`、不做复杂类型跨语言映射。
@@ -1371,7 +1371,7 @@ if status == StatusOK {
 
 - **不支持 `%destructor`**：语义值由 GC 回收，没有「丢弃时调清理代码」这一层；
   文法里写了会在生成期直接报错（`%lang go` 或 `--lang go`）。
-- **没有可移植的 `#line`**：报错只给 `parser.go` 自己的行号，所以「来自 .gram 的
+- **没有可移植的 `#line`**：报错只给 `parser.go` 自己的行号，所以「来自文法文件的
   代码段」前后各插一行注释——`// 在 <文法文件> 的第 <N> 行` 指明出处、
   `// 继续 parser.go 的正文` 说明回到产物自己的正文（与 Rust 档同一套做法）。
 - `%code ... %endcode` 的正文插在 import 块之后，**正文里不要再写
