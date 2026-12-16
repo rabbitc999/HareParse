@@ -174,14 +174,10 @@
           "enum": [
             "c",
             "cpp17",
+            "cpp",
             "python",
-            "csharp",
             "rust",
-            "go",
-            "java",
-            "js",
-            "lepus",
-            "gram"
+            "report"
           ],
           "description": "「生成解析器」对话框里默认选中的目标语言。"
         },
@@ -247,14 +243,10 @@
                 "enum": [
                   "c",
                   "cpp17",
+                  "cpp",
                   "python",
-                  "csharp",
                   "rust",
-                  "go",
-                  "java",
-                  "js",
-                  "lepus",
-                  "gram"
+                  "report"
                 ]
               },
               "outputDir": {
@@ -266,13 +258,14 @@
               "incremental": {
                 "type": "boolean"
               },
-              "cppLexer": {
+              "lexer": {
                 "type": "string",
                 "enum": [
                   "std",
                   "dfa",
                   "vm"
-                ]
+                ],
+                "description": "词法引擎；命令行 --lexer。vm 只对 C++17 有效"
               },
               "strictRegex": {
                 "type": "boolean"

@@ -99,7 +99,7 @@ fn main() {
     request.lex_spec = Some(&lex_spec);
     request.user_code = config.user_code.clone();
     request.cpp_namespace = config.cpp_namespace.clone();
-    request.cpp_lexer = config.cpp_lexer.clone();
+    request.lexer = config.lexer.clone();
     request.snake_case = config.snake_case;
     request.value_type = config.value_type.as_deref();
     if config.has_union {

@@ -23,25 +23,25 @@
 
 ```sh
 # 1. 最小示例：读 core/example/minimal.quad → 优化 → ARM 汇编 → 模拟执行
-cargo run --manifest-path library/transfer-rust/Cargo.toml
+cargo run --manifest-path library/transfer/Cargo.toml
 
 # 2. 示例集运行器：跑 core/example/*.quad，逐个比对文件里的 # 期望
-cargo run --manifest-path library/transfer-rust/Cargo.toml --bin quad-transfer-suite
+cargo run --manifest-path library/transfer/Cargo.toml --bin quad-transfer-suite
 
 # 3. 移位 / 按位运算单文件自检
-cargo run --manifest-path library/transfer-rust/Cargo.toml --bin quad-transfer-operators
+cargo run --manifest-path library/transfer/Cargo.toml --bin quad-transfer-operators
 ```
 
 两个运行器都能带一个可选参数覆盖示例来源（目录或单个 `.quad`）：
 
 ```sh
-cargo run --manifest-path library/transfer-rust/Cargo.toml --bin quad-transfer-suite -- \
-    library/transfer/core/example/06_muldiv.quad
+cargo run --manifest-path library/transfer/Cargo.toml --bin quad-transfer-suite -- \
+    library/transfer/example/06_muldiv.quad
 ```
 
-编译产物：在 crate 目录里跑（`cd library/transfer-rust && cargo run`）时按
+编译产物：在 crate 目录里跑（`cd library/transfer && cargo run`）时按
 `.cargo/config.toml` 落到仓库的 `build/transfer/rust/`；从仓库根用
-`--manifest-path` 跑时 cargo 读不到这份配置，落在 `library/transfer-rust/target/`。
+`--manifest-path` 跑时 cargo 读不到这份配置，落在 `library/transfer/target/`。
 两者都在 `.gitignore` 范围内。
 
 ## 自检结果（实测）
@@ -71,7 +71,7 @@ Rust 版**没有 `#[test]` 单元测试**，自检就是上面这个示例集运
 | 没做 | 原因 |
 | --- | --- |
 | `# 期望错误:` 负例校验 | Rust 版只把该字段读进 `QuadFile`，不做比对（C++ 版会校验）；这类示例在自检里按负例跳过 |
-| SSA、寄存器分配、数据流分模块、`t1t` 命令行 | 那些是 C++ `library/transfer` 里 `ssa/` / `regalloc/` / `dataflow/` 几块的事，本 crate 只到「四元式 core」这一层 |
+| SSA、寄存器分配、数据流分模块、`t1t` 命令行 | 那些是 C++ `原 C++ 四元式库（已删除）` 里 `ssa/` / `regalloc/` / `dataflow/` 几块的事，本 crate 只到「四元式 core」这一层 |
 
 ## 目录与模块
 
@@ -157,7 +157,7 @@ arr_1 offset=0 size=32 stride=8 type=array<i32>{count=4;align=2;label=numbers}
 
 - 装载接口：`load_data_bin(path)`（字节）、`load_data_layout(path)`（符号）、
   `load_data_area(&mut config, bin, layout)`（一次装两样）。
-- 报错文案与 `library/stackvm` 的 `ADDR` / `LOADAT` / `STOREAT` 对齐：没装数据区报
+- 报错文案与 `原 C++ 栈机（已删除）` 的 `ADDR` / `LOADAT` / `STOREAT` 对齐：没装数据区报
   `没有加载数据区，无法取符号地址 / 按地址取值 / 按地址写值`；符号不在布局表里报
   `数据区里没有符号：x`；越界报 `数据区越界读/写：地址 N`。
 - 生成的目标汇编里对应一段 `.dataarea`：
@@ -218,7 +218,7 @@ feature.div=off                      # 单独关掉某一族
 | `Target::I8086` | `AX` / `BX` / `CX` | `DX` / `AX` | `MOV`（`[name]` 内存操作数） |
 | `Target::Arm` | `r0` / `r1` / `r2` | `r12` / `r14` | `LDRSH` / `STRH` / `MOV ... #imm` |
 
-现成配置样例在 `library/transfer/core/example/`：`arm32.ini`、`mips32.ini`、
+现成配置样例在 `library/transfer/example/`：`arm32.ini`、`mips32.ini`、
 `mips16.ini`、`x86_16.ini`、`no_muldiv.ini`（关掉乘除，看 `RCALL` 回退）、
 `no_data.ini`（关掉数据区指令族）、`mini_machine.ini`。用 `# 配置: xxx.ini`
 挂在 `.quad` 文件头上，或直接调 `load_config_file`。
@@ -269,11 +269,11 @@ render_output(execution) -> String             // 数值输出渲染成一行文
 
 ## 怎么加一份示例
 
-在 `library/transfer/core/example/` 里放一个 `NN_xxx.quad`，头部写 `# 名称:` 与
+在 `library/transfer/example/` 里放一个 `NN_xxx.quad`，头部写 `# 名称:` 与
 `# 期望:`（有文本输出再写 `# 期望文本:`，要换机器写 `# 配置:`），然后跑
 
 ```sh
-cargo run --manifest-path library/transfer-rust/Cargo.toml --bin quad-transfer-suite
+cargo run --manifest-path library/transfer/Cargo.toml --bin quad-transfer-suite
 ```
 
 通过 / 失败会逐条打印；`Err` 收尾（有失败时退出码非 0）。注意负例（`# 期望错误:`）

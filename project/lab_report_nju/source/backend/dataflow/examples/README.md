@@ -1,6 +1,6 @@
 # 示例
 
-> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `t1t check` 读取；下面的历史命令仅说明原实验格式。
+> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `check` 子命令读取。
 
 
 | 文件 | 用途 |
@@ -13,18 +13,9 @@
 
 ## 跑一遍
 
-```text
-make -C library/transfer/dataflow                 # 构建 build/dataflow/dataflow
-build/dataflow/dataflow --mode=summary  library/transfer/dataflow/examples/01_diamond.df
-build/dataflow/dataflow --analysis=live   --mode=sets    library/transfer/dataflow/examples/02_loop.df
-build/dataflow/dataflow --analysis=avail  --mode=mermaid library/transfer/dataflow/examples/03_avail.df
-build/dataflow/dataflow --mode=check      library/transfer/dataflow/examples/04_memory.df
-
-# 求解器参数对照（种子策略 / 取块顺序）
-build/dataflow/dataflow --analysis=reach --mode=summary --seed=all --order=lifo \
-    library/transfer/dataflow/examples/02_loop.df
-
-make -C library/transfer/dataflow check           # 单元测试 + 5 个示例 + 四段打印
+```sh
+cargo test --manifest-path project/lab_report_nju/source/backend/Cargo.toml
+cargo run --quiet --manifest-path project/lab_report_nju/source/backend/Cargo.toml -- check
 ```
 
 ## 文件里的元信息

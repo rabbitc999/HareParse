@@ -1,6 +1,6 @@
-//! 最小示例：读 core/example/minimal.quad -> 优化 -> 生成 ARM 风格汇编 -> 模拟执行。
+//! 最小示例：读 ../core/example/minimal.quad -> 优化 -> 生成 ARM 风格汇编 -> 模拟执行。
 //!
-//! 运行：`cargo run --manifest-path library/transfer-rust/Cargo.toml`
+//! 运行：`cargo run --manifest-path project/lab_report_nju/source/backend/core-rust/Cargo.toml`
 
 use quad_transfer::{
     analyze, default_config, display_value, generate, load_quad_file, optimize_detailed, simulate,
@@ -9,7 +9,7 @@ use quad_transfer::{
 
 fn main() -> Result<(), String> {
     let default_path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../transfer/core/example/minimal.quad");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/example/minimal.quad");
     let path = std::env::args()
         .nth(1)
         .map(std::path::PathBuf::from)

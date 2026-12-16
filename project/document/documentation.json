@@ -2,7 +2,7 @@
   "values": {
     "build_entry": "build.sh",
     "build_driver": "build-all.sh",
-    "build_scope": "HareParse、库和示例工程（Lepus、MetroLang、RustView 已拆分为独立仓库）",
+    "build_scope": "HareParse、库和示例工程",
     "test_policy": "不运行测试",
     "excluded_scope": "上述独立仓库不在统一构建清单中",
     "build_command": "sh build.sh",

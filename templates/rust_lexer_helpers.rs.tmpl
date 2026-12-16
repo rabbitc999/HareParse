@@ -1,4 +1,4 @@
-{# `dfa` 为真（%rust_lexer dfa 且全部兼容）时不生成 regex crate 相关函数，
+{# `dfa` 为真（%lexer dfa 且全部兼容）时不生成 regex crate 相关函数，
    扫描交给 rust_lex_dfa_scan.rs 的 lex_dfa_scan；否则生成 regex 版。 #}
 {% if dfa %}{% else %}/// 编译一条词法正则（`%token regex` / `%identifier` / `%commit`）。
 ///

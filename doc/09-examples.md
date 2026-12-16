@@ -4,7 +4,6 @@
 
 `example/` 下共 52 个文法，按主题分入子目录（`calculator/`、`data-formats/`、
 `language-subsets/`、`pl0/`、`mini-lang/`、`english/`、`glr/`、`chart/`、
-`recovery/`、`modes/`、`lexer/`、`directives/`、`regex/`、`lepus/`，每个目录
 带一份 README.md 说明文件表与运行方式），逐个生成 + 编译一遍就能挡住大部分
 回归——按 [`example/manifest.tsv`](../example/manifest.tsv) 逐行「生成 → 该档编译 → 喂
 固定输入 → 比对 `example/<主题>/<名字>.expected`」一遍（两侧都做 CRLF → LF 归一化）。
@@ -12,10 +11,7 @@
 自己那半（前端、分析、发射）由 `cargo test` 覆盖。
 它们同时也是文法写法的“活文档”：
 大多数示例用规则 `|` 分支写法。按 `manifest.tsv` 的覆盖是：C **37** 份、
-C++17 **45** 份、Python **20** 份、C# **18** 份、Rust **17** 份、Go **16** 份，
-六个完整后端合计 **153** 个（文法, 语言）组合；加上 Java / JS 的 DD、Earley、CYK
-样例后，全表共 **157** 个组合。GLR 例子列 C++17 / Python / C# / Rust / Go，
-Earley / CYK 也覆盖 Go；其余语言限制与固定输入以 manifest 为准。
+C++17 / Python / Rust 若干份；GLR 例子列 C++17 / Python / Rust，
 
 ## 1. 表达式、分支与 LR 基础
 
@@ -47,14 +43,13 @@ Earley / CYK 也覆盖 Go；其余语言限制与固定输入以 manifest 为准
 | `ielr_demo.gram` | IELR | `%value_type int` | 经典非 LALR 文法（def/param_spec/return_spec），演示 IELR 状态拆分 |
 | `ielr_split.gram` | IELR | `%value_type int` | 非 LALR 文法，需要两个独立拆分 |
 | `lrk_demo.gram` | （不写 `%mode`） | `%tree` | LR(k) / LALR(k) 对照：对任何 k 都不是 LALR(k) 的经典例子 |
-| `c89_subset.gram` | LALR | 兜底 `int` | C89 子集，`%tree`，规模最大的示例；见 [Lepus 复测结果](23-lepus-backend.md#c89-子集验证) |
 
 ## 4. 词法与文本容器
 
 | 文法 | 模式 | 语义值类型 | 关键特性 |
 | --- | --- | --- | --- |
 | `lex_demo.gram` | LALR | `%value_type double` | `%token regex`、`%identifier`、关键字、用户变量表 |
-| `lexer_only.gram` | `%mode lex` | 无（只出词法器） | 一条产生式都没有也能导出；六档都支持 |
+| `lexer_only.gram` | `%mode lex` | 无（只出词法器） | 一条产生式都没有也能导出；四档都支持 |
 | `commit_demo.gram` | SLR | 兜底 `int`（`%tree`） | `%commit` / `%trivia` 的块注释 / 行注释 / 缺省类型 / `skip` 五种写法 |
 | `alias_demo.gram` | `%mode lex` | 无（只出词法器） | Token、正则 Token、`%identifier`、`%commit` 和 `%trivia` 的别名示例 |
 | `token_dict_demo.gram` | （不写 `%mode`） | `%union`（`%tree`） | `%token NAME include "csv"`：字面量别名放 CSV，只追加不新建；带 `<ival>` 成员、未导入的对照行、第 3/4 列噪音都在示例里 |
@@ -80,14 +75,9 @@ Earley / CYK 也覆盖 Go；其余语言限制与固定输入以 manifest 为准
 
 | 文法 | 模式 | 语义值类型 | 关键特性 |
 | --- | --- | --- | --- |
-| `glr_dangling_else.gram` | GLR | `%tree` | 悬垂 else 的经典二义性：GSS 把两种解释都列出来（cpp17 / python / csharp / rust / go 五档） |
-| `english-clauses.gram` | GLR | `%tree` | 英语句法中的介词短语附着与从句；`the man saw the girl with the telescope` 得到两棵树（cpp17 / python / csharp / rust / go 五档） |
-| `english-syntax.gram` | Earley / CYK | `%tree` | 主谓宾、定语、状语、主宾补语、祈使句、虚拟条件与 wish、关系/宾语/状语从句；默认 Earley，`--mode cyk` 切换；介词短语附着保留两棵树（cpp17 / python / csharp / rust） |
 | `glr_expr.gram` | GLR | 兜底 `int` | 二义表达式：同一次解析拿到多个结果 |
 | `glr_recovery.gram` | GLR | 兜底 `int` | GLR 的死路恢复（吞 Token） |
-| `chart_nullable.gram` | Earley / CYK | `%tree` | 可空前缀、空句、单元规则、长右部与左递归；默认 Earley，`--mode cyk` 切换（cpp17 / python / csharp / rust） |
-| `chart_value_csharp.gram` | Earley / CYK | `%value_type int` | C# 语义动作在两条歧义路径上分别得到 14 与 20 |
-| `dd_expr.gram` | 递归下降 `dd` | `%tree` | 右递归、不建表：按产生式声明顺序逐条试、失败回退输入位置，只保留第 1 条匹配路径（**六档全支持**） |
+| `dd_expr.gram` | 递归下降 `dd` | `%tree` | 右递归、不建表：按产生式声明顺序逐条试、失败回退输入位置，只保留第 1 条匹配路径（**四档全支持**） |
 
 `english-syntax.gram` 是受控英语片段，不检查主谓一致、时态搭配或语义选择。
 运行 `python tests/english_syntax.py --langs python,cpp17,rust` 可验证肯定/否定句式、
@@ -113,8 +103,6 @@ Earley / CYK 也覆盖 Go；其余语言限制与固定输入以 manifest 为准
 | `python_demo.gram` | LALR | 任意 Python 对象 | `%class PyCalc` + Python 动作，只出 Python 产物 |
 
 生成任意一个（默认 C++17 产物，加 `--lang c` 切回 C99，加 `--lang python`
-换成免编译的 Python 产物，加 `--lang csharp` 换成 `dotnet build` 直接编译的
-C# 产物，加 `--lang rust` 换成 `cargo build` 的 Cargo 工程，加 `--lang gram`
 则只要文法与分析报告）：
 
 ```sh

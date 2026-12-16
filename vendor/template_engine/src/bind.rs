@@ -44,7 +44,7 @@
 //! [`Value`] 本身、`Vec<T>`、`&[T]`、`[T; N]`、`Option<T>`、以及任何实现了 [`Encode`]
 //! 的模型类都直接能填——`Vec<模型>` 会变成数组，模型会变成对象。
 //!
-//! 同一个结构体可以既实现本 crate 的 `Encode`、又实现别的投射（例如 `library/json`
+//! 同一个结构体可以既实现本 crate 的 `Encode`、又实现别的投射（例如 `原 C++ JSON 库（已删除）`
 //! 那套 JSON 绑定），两份互不干扰。
 
 use crate::value::Value;

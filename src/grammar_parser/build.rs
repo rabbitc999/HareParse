@@ -280,9 +280,6 @@ impl GramParser {
             "%prefix" => self.parse_prefix_directive(),
             "%naming_style" => self.parse_naming_style_directive(),
             "%lexer" => self.parse_lexer_directive(),
-            "%cpp_lexer" => self.parse_cpp_lexer_directive(),
-            "%rust_lexer" => self.parse_rust_lexer_directive(),
-            "%go_lexer" => self.parse_go_lexer_directive(),
             "%runtime" => self.parse_runtime_directive(),
             "%value_type" => self.parse_value_type_directive(),
             "%sync" => self.parse_sync_directive(),
@@ -530,13 +527,6 @@ impl GramParser {
                 );
                 return None;
             }
-            if self.lang_declared && self.lang == "go" {
-                self.fail(
-                    "%lang go 不支持 %destructor：Go 的语义值由 GC 回收，没有「丢弃时调清理代码」这一层".to_string(),
-                    line,
-                );
-                return None;
-            }
             if self.mode_declared && is_glr_mode(&self.mode) {
                 self.fail(
                     format!(
@@ -747,13 +737,8 @@ impl GramParser {
         config.c_prefix = self.c_prefix.clone();
         config.c_prefix_explicit = self.c_prefix_declared;
         config.snake_case = self.snake_case.unwrap_or(false);
+        config.lexer = self.lexer.clone();
         config.lexer_declared = self.lexer_declared;
-        config.cpp_lexer = self.cpp_lexer.clone();
-        config.cpp_lexer_declared = self.cpp_lexer_declared;
-        config.rust_lexer = self.rust_lexer.clone();
-        config.rust_lexer_declared = self.rust_lexer_declared;
-        config.go_lexer = self.go_lexer.clone();
-        config.go_lexer_declared = self.go_lexer_declared;
         for part in &self.user_code_parts {
             config.user_code.push_str(part);
         }

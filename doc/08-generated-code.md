@@ -6,8 +6,7 @@ Earley/CYK 共用 GLR 实验入口，不代表实现了增量图表算法；纯�
 
 ## 1. 产物清单
 
-C99 产物（`--lang c`）默认 10 个文件（C++17 产物的清单见 §1.1，Python 产物见
-§10，C# 产物见 §12，Rust 产物见 §14，Go 产物见 §15）：
+C99 产物（`--lang c`）默认 10 个文件（C++17 / Python / Rust 产物的清单见 §1.1）:
 
 | 文件 | 内容 |
 | --- | --- |
@@ -29,10 +28,8 @@ C99 产物（`--lang c`）默认 10 个文件（C++17 产物的清单见 §1.1�
 
 | 段 | 落点 | 备注 |
 | --- | --- | --- |
-| `%epilogue` | `parser.c` 末尾（C++17 是 `parser.cpp` 末尾，在命名空间之外，正文前补一行 `using namespace`；Python 是 `parser.py` 末尾；Rust 是 `src/parser.rs` 末尾；Go 是 `parser.go` 末尾） | 不新增文件；能直接用 `parser_user.h` 里的声明，也能按 C99 名字调生成器产出的函数（C++17 靠兼容层，见 §1.2；Python 与解析器类同模块） |
-| `%main` | `main.c` 正文（C++17 是 `main.cpp`；Python 是 `main.py` 的演示体；C# 是 `Program.cs` 里入口类的成员；Rust 是 `src/main.rs` 的演示体；Go 是 `main.go` 的演示体） | 外壳（`stdio` / `string` / `parser.h`；Python 是头注释 + `import parser` + 类名别名；C# 是文件头注释 + `namespace` + 入口类声明）仍是模板；产物清单不变 |
 
-### 1.1 目标语言：C++17（缺省）/ C99 / Python / C# / Rust / Go
+### 1.1 目标语言：C++17（缺省）/ C99 / Python / Rust
 
 缺省目标是 C++17，产物是**另一套后端**（`src/code_gen_cpp17.rs` +
 `templates/cpp17_*`）生成的，不是对 C 产物做文本改写：
@@ -64,31 +61,17 @@ C++17 专有的东西时可以在文法里写 `%cpp_only`：再配 `--lang c` �
 `%namespace` 这些 C 专属写法**不支持**（写了在生成期直接报错），类名用
 `%class` / `--class` 改。
 
-`--lang csharp` 是第四种：`src/code_gen_csharp.rs` + `templates/csharp_*` 生成
-`Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`——API 见 §12。这一档的
-语义值是「`%value_type` 原样填 / `%union` → 带成员字段的 `ParserValue` 类 /
-都不写 → `object`」三态；`%package` / `%import` / `%class_body` 三个指令
-对这一档生效。报错定位不用 `#line`，改成五处成对的注释行（§12.3）。
-
-`--lang rust` 是第五种：`src/code_gen_rust.rs` + `templates/rust_*` 生成
+`--lang rust` 是第四种：`src/code_gen_rust.rs` + `templates/rust_*` 生成
 Cargo 工程（`Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`）——API、
 产物清单与「语义值必须满足 `Copy + Default + Debug`」这条硬约束见
 [`13-languages-and-products.md`](13-languages-and-products.md#rust-产物--lang-rust)。
-`%package`（crate 名）/ `%import`（`use`）/ `%class_body` / `%rust_lexer` 同样生效，
+`%package`（crate 名）/ `%import`（`use`）/ `%class_body` / `%lexer` 同样生效，
 **`%destructor` 不支持**（靠所有权回收，写了在生成期直接报错）。公开 API 返回
 `ParseResult<T>`（`Result<T, ParserFailure>`），产物里没有 `panic!` / `unwrap()` /
 `expect()`。词法正则缺省用 Rust **官方的 `regex` crate**（`Cargo.toml` 里一条
-`regex = "1"`，`src/parser.rs` 顶部 `use regex::Regex;`）；`%rust_lexer dfa` /
-`--rust-lexer dfa` 时改用生成期 DFA 表、去掉 `regex` 依赖（不兼容的正则整份回退）——
-见 §14.4。
-
-`--lang go` 是第六种：`src/code_gen_go.rs` + `templates/go_*` 生成一个
-Go 模块（`go.mod` + `parser.go` / `token.go` / `main.go`）——API、产物清单与
-「`%union` 成员照 C 的声明写」这条口径见 §15。
-`%package`（module path）/ `%import`（import 块）/ `%class_body`（一组
-`func (p *Parser) …` 方法）同样生效，**`%destructor` 不支持**（由 GC 回收，写了在
-生成期直接报错）；词法正则用 Go **标准库的 `regexp`**（没有第三方依赖），产物里没有
-DFA 表——见 §15.5。
+`regex = "1"`，`src/parser.rs` 顶部 `use regex::Regex;`）；`%lexer dfa` /
+`--lexer dfa` 时改用生成期 DFA 表、去掉 `regex` 依赖（不兼容的正则整份回退）——
+见 §12.4。
 
 ### 1.2 C++17 公开 API（Qt 风格）
 
@@ -197,17 +180,16 @@ C 与 C++17 共用的写法。
 
 错误消息里的行列号现在也是一份**结构化数据**：解析器暴露当前 lookahead 的位置，
 语法树节点带上自己覆盖文本的起点，IDE / AST / 错误报告不用再去 Parse 消息文本。
-六档（C99 / C++17 / Python / C# / Rust / Go）都支持：
+四档（C99 / C++17 / Python / Rust）都支持：
 
 | 目标语言 | 位置类型 | 解析器 API | Token 字段 | 树节点字段 |
 | --- | --- | --- | --- | --- |
 | C99 | `ParserLocation { int line; int column; int offset; }` | `Parser_CurrentLocation()` | `ParserToken_T::line / column / offset` | `Parser_TreeGetLocation(node)` |
 | C++17 | `ParserLocation { int line; int column; int offset; }` | `Engine::currentLocation()` | `Token::line / column / offset` | `Tree::location()` |
 | Python | `ParserLocation`（namedtuple：`line` / `column` / `offset`） | `engine.current_location()` | `token.line / column / offset` | `Tree.location` |
-| C# | `Parser.Location`（`readonly struct`） | `engine.CurrentLocation` | `Token.line / column / offset` | `Tree.Location` |
 | Rust | `ParserLocation { line / column / offset }`（`u32`） | `engine.current_location()` | `Token.line / column / offset` | `Tree::location()` |
 
-约定（六档统一）：
+约定（四档统一）：
 
 - **行 / 列都是 1 起**；`offset` 是从输入开头算起的 **UTF-8 字节偏移**（0 起）。
   非 ASCII 输入下「列」是字符数（Python）还是字节数（C++17）沿用各自词法器
@@ -256,11 +238,11 @@ at = engine.current_location()  # 当前 lookahead
 相等。`example/data-formats/json.gram` 是现成的 `%tree` 例子（用 `--lang cpp17` / `--lang python`
 生成后按上面的片段取节点位置即可）。
 
-### 1.6 错误消息格式（六档统一）
+### 1.6 错误消息格式（四档统一）
 
 语法错误的说明不再只是「分析表没有匹配项」这类笼统说法：**说出这里期望什么、
-实际遇到了什么**。六档（C99 / C++17 / Python / C# / Rust / Go）都覆盖，
-同一份文法 + 同一输入下，**六档产物的
+实际遇到了什么**。四档（C99 / C++17 / Python / Rust）都覆盖，
+同一份文法 + 同一输入下，**四档产物的
 `message`、错误码、行列号逐字一致**：
 
 | 情况 | `message` | 例子 |
@@ -280,7 +262,7 @@ at = engine.current_location()  # 当前 lookahead
   `PARSER_MAX_EXPECTED` / `_MAX_EXPECTED` / `MAX_EXPECTED`（8）个 +
   `expectedTotal` 总数，给调用方自己排版。
 - 期望集为空时用「该状态下无可用产生式 / 动作」兜底（生成期按模式写进产物常量：
-  C `PARSER_EXPECTED_FALLBACK`、C++17 `kExpectedFallback`、Python / C# / Rust / Go
+  C `PARSER_EXPECTED_FALLBACK`、C++17 `kExpectedFallback`、Python / Rust
   `_EXPECTED_FALLBACK` / `sParserExpectedFallback`）。
 - **错误码**沿用细分码：期望集非空时 EOF 报 `PARSER_ERR_UNEXPECTED_EOF` /
   `Status::ErrUnexpectedEof` / `STATUS_ERR_UNEXPECTED_EOF`（-27），其余是
@@ -300,7 +282,7 @@ at = engine.current_location()  # 当前 lookahead
   超出按字段容量截断；其余五档的字符串不截断。典型消息（4 个期望 Token）
   在缺省值下都不会被截断。
 
-实跑对照（`example/pl0/pl0.gram`，`%mode lalr` + `%tree`，六档同文案）：
+实跑对照（`example/pl0/pl0.gram`，`%mode lalr` + `%tree`，四档同文案）：
 
 ```text
 $ printf 'x := (1 + 2 .' | ./parser_demo
@@ -346,10 +328,9 @@ HareParse example/calculator/calc.gram --out-dir out --report calc-report.txt   
 ```
 
 报告内容随 `--mode` 变化（换模式再生成一次就是另一套分析，产生式 / FIRST /
-FOLLOW / 状态机 / 冲突各不相同）。六档代码后端里，C99 / C++17 / Python 的
-`RESULT.md` 走模板，C# / Rust / Go 是另一套实现，但 `--full-report` 在六档上都
-会把这一节附在末尾；`--lang gram` 那一档导出的 `<文法名>.analysis.md` **本身就是
-报告**（见 §13），不受这个开关影响；`java` / `js` 两个窄后端不写 `RESULT.md`。
+FOLLOW / 状态机 / 冲突各不相同）。四档代码后端里，C99 / C++17 / Python 的
+`RESULT.md` 走模板，Rust 是另一套实现，但 `--full-report` 在四档上都
+会把这一节附在末尾；`--lang report` 那一档导出的 `<文法名>.analysis.md` **本身就是
 
 ## 2. 解析入口（C99 产物）
 
@@ -528,8 +509,7 @@ uint32_t Parser_LexDfaMatch(const ParserLexDfa_T *pDfa, const char *pText);
 ```
 
 别名只用于名称表和诊断，不改变 Token 数值、语法符号或 commit 元素里的原始
-`type`/`kind`。C99/C++17 生成两列静态表（原名、别名），Python / C# / Rust / Go
-生成名称到别名的映射（Go 是 `TOKEN_ALIASES`，`TokenName` 命中时显示
+`type`/`kind`。C99/C++17 生成两列静态表（原名、别名），Python / Rust
 `NAME(别名)`）；`token_name` 等诊断在有别名时显示
 `STRING(字符串)`，没有别名时只显示 `STRING`。`%define NAME "..." alias "..."`
 与 `%token` 使用同一规则。
@@ -554,7 +534,6 @@ uint32_t Parser_LexDfaMatch(const ParserLexDfa_T *pDfa, const char *pText);
 message}`；demo 程序会把它打印成
 `解析失败: code=-21 line=1 column=5 message=...`。
 
-错误码不因目标语言而变：C# 侧是同名常量的
 `STATUS_ERR_EXPECTED` / `STATUS_ERR_UNEXPECTED_EOF` / `STATUS_ERR_LEX_UNTERMINATED` /
 `STATUS_ERR_LEX_CHAR`，Python 是
 `STATUS_ERR_*`——取值与上表一一对应，见 §1.6。
@@ -963,7 +942,7 @@ C 和 C++ `vm` 必须能通过共享编译器；原生扩展未识别时可以�
 
 ## 11. 词法模式（`%mode lex`）的产物形态
 
-`%mode lex` 六种目标语言都支持，产物里**都没有解析器**：
+`%mode lex` 四种目标语言都支持，产物里**都没有解析器**：
 
 | 目标 | 文件 | 内容 |
 | --- | --- | --- |
@@ -974,17 +953,15 @@ C 和 C++ `vm` 必须能通过共享编译器；原生扩展未识别时可以�
 | C++17 | `lexer.hpp` / `lexer.cpp` | 同一个公开面：`TokenType` / `Token` / `Error` / `Engine::tokenize` |
 | C++17 | `main.cpp` | 同样的 CLI（`liblexer.a` + `lexer_demo`） |
 | Python | `parser.py` / `main.py` | 词法器类 + `tokenize(text)`（返回 `(状态码, Token 列表)`）/ 同样的 CLI |
-| C# | `Parser.cs` / `Token.cs` / `Program.cs` | 同左（`List<Token>`） |
 | Rust | `src/parser.rs` / `src/token.rs` / `src/main.rs` | 词法器 + `engine.tokenize(text)` → `ParseResult<Vec<Token>>` / 同样的 CLI |
-| 六档 | `Makefile` / `CMakeLists.txt` / `parser.csproj` / `Cargo.toml` | C / C++17 用 Makefile / CMake（`liblexer.a` + `lexer_demo`），C# 用 `dotnet build`，Rust 用 `cargo build`（缺省带官方 `regex` 依赖；`%rust_lexer dfa` 时无第三方依赖），Python 不需要 |
-| 六档 | `RESULT.md` | 产物清单 + Token 表 |
+| 构建脚本 | `Makefile` / `CMakeLists.txt` / `Cargo.toml` | C / C++17 用 Makefile / CMake（`liblexer.a` + `lexer_demo`），Rust 用 `cargo build`（缺省带官方 `regex` 依赖；`%lexer dfa` 时无第三方依赖），Python 不需要 |
+| 全部 | `RESULT.md` | 产物清单 + Token 表 |
 | C / C++17 | `parser_user.h` | 有 `%code ... %endcode` / `%union` 时才生成 |
 
 **不生成解析器**：C 没有 `parser.h` / `parser.c` / `parser_table.c`（也就没有
 `Parser_Run` / `Parser_RunText`），C++17 没有 `parser.hpp` / `parser.cpp`，
-Python 的 `parser.py` 里没有分析表 / 分析栈 / `run_text`，C# 的
-`Parser.cs` 里没有分析表 / 分析栈 / `runText`，Rust / Go 的 `parser` 模块里
-只有词法器与 `tokenize` / `Tokenize`。
+Python 的 `parser.py` 里没有分析表 / 分析栈 / `run_text`，Rust 的 `parser`
+模块里只有词法器与 `tokenize`。
 
 公开 API（`lexer.h`）：
 
@@ -1051,137 +1028,7 @@ for token in tokens:
 模块里没有 `Tree` / `parse_tree` / `run_text`；错误在 `lexer.errors`（`ParserError`
 列表）与 `last_error` 里，细分码与 C / C++17 一致。
 
-## 12. C# 产物（`--lang csharp`）
-
-产物：`Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` / `RESULT.md`。
-词法模式同样是这几个文件，只是 `Parser.cs` 里只有词法器与 `tokenize`。
-
-### 12.1 公开 API
-
-公开 API 的类型名首字母大写、方法名与 C++17 / Python 一致：
-
-```sh
-dotnet build
-printf '1+2*3' | dotnet run
-```
-
-```csharp
-Parser engine = new Parser();
-int status = engine.runText("1+2*3");
-if (status == Parser.STATUS_OK) {
-    System.Console.WriteLine(engine.result());
-} else {
-    System.Console.WriteLine(engine.lastError());
-}
-
-Parser.Tree tree = engine.parseTree("1+2*3");     // %tree 时
-int glrStatus = engine.runGlrTree("2+3*4");       // glr / earley / cyk + %tree
-for (int i = 0; i < engine.glrResultCount(); i++)
-    engine.glrTree(i).print();
-List<Token> tokens = new List<Token>();
-engine.tokenize("a + 12", tokens);                // %mode lex 时
-```
-
-- 类型名：`Parser` / `Token` / `Parser.Tree` / `Parser.ParserError`；入口类按
-  C# 惯例叫 `Program`（C# 不允许成员名与类名相同，`Main.cs` 这个名字不可行）；
-- `Parser.ParserError`：`code` / `line` / `column` / `message`（`ToString()` 出
-  「第 N 行第 M 列：…」）/ `tokenType` / `tokenText` / `state` / `expected`；
-- `Parser.Tree`：字段 `name` / `text` / `children`，方法 `childCount()` /
-  `child(i)` / `addChild(node)` / `print()`；
-- `Token`：`type` / `text` / `value` / `line` / `column` / `offset`，静态
-  `Token.tokenName(type)` / `Token.tokenText(token)`；
-- 语义动作里的 `yyerrok` / `yyclearin` 翻译成 `yyErrOk()` / `yyClearIn()`；
-  `$line` / `$column` / `$token` / `$code` / `$message` 翻译成
-  `currentLine()` / `currentColumn()` / `currentTokenText()` /
-  `lastErrorCode()` / `lastErrorMessage()`；
-- `%package NAME` 生成文件级 `namespace NAME;`，`%import NAME` 生成
-  `using NAME;`（`using` 一律排在 namespace 之前，这是 C# 的语法要求）；
-- 目标框架是 `net8.0`（生成目录里的 `parser.csproj` 可直接改；模板侧的值写在
-  `templates/csharp_csproj.xml.tmpl`，模板是纯静态的，没有占位符），只用标准库。
-- `glr` 使用 `Dictionary<int, int>` 按输入位置与状态索引图结构栈；`earley` / `cyk`
-  先判定原文法 / CNF 能否接受，再重建原产生式的所有语义结果或语法树。
-  `runGlr` / `runGlrTree` 返回状态码，`glrResultCount` 与 `glrResult(i)` / `glrTree(i)`
-  读取各条路径；不支持 `error` 产生式、`%destructor`，图表模式也不支持 `%sync`。
-
-### 12.2 词法：固定字面量 + .NET 正则
-
-C# 产物的词法器**不使用生成器自带的 DFA**，而是把正则原样交给 .NET 自带的
-`System.Text.RegularExpressions.Regex`——`Parser.cs` 的静态字段里各构造一次
-（`using System.Text.RegularExpressions;` 由生成器按「产物里有词法器」自动补上）：
-
-| 文法里的声明 | `Parser.cs` 里的表 |
-| --- | --- |
-| `%token regex NAME "正则"` | `_REGEX_RE_LIST`（配上 `_REGEX_TYPES` / `_REGEX_ORDERS`） |
-| `%identifier "正则"` | `_IDENTIFIER_RE`（没写时是 `null`，退回内建的标识符规则） |
-| `%commit` / `%trivia "模式"` | `_COMMIT_RE_LIST`（配上 `_COMMIT_TYPES` / `_COMMIT_SKIPS` / `_COMMIT_ORDERS`） |
-
-匹配顺序与其它目标一致：内建字符串 → 固定字面量与上面的正则一起**取最长**，
-同长度时字面量优先、再按声明序；`%commit` 命中的片段不进语法层。
-
-两个实现细节：
-
-- `Regex.Match(text, start)` 是**从 start 往后找**、并不锚定在 start 上，
-  所以 `_lexRegexMatch()` 还要求 `Match.Index == start`，语义才和原来的 DFA 一致；
-- 最长匹配靠 `Regex` 的贪婪语义（与 Python 产物同一套口径），
-  见 §10.4 里那两条「`\b` 的含义不同」「分支长度不同的正则按分支顺序取匹配」，
-  C# 同样适用（Rust 也是这样，见 §14.4）。`05-grammar.md` 里记的那个
-  「`(A|B)*` + 否定类永不匹配」的 DFA 构造坑**在 C# 产物上也不存在**。
-
-生成期校验与 Python 档同一套口径（见 §10.4 末段）：文法加载时用
-`src/regex_dfa.rs` 验一遍，**只有 C99 把不通过当硬错误**；C# 产物把正则原样交给
-.NET 的 `Regex`，自带编译器认不下时只打警告就照常生成。校验出来的 DFA 不再写进
-C# 产物。
-
-### 12.3 C# 产物的行标记
-
-C# 没有可移植的 `#line`（`#line` 只能改行号、不能指到别的文件），
-所以「来自文法文件的代码段」前后各插一行注释：
-
-```csharp
-            // 在 example/calculator/calc文法文件的第 10 行
-            result.value = values[0] + values[2];
-            // 继续 Parser.cs 的正文
-```
-
-| 内容 | 落点 | 前向注释指向 | 与 C 的 `#line` |
-| --- | --- | --- | --- |
-| 语义动作 | `Parser.cs` 的动作分支 | 动作 `{` 那一行 | 行号完全一致 |
-| `%code ... %endcode` | 文件级用户代码区 | 正文第一行 | 一致 |
-| `%class_body` 正文 | 解析器类内部 | `%class_body` 的下一行 | 一致 |
-| `%epilogue` 正文 | 产物文件末尾 | `%epilogue` 的下一行 | 一致 |
-| `%main` 正文 | `Program.cs` | `%main` 的下一行 | 一致 |
-
-后向注释是 `// 继续 <产物文件> 的正文`；注释行尾照样换行、缩进跟着所在块走，
-不影响编译。它只是给人看的导航：C# 的编译报错仍然指产物
-自己的行号。
-
-## 13. 文法导出（`--lang gram`）
-
-这一档不生成代码，也没有可调用的 API：产物目录里只有文法原文件、它的分析报告
-与 `RESULT.md`。
-
-| 文件 | 内容 |
-| --- | --- |
-| `<原文件名>.gram` | 输入的那份 文法文件，**逐字节**导出（`%if` 没展开、注释与空行都在）；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram` |
-| `<文法名>.analysis.md` | 分析报告：源文法 / 导出文件 / 生成模式 + 冲突消解 + 未消解冲突 + `--report` 那份报告全文（`pl0.gram` → `pl0.analysis.md`） |
-| `RESULT.md` | 生成信息（源文法 / 导出文件 / 分析报告名 / 生成模式）+ 产物清单 + 「怎么用」 |
-| `%copy` 的文件 | 照旧原样拷进产物目录（没有的话就没有） |
-
-写成一行就是：
-
-```sh
-HareParse example/pl0/pl0.gram --out-dir out --lang gram     # 只要文法 + 报告
-ls out                       # pl0.gram  pl0.analysis.md  RESULT.md
-```
-
-`<文法名>.analysis.md` 的正文与 `--report FILE` 写出来的是同一份（冲突 /
-未消解冲突 / 文法分析报告），所以**不需要**再单独存一份 `--report`；`--mode` 换成 `lalr` /
-`ll1` / `lex` 就是另一套分析（`lex` 下没有分析表，报告里是词法一节 +
-Token 表）。`%namespace` / `%class` / `%package` / `%import` / `%class_body` /
-`%destructor` / `%cpp_only` 在这一档都只提示一句并忽略——不生成代码，它们没有
-落点。详见 [`07-codegen.md`](07-codegen.md) §13。
-
-## 14. Rust 产物（`--lang rust`）
+## 12. Rust 产物（`--lang rust`）
 
 产物是一个 **Cargo 工程**：`Cargo.toml` + `src/parser.rs`（词法器 + 分析表 + 运行时
 + 公开 API）+ `src/token.rs`（Token 类型常量 + 词法单元）+ `src/main.rs`（演示入口）
@@ -1204,7 +1051,7 @@ match engine.run_text("1+2*3")
 **分析表、语义值计算全用标准库**：分析表写成
 `static _ACTION: &[&[i32]]` 这样的数组常量，运行时只做查表。
 
-### 14.1 语义值：按值拷贝
+### 12.1 语义值：按值拷贝
 
 Rust 的语义值在分析栈上**按值拷贝**，所以语义值类型要同时满足
 `Copy + Default + Debug`：
@@ -1220,14 +1067,14 @@ Rust 的语义值在分析栈上**按值拷贝**，所以语义值类型要同�
 `String` / `Vec<T>` / `Box<T>` 这类**非 `Copy`** 类型不适用（编译期会报
 `the trait bound ... Copy ... is not satisfied`）。
 
-### 14.2 语义动作与方言
+### 12.2 语义动作与方言
 
 动作按 Rust 表达式翻译（`ActionTranslator` 的 `rustStyle`）：
 
 | 写法 | 展开成 |
 | --- | --- |
 | `$$` | `result.value`（写了 `%union` 时是 `result.value.<成员>`） |
-| `$1` | LR 归约 `values[0]`、LL 展开 `values[1]`（与 Python / C# 一致） |
+| `$1` | LR 归约 `values[0]`、LL 展开 `values[1]`（与 Python 一致） |
 | `yyerrok` / `yyclearin` | `self.yy_err_ok();` / `self.yy_clearin();` |
 | `$line` / `$column` / `$token` / `$code` / `$message` | `self.current_line()` / `self.current_column()` / `self.current_token_text()` / `self.last_error_code()` / `self.last_error_message()` |
 | `int32(x)` 这类类型构造 | `((x) as i32)`（Rust 没有 C 风格强制转换） |
@@ -1235,7 +1082,7 @@ Rust 的语义值在分析栈上**按值拷贝**，所以语义值类型要同�
 语句带分号，动作代码就写在 `impl Parser` 里（所以 `%class_body` 的正文插成一段
 `impl Parser { … }`，`%package` 变成 `Cargo.toml` 里的 crate 名、`%import` 变成 `use`）。
 
-### 14.3 边界
+### 12.3 边界
 
 - **不支持 `%destructor`**：语义值按值拷贝、丢弃时由所有权自动回收，没有「丢弃时调
   清理代码」这一层；文法里写了会在生成期直接报错（`%lang rust` 或 `--lang rust`）。
@@ -1244,7 +1091,7 @@ Rust 的语义值在分析栈上**按值拷贝**，所以语义值类型要同�
   `// 继续 parser.rs 的正文` 说明回到产物自己的正文。
 - 不做嵌套 `%union`、不做复杂类型跨语言映射。
 
-### 14.4 词法：固定字面量 + 官方 `regex`
+### 12.4 词法：固定字面量 + 官方 `regex`
 
 Rust 产物的词法器**不使用生成器自带的 DFA**，而是把正则原样交给 Rust 官方的
 [`regex`](https://docs.rs/regex) crate（`Cargo.toml` 里 `regex = "1"`，
@@ -1267,7 +1114,7 @@ Rust 产物的词法器**不使用生成器自带的 DFA**，而是把正则原�
 - `Regex::find_at(text, start)` 是**从 start 往后找**、并不锚定在 start 上，所以
   `lex_regex_match()` 还要求 `m.start() == start`，而且返回的是**字符数**（`regex`
   按字节定位，词法表按 `Vec<char>` 下标走）——语义才和原来的 DFA 一致。
-  最长匹配靠 `regex` 的贪婪语义（与 C++17 / Python / C# 同一套口径），§10.4 里那两条
+  最长匹配靠 `regex` 的贪婪语义（与 C++17 / Python 同一套口径），§10.4 里那两条
   「`\b` 的含义不同」「分支长度不同的正则按分支顺序取匹配」对 Rust 同样适用，
   `05-grammar.md` 里记的那个 DFA 构造坑**在 Rust 产物上也不存在**。
 
@@ -1281,157 +1128,13 @@ Rust 产物的词法器**不使用生成器自带的 DFA**，而是把正则原�
 > 需要 Rust 1.70+（`std::sync::OnceLock` 的稳定版本），并且 `regex` 是**唯一的
 > 第三方依赖**——第一次 `cargo build` 要联网，之后可以 `cargo build --offline`。
 
-### 14.5 生成器实现上的一条硬规矩
+### 12.5 生成器实现上的一条硬规矩
 
 `src/code_gen_rust.rs` 是**「产物文本一律进模板」的样板**：全文没有 `replaceAll`，
 也没有一处 `out += "…"` 拼产物，C++ 侧只做「算表 / 算标志位 / 转义字符串字面量」；
 文案与排版（含表格的分隔符与缩进、多行正文的缩进）全部由 46 份
 `templates/rust_*.tmpl` 说了算。
 
-## 15. Go 产物（`--lang go`）
-
-产物是一个 **Go 模块**：`go.mod` + `parser.go`（词法器 + 分析表 + 运行时 + 公开 API）
-+ `token.go`（Token 类型常量 + 词法单元）+ `main.go`（演示入口）+ `RESULT.md`。
-三个 `.go` 文件都是 `package main`（同一个包，互相直接用对方的符号）；词法模式同样
-是这几个文件，只是 `parser.go` 里只有词法器与 `Tokenize`。
-
-```sh
-go build
-printf '1+2*3' | go run .     # 演示程序从标准输入读一行
-```
-
-```go
-engine := NewParser()
-status := engine.RunText("1+2*3")
-if status == StatusOK {
-	fmt.Println(engine.Result())
-} else {
-	fmt.Println(engine.LastError())
-}
-```
-
-**只用标准库，没有第三方依赖**：分析表写成 `var sParserAction = [][]int32{…}` 这样的
-包级数组，运行时只做查表；内部辅助符号统一带 `sParser` 前缀，对外 API 用导出的 Go
-写法（`Parser` / `Token` / `NewParser` / `RunText` / `Result`）。
-
-| 文件 | 内容 |
-| --- | --- |
-| `go.mod` | `module <path>` + `go 1.21`；module path 来自 `%package`（缺省 `parserdemo`） |
-| `parser.go` | 状态码、容量常量、Token 表、分析表、`Parser` 与全部方法、词法器、`parser.go` 末尾追加 `%epilogue` |
-| `token.go` | `TOKEN_<名字>` 常量、`TOKEN_NAMES`、`TOKEN_ALIASES`、`Token` 与它的构造函数 / `TokenName` / `TokenText` |
-| `main.go` | 入口：内建 demo main（读标准输入一行）或 `%main` 正文（正文自带 `import`） |
-| `RESULT.md` | 生成信息、产物清单、位置信息与 `%commit` 表、编译说明 |
-
-### 15.1 公开 API
-
-| 内容 | 写法 |
-| --- | --- |
-| 状态码 | `StatusOK`(0) / `StatusErrStack`(-20) / `StatusErrSyntax`(-21) / `StatusErrLexer`(-22) / `StatusErrExpected`(-26) / `StatusErrUnexpectedEOF`(-27) / `StatusErrLexUnterminated`(-28) / `StatusErrLexChar`(-29)…（数值与其它档一致），取名字用 `StatusName(status)` |
-| 构造与入口 | `NewParser()`；`RunText(text string) int32`、`Run(tokens []Token) int32`、`ParseTree(text string) *Tree`（只建树、不跑动作） |
-| 结果与错误 | `Result()`、`Errors() []*ParserError`、`LastError() *ParserError`（`ParserError` 实现 `error` 接口，文本是「第 N 行第 M 列：…」） |
-| 位置与 `%commit` | `CurrentLocation() ParserLocation`、`Commits() []ParserCommit` |
-| Token | `Token{Type int32; Text string; Value <语义值类型>; Line, Column, Offset int32}`、`TokenName(kind)`、`TokenText(item)` |
-| 词法模式 | `Tokenize(text string) (int32, []Token)`（与其它档一致，末尾带一个 `TOKEN_END`） |
-
-`Parser` 同一个实例可以连续解析多次：每次 `RunText` / `Run` / `ParseTree` 都会先清空
-上一次的错误表与结果。
-
-### 15.2 语义值：按值拷贝
-
-| 写法 | 产物里的类型 |
-| --- | --- |
-| 都没写 | `int64`（数字 Token 给整数，其它 Token 给零值） |
-| `%value_type T` | `T`（原样填进产物，要能零值初始化、能赋值） |
-| `%union { int64 ival; }` | `type ParserValue struct { ival int64 }` |
-
-**成员照 C 的声明写**（`int64 ival;`），生成器拼成 Go 的字段写法（`ival int64`）
-——这一点与 C / C# 一致，Rust 档才是 `ival: i32` 那种写法。语义值在分析栈上按值
-拷贝，`int64` 这类标量、`ParserValue` 这类结构体、切片 / map 这类引用类型都能用
-（引用类型拷贝的是引用，动作里要注意多个槽位共享同一份底层数据的情况）。
-
-词素→语义值的转换集中在生成出来的两个函数里：`valueFromText(kind, text)` 与
-`valueFromNumber(number float64, isFloat bool)`。
-
-### 15.3 语义动作与方言
-
-动作按 Go 表达式翻译（`ActionTranslator` 的 `goStyle`）：
-
-| 写法 | 展开成 |
-| --- | --- |
-| `$$` | `result.value`（写了 `%union` 时是 `result.value.<成员>`） |
-| `$1` | LR 归约 `values[0]`、LL 展开 `values[1]`（与 Python / C# / Rust 一致） |
-| `yyerrok` / `yyclearin` | `p.YyErrOk()` / `p.YyClearIn()`（动作代码写在 `*Parser` 的方法里，接收者固定叫 `p`） |
-| `$line` / `$column` / `$token` / `$code` / `$message` | `p.CurrentLine()` / `p.CurrentColumn()` / `p.CurrentTokenText()` / `p.LastErrorCode()` / `p.LastErrorMessage()` |
-| `int32(x)` 这类类型构造 | `int32((x))`（Go 的转换是函数式写法） |
-
-语句带分号；`%package` 变成 `go.mod` 的 module path、`%import` 进 import 块、
-`%class_body` 的正文贴成一组 `func (p *Parser) …` 方法（Go 没有 class 这一层）。
-
-### 15.4 边界
-
-- **不支持 `%destructor`**：语义值由 GC 回收，没有「丢弃时调清理代码」这一层；
-  文法里写了会在生成期直接报错（`%lang go` 或 `--lang go`）。
-- **没有可移植的 `#line`**：报错只给 `parser.go` 自己的行号，所以「来自文法文件的
-  代码段」前后各插一行注释——`// 在 <文法文件> 的第 <N> 行` 指明出处、
-  `// 继续 parser.go 的正文` 说明回到产物自己的正文（与 Rust 档同一套做法）。
-- `%code ... %endcode` 的正文插在 import 块之后，**正文里不要再写
-  `import`**（要加包请用 `%import`）；`%main` 的正文要自带 `import` 与 `func main()`
-  （外壳只给文件头注释与 `package main`）。
-- `%import` 的名字里可以用 `::` 当路径分隔符（归一成 `/`），与标准库重复的包会被
-  跳过（Go 里重复 import 同一个包是编译错误）；不做嵌套 `%union`、不做复杂类型
-  跨语言映射。
-
-### 15.5 词法：固定字面量 + 标准库 `regexp`
-
-Go 产物的词法器**不使用生成器自带的 DFA**，而是把正则原样交给 Go 标准库的
-[`regexp`](https://pkg.go.dev/regexp)（RE2 实现，`regexp.MustCompile` 在包级变量初始化
-时各编译一遍）：
-
-| 文法里的声明 | `parser.go` 里的表 |
-| --- | --- |
-| `%token regex NAME "正则"` | `sParserRegexRes`（`[]*regexp.Regexp`，配 `sParserRegexTypes` / `sParserRegexOrders`） |
-| `%identifier "正则"` | `sParserIdentifierRe`（没写时不生成，退回内建的标识符规则） |
-| `%commit` / `%trivia "模式"` | `sParserCommitRes`，配 `sParserCommitTypes` / `sParserCommitSkips` / `sParserCommitOrders` |
-
-匹配顺序与其它目标一致：内建字符串 → 固定字面量与上面的正则一起**取最长**，同长度
-时字面量优先、再按声明序；`%commit` 命中的片段不进语法层（`skip` / `%trivia` 命中
-即丢，其余按出现顺序进 `Commits()`）。
-
-两个实现细节：
-
-- `regexp` 的 `FindStringIndex` 是**从起点往后找**、并不锚定，所以
-  `sParserLexRegexMatch()` 还要求命中真的从起点开始；返回的是**字符数**（`regexp`
-  按字节定位，词法表按 `[]rune` 下标走）——语义才和原来的 DFA 一致。最长匹配靠
-  `regexp` 的贪婪语义，§10.4 里那两条「`\b` 的含义不同」「分支长度不同的正则按分支
-  顺序取匹配」对 Go 同样适用。
-- 有正则时才 import `regexp`（Go 对「imported and not used」是硬错误），所以
-  「没写任何正则」的产物里既没有正则表、也没有 `regexp` 这一行。
-
-生成期校验与 Python / Rust 档同一套口径（见 §10.4 末段）：文法加载时用
-`src/regex_dfa.rs` 验一遍，**只有 C99 把不通过当硬错误**；Go 产物把正则原样交给
-`regexp`，自带编译器认不下时只打警告就照常生成。
-
-### 15.6 生成器实现
-
-`src/code_gen_go.rs` 与 Rust 档同一套做法：全文没有 `replaceAll`、没有 `out += "…"`
-拼产物，产物片段一律走模板渲染（生成器只做「算表 / 算标志位 / 转义字符串字面量」）；
-文案与排版全部由 53 份 `templates/go_*.tmpl` 说了算。
-
 ### C++17 LR 归约行号钩子
 
-在用户头中定义 `PARSER_USER_REDUCTION_LINE(line)`，C++17 LR 驱动会按需编译符号起始行栈，并在语义动作之前调用该宏。非空产生式使用第一个右部符号的起始行，空产生式使用当前 token 行；未定义宏时不增加位置栈开销。Lepus 用它给语法节点登记预处理后的行号，再通过预处理来源映射还原原始文件和行。该钩子用于普通 LR 文本分析，LL/GLR 和增量检查点的来源持久化不在此接口范围内。
-
-## Lepus 生成产物与 API
-
-`--lang lepus` 生成 `parser.lep`，使用 `lepus run parser.lep` 运行，或使用 `lepus build parser.lep --out parser` 生成原生程序。可用 `%main` 替换默认入口。公开复合类型采用大驼峰，函数、方法和字段采用小驼峰。
-
-| 接口 | 返回与约定 |
-| --- | --- |
-| `Parser::tokenize(String)` | 返回 `ParserLexResult`，包含 `ok`、`tokens`、`comments`、`message`、`offset`。成功时 Token 序列以 END 结尾。纯词法模式也提供此接口 |
-| `Parser::runText(String)` | 分词并解析，返回 `ParserResult`。启用 `%posttokens` 时，在分词成功后、解析前处理整批 Token |
-| `Parser::runTokens(List<ParserToken>)` | 直接解析调用方提供的 Token 序列。调用方负责语义值与末尾唯一的 END |
-| `Parser::tokenKind(String)` / `Parser::tokenName(int64)` | 查询 Token 编号或名称。未知名称返回 `-1`，无效编号返回空串 |
-
-`ParserToken` 提供 `kind`、`text`、`offset`、`value`。Token、注释和诊断的 `offset` 均为从 0 起的 UTF-8 字节偏移。`ParserResult` 提供 `ok`、`value`、`tree`、`message`、`offset`、`comments`。在 GLR、Earley 和 CYK 中，`alternatives` 保存成功派生，`value` 和 `tree` 对应首项，`truncated` 表示路径受到栈深度限制。
-
-参见[Lepus 后端手册](23-lepus-backend.md)。
+在用户头中定义 `PARSER_USER_REDUCTION_LINE(line)`，C++17 LR 驱动会按需编译符号起始行栈，并在语义动作之前调用该宏。非空产生式使用第一个右部符号的起始行，空产生式使用当前 token 行；未定义宏时不增加位置栈开销。该钩子用于普通 LR 文本分析，LL/GLR 和增量检查点的来源持久化不在此接口范围内。

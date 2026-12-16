@@ -908,7 +908,7 @@ pub fn simulate_streams(
                 need(1)?;
             }
             // ---- 数据区三件套：地址是数据区里的字节偏移，读写都是 8 字节小端 ----
-            // 与 library/stackvm 的 ADDR / LOADAT / STOREAT 同一套语义与报错文案。
+            // 与原 C++ 栈机（已删除）的 ADDR / LOADAT / STOREAT 同一套语义与报错文案。
             "ADDR" => {
                 need(2)?;
                 if !machine.data_area_loaded {

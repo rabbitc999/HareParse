@@ -210,7 +210,6 @@ README 分别生成和运行。总入口见 [`project/README.md`](../project/REA
 | [`pl0-ir/`](../project/pl0-ir/README.md) | 完整前端的写法：LALR + 语义动作直接产中间代码（三元式 / 四元式）、作用域与符号表、`%trivia` 注释、`#line` 定位 |
 | [`mini-basic/`](../project/mini-basic/README.md) | 单遍编译 + 栈式虚拟机：`%left` / `%right` / `%prec` 消解表达式二义、mid-rule action 记循环起点、`$line` 报错定位 |
 | [`pl0-super/`](../project/pl0-super/README.md) | 同一门语言的两套前端：生成器出的 LALR(1) 与手写递归下降；**不建 IR**，简化代码直接出目标机汇编 |
-| [`bigint-calc/`](../project/bigint-calc/README.md) | **大整数计算器**：语义值直接是 `library/big_number` 的 `BigInt`（`%value_type bigint::BigInt`），`2^10000` / `5000!`（16326 位）/ 4000 位字面量都是普通输入；用 `%token regex` 覆盖内建 NUMBER 绕开 int32 / double 的限制 |
 
 ### Python 工程
 

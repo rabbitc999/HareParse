@@ -52,10 +52,8 @@ struct CommandLine {
     cpp_namespace: Option<String>,
     /// 命令行 C 符号前缀（`--prefix`）
     c_prefix: Option<String>,
-    /// 命令行 C++17 词法引擎（`--cpp-lexer`）
-    cpp_lexer: Option<String>,
-    /// 命令行 Rust 词法引擎（`--rust-lexer`）
-    rust_lexer: Option<String>,
+    /// 命令行统一词法引擎（`--lexer`）
+    lexer: Option<String>,
     /// 命令行解析器类名（`--class`）
     python_class: Option<String>,
     /// 教学模式（`--teach` / `--no-teach`）
@@ -110,8 +108,7 @@ impl Default for CommandLine {
             lang: None,
             cpp_namespace: None,
             c_prefix: None,
-            cpp_lexer: None,
-            rust_lexer: None,
+            lexer: None,
             python_class: None,
             teach: None,
             mermaid: None,
@@ -353,30 +350,18 @@ fn parse_arguments(arguments: &[String]) -> Option<CommandLine> {
                 return None;
             }
             parsed.snake_case = Some(value == "snake_case");
-        } else if arg.starts_with("--cpp-lexer") {
+        } else if arg == "--lexer" || arg.starts_with("--lexer=") {
             let value = take_value(&arg, arguments, &mut index);
             if value != "std" && value != "dfa" && value != "vm" {
                 write_stderr(&format!(
                     "{}{}{}",
-                    i18n::text("错误：--cpp-lexer 只接受 std、dfa 或 vm，实际得到 '"),
+                    i18n::text("错误：--lexer 只接受 std、dfa 或 vm，实际得到 '"),
                     value,
                     "'\n"
                 ));
                 return None;
             }
-            parsed.cpp_lexer = Some(value);
-        } else if arg.starts_with("--rust-lexer") {
-            let value = take_value(&arg, arguments, &mut index);
-            if value != "std" && value != "dfa" {
-                write_stderr(&format!(
-                    "{}{}{}",
-                    i18n::text("错误：--rust-lexer 只接受 std 或 dfa，实际得到 '"),
-                    value,
-                    "'\n"
-                ));
-                return None;
-            }
-            parsed.rust_lexer = Some(value);
+            parsed.lexer = Some(value);
         } else if arg.starts_with("--prefix") {
             let name = take_value(&arg, arguments, &mut index);
             if !name.is_empty() && !crate::grammar_parser::is_valid_c_prefix_name(&name) {
@@ -1008,25 +993,28 @@ pub fn run() -> i32 {
     if let Some(requested) = options.lang.as_ref() {
         lang = requested.clone();
     }
+    // `cpp` 是 `cpp17` 的简写，文法与命令行写法都归一到 cpp17。
+    if lang == "cpp" {
+        lang = "cpp17".to_string();
+    }
     if !matches!(
         lang.as_str(),
-        "c" | "cpp17" | "python" | "csharp" | "rust" | "go" | "java" | "js" | "lepus" | "gram"
+        "c" | "cpp17" | "python" | "rust" | "report"
     ) {
         write_stderr(&format!(
             "{}{}{}",
             i18n::text("错误：未知的目标语言 "),
             lang,
-            i18n::text(
-                "（只支持 c / cpp17 / python / csharp / rust / go / java / js / lepus / \
-                 gram）\n"
-            )
+            i18n::text("（只支持 c / cpp17 / cpp / python / rust / report）\n")
         ));
         return 2;
     }
+    // `--lang report`：只写分析报告与 RESULT.md，不生成任何语言代码。
+    let report_target = lang == "report";
     // C 与显式 vm 必须能编译共享正则；原生路径保留诊断提醒
     if !config.regex_diagnostics.is_empty() {
-        let cpp_lexer = options.cpp_lexer.clone().unwrap_or_else(|| config.cpp_lexer.clone());
-        if !options.check && (lang == "c" || (lang == "cpp17" && cpp_lexer == "vm")) {
+        let lexer = options.lexer.clone().unwrap_or_else(|| config.lexer.clone());
+        if !options.check && (lang == "c" || (lang == "cpp17" && lexer == "vm")) {
             print_error(&config.regex_diagnostics[0]);
             return 1;
         }
@@ -1051,16 +1039,13 @@ pub fn run() -> i32 {
             text.push_str(&lang);
             text.push_str(i18n::text(
                 " 的产物把正则原样交给该语言自带的正则库（C++ 的 std::regex / Python 的 \
-                 re / C# 的 Regex / Rust 的 regex / Java 的 Pattern / JS 的 RegExp），\n      \
-                 它不认识不等于目标语言不认——若你对该语言的正则语法十分了解、确认这条\
-                 正则没问题，可以忽略本警告。\n",
+                 re / Rust 的 regex），\n      它不认识不等于目标语言不认——若你对该语言的\
+                 正则语法十分了解、确认这条正则没问题，可以忽略本警告。\n",
             ));
             write_stderr(&text);
         }
     }
-    // `--lang gram`：只导出「文法原文件 + 分析报告」，没有解析器 / 词法器代码
-    let gram_target = lang == "gram";
-    if config.cpp_only && lang != "cpp17" && !gram_target {
+    if config.cpp_only && lang != "cpp17" && !report_target {
         let failure = Error::new(
             format!(
                 "{}{}{}",
@@ -1075,12 +1060,11 @@ pub fn run() -> i32 {
         print_error(&failure);
         return 1;
     }
-    if config.cpp_only && gram_target {
+    if config.cpp_only && report_target {
         write_stderr(i18n::text(
-            "提示：%cpp_only 约束的是代码生成，--lang gram 只导出文法与分析报告，已忽略\n",
+            "提示：%cpp_only 约束的是代码生成，--lang report 只导出分析报告，已忽略\n",
         ));
     }
-
     // Python 产物没有 C 系列的语义值模型：这些写法一律直接报错
     if lang == "python" {
         let reject = i18n::text("Python 产物不支持 ");
@@ -1138,7 +1122,7 @@ pub fn run() -> i32 {
         .python_class
         .clone()
         .unwrap_or_else(|| config.python_class.clone());
-    if lang != "python" && !gram_target && !python_class.is_empty() {
+    if lang != "python" && !report_target && !python_class.is_empty() {
         print_error(&Error::new(
             format!(
                 "{}{}{}",
@@ -1153,18 +1137,17 @@ pub fn run() -> i32 {
         ));
         return 1;
     }
-    if gram_target && !python_class.is_empty() {
+    if report_target && !python_class.is_empty() {
         write_stderr(&format!(
             "{}{}{}",
             i18n::text("提示：解析器类名（%class / --class "),
             python_class,
-            i18n::text("）只对 Python 产物有效，--lang gram 下已忽略\n")
+            i18n::text("）只对 Python 产物有效，--lang report 下已忽略\n")
         ));
     }
-
-    // `%package` / `%import` / `%class_body` 是 csharp / rust / go 专属指令
+    // `%package` / `%import` / `%class_body` 是 Rust 专属指令
     {
-        let package_like = matches!(lang.as_str(), "csharp" | "rust" | "go");
+        let package_like = lang == "rust";
         let mut ignored = String::new();
         if config.package_declared {
             ignored.push_str("%package");
@@ -1182,12 +1165,12 @@ pub fn run() -> i32 {
                 "{}{}{}{}{}",
                 i18n::text("提示："),
                 ignored,
-                i18n::text(" 只对 --lang csharp / rust / go 有意义，"),
+                i18n::text(" 只对 --lang rust 有意义，"),
                 lang,
                 i18n::text(" 下已忽略\n")
             ));
         }
-        if (package_like || gram_target) && !name_space.is_empty() {
+        if (package_like || report_target) && !name_space.is_empty() {
             write_stderr(&format!(
                 "{}{}{}{}{}",
                 i18n::text("提示：命名空间（%namespace / --namespace "),
@@ -1197,33 +1180,25 @@ pub fn run() -> i32 {
                 i18n::text(" 下已忽略（请改用 %package）\n")
             ));
         }
-        // %destructor 靠 C 的「手工释放」语义：C# / Rust 没有落点
+        // %destructor 靠 C 的「手工释放」语义：Rust 没有落点
         if package_like && !config.destructors.is_empty() {
-            let tail = if lang == "rust" {
-                i18n::text(
-                    " 的语义值按值拷贝、由所有权回收，不需要手工释放（这条边界写在 \
-                     README 与 doc/07-codegen.md 里）",
-                )
-            } else {
-                i18n::text(
-                    " 的语义值靠 GC 回收，不需要手工释放（这条边界写在 README 与 \
-                     doc/07-codegen.md 里）",
-                )
-            };
             print_error(&Error::new(
                 format!(
                     "{}{}{}",
                     i18n::text("%destructor 只对 C / C++17 产物有效："),
                     lang,
-                    tail
+                    i18n::text(
+                        " 的语义值按值拷贝、由所有权回收，不需要手工释放（这条边界写在 \
+                         README 与 doc/07-codegen.md 里）"
+                    )
                 ),
                 0,
             ));
             return 1;
         }
-        if gram_target && !config.destructors.is_empty() {
+        if report_target && !config.destructors.is_empty() {
             write_stderr(i18n::text(
-                "提示：%destructor 只对 C / C++17 产物有效，--lang gram 下已忽略\n",
+                "提示：%destructor 只对 C / C++17 产物有效，--lang report 下已忽略\n",
             ));
         }
     }
@@ -1280,11 +1255,7 @@ pub fn run() -> i32 {
                 &mode,
                 lookahead_k,
                 teach,
-                if lang == "java" || lang == "js" {
-                    "narrow"
-                } else {
-                    "wide"
-                },
+                "wide",
                 &build,
             );
             if !options.rebuild {
@@ -1307,12 +1278,7 @@ pub fn run() -> i32 {
         if is_lex_mode(&mode) {
             report_progress(1, "prepare", "准备词法器生成");
             // 词法模式没有分析层：不建表、不算 FIRST/FOLLOW、不做冲突检查
-            report = if gram_target {
-                "词法模式（%mode lex）：只做词法分析（Token 表 / 最长匹配），不生成解析器\n"
-            } else {
-                "词法模式（%mode lex）：只导出词法器，不生成解析器\n"
-            }
-            .to_string();
+            report = "词法模式（%mode lex）：只导出词法器，不生成解析器\n".to_string();
         } else {
             report_progress(1, "analysis", "分析文法");
             match analysis::analyze(&grammar, &tokens, &mode, Some(&priority), teach, lookahead_k)
@@ -1345,15 +1311,9 @@ pub fn run() -> i32 {
                             }
                         ));
                     }
-                    if lang == "java" || lang == "js" {
-                        report.push_str(
-                            "[结果] Earley 图表保留第一棵派生树；窄后端不执行语义动作\n",
-                        );
-                    } else {
-                        report.push_str(
-                            "[结果] 图表判定后复用 GLR 运行时重建歧义树与执行原语义动作\n",
-                        );
-                    }
+                    report.push_str(
+                        "[结果] 图表判定后复用 GLR 运行时重建歧义树与执行原语义动作\n",
+                    );
                 }
             } else {
                 report = analysis_report(&mode, &analysis_result, &priority);
@@ -1527,59 +1487,13 @@ pub fn run() -> i32 {
         .clone()
         .unwrap_or_else(|| config.cpp_namespace.clone());
     request.snake_case = options.snake_case.unwrap_or(config.snake_case);
-    request.cpp_lexer = options
-        .cpp_lexer
-        .clone()
-        .unwrap_or_else(|| config.cpp_lexer.clone());
-    if lang != "cpp17" {
-        // 非 C++17 目标根本不用这个字段；只在用户显式指定过时提一句
-        if options.cpp_lexer.is_some() || config.cpp_lexer_declared {
-            write_stderr(&format!(
-                "{}{}{}",
-                i18n::text("提示：%cpp_lexer / --cpp-lexer 只对 --lang cpp17 有意义，"),
-                lang,
-                i18n::text(" 下已忽略\n")
-            ));
-        }
-        request.cpp_lexer = "dfa".to_string();
-    }
-    request.rust_lexer = options
-        .rust_lexer
-        .clone()
-        .unwrap_or_else(|| config.rust_lexer.clone());
-    if lang != "rust" && (options.rust_lexer.is_some() || config.rust_lexer_declared) {
-        write_stderr(&format!(
-            "{}{}{}",
-            i18n::text("提示：%rust_lexer / --rust-lexer 只对 --lang rust 有意义，"),
-            lang,
-            i18n::text(" 下已忽略\n")
-        ));
-    }
-    // 统一 %lexer 的 vm 只有 C++17 支持；Rust / Go 忽略该取值，回退 std。
-    if lang == "rust"
-        && config.lexer_declared
-        && !config.rust_lexer_declared
-        && options.rust_lexer.is_none()
-        && request.rust_lexer == "vm"
-    {
-        request.rust_lexer = "std".to_string();
-    }
-    request.go_lexer = config.go_lexer.clone();
-    if lang == "go"
-        && config.lexer_declared
-        && !config.go_lexer_declared
-        && request.go_lexer == "vm"
-    {
-        request.go_lexer = "std".to_string();
-    }
-    if lang != "go" && config.go_lexer_declared {
-        write_stderr(&format!(
-            "{}{}{}",
-            i18n::text("提示：%go_lexer 只对 --lang go 有意义，"),
-            lang,
-            i18n::text(" 下已忽略\n")
-        ));
-    }
+    // --lexer 覆盖 %lexer，只有这一条入口；vm 仅 C++17 支持，Rust / Python 回退 std。
+    let lexer = options.lexer.clone().unwrap_or_else(|| config.lexer.clone());
+    request.lexer = if (lang == "rust" || lang == "python") && lexer == "vm" {
+        "std".to_string()
+    } else {
+        lexer
+    };
     request.c_prefix = options
         .c_prefix
         .clone()
@@ -1598,7 +1512,7 @@ pub fn run() -> i32 {
         .python_class
         .clone()
         .unwrap_or_else(|| config.python_class.clone());
-    // %package / %import / %class_body：只对 --lang csharp / rust / go 生效
+    // %package / %import / %class_body：只对 --lang rust 生效
     request.package_name = config.package_name.clone();
     request.imports = Some(&config.imports);
     request.class_body = Some(&config.class_body);
@@ -1617,24 +1531,6 @@ pub fn run() -> i32 {
     request.report_text = report;
     // RESULT.md 默认是简化版（到「未消解冲突」为止）
     request.full_report = options.full_report;
-    // --lang gram：把文法原文件导出到产物目录，所以这里留一份原文
-    let grammar_source_text: String = if gram_target {
-        match options.grammar_file.as_ref() {
-            Some(path) => match read_grammar_text(path) {
-                Ok(text) => text,
-                Err(source_error) => {
-                    print_error(&source_error);
-                    return 1;
-                }
-            },
-            None => GrammarLoader::default_load_text(),
-        }
-    } else {
-        String::new()
-    };
-    if gram_target {
-        request.grammar_text = Some(&grammar_source_text);
-    }
     request.priority = Some(&priority);
     request.teach = teach;
     request.mermaid = mermaid_enabled;
@@ -1664,7 +1560,7 @@ pub fn run() -> i32 {
         let compatibility = regex_compatibility::analyze(
             &lex_spec,
             &request.lang,
-            &request.cpp_lexer,
+            &request.lexer,
         );
         write_stdout(&regex_compatibility::markdown(&compatibility));
     }

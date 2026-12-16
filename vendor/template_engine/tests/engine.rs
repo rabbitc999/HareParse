@@ -1,11 +1,11 @@
-//! library/template-rust 的自检：变量、条件、循环、注释、空白规则、片段、报错。
+//! library/template 的自检：变量、条件、循环、注释、空白规则、片段、报错。
 //!
 //! 不用任何测试框架（本 crate 不依赖第三方），就是一批 `#[test]` + `cargo test`。
-//! 用例与 C++ 版 `library/template/test_template.cpp` 一一对应，**期望字符串
+//! 用例与 C++ 版 `原 C++ 模板引擎（已删除）` 一一对应，**期望字符串
 //! 逐字相同**——这是"翻译没走样"的主要证据。
 //!
 //! ```sh
-//! cargo test --manifest-path library/template-rust/Cargo.toml
+//! cargo test --manifest-path library/template/Cargo.toml
 //! ```
 
 use template_engine::{

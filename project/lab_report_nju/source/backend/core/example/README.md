@@ -100,7 +100,6 @@ cmd.div=MOV {dst}, AX
 ## 怎么跑
 
 ```text
-make -C library/transfer check                  # 构建并跑全部示例自检
 build/transfer-one-thread/t1t-example-suite core/example mips   # 只跑示例集（可换 8086 / arm）
 build/transfer-one-thread/t1t-example core/example/03_float.quad
 build/transfer-one-thread/t1t-example-config core/example/config.quad core/example/arm32.ini

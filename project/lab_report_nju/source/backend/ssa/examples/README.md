@@ -1,6 +1,6 @@
 # 示例
 
-> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `t1t check` 读取；下面的历史命令仅说明原实验格式。
+> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `check` 子命令读取。
 
 
 | 文件 | 用途 |
@@ -13,17 +13,9 @@
 
 ## 跑一遍
 
-```text
-make -C library/transfer/ssa                 # 构建 build/ssa/ssa
-build/ssa/ssa --mode=summary library/transfer/ssa/examples/04_loop_swap.ssa
-build/ssa/ssa --mode=dom     library/transfer/ssa/examples/03_const_branch.ssa   # Mermaid 源码
-build/ssa/ssa --mode=ssa     library/transfer/ssa/examples/02_diamond.ssa
-build/ssa/ssa --mode=sccp    library/transfer/ssa/examples/03_const_branch.ssa
-build/ssa/ssa --mode=gvn     library/transfer/ssa/examples/05_redundant.ssa
-build/ssa/ssa --mode=destroy library/transfer/ssa/examples/04_loop_swap.ssa
-build/ssa/ssa --mode=run     library/transfer/ssa/examples/04_loop_swap.ssa
-
-make -C library/transfer/ssa check    # 单元测试 + 上面 5 个示例的四类期望比对
+```sh
+cargo test --manifest-path project/lab_report_nju/source/backend/Cargo.toml
+cargo run --quiet --manifest-path project/lab_report_nju/source/backend/Cargo.toml -- check
 ```
 
 ## 文件里的元信息

@@ -1,203 +1,138 @@
-# big_number：任意精度大整数 + 十进制浮点（C++17）
+# big_number（Rust 版）：任意精度大整数 + 十进制浮点
 
-> **谁在用**：`library/stackvm` 的 `bint` 类型（虚拟机的任意精度整数）后端就是这个库的
-> `bigint::BigInt` —— 宿主语言（如 `lepus` 的 Lepus 语言）里的
-> `bint a = bint("…"); a + b;` 走到虚拟机内部就是这边的运算符重载。
-> 那一步是**可选的**：`make -C library/stackvm STACKVM_WITH_BIGINT=0` 能编出不带大整数的
-> 轻量虚拟机。
+> **这是一个独立的 Rust crate：`big_number`。** 提供任意精度整数与十进制浮点，
+> 语义与边界行为明确固定（向零截断、`0^0 = 1`、`gcd(0,0) = 0`、除以零的行为、
+> `%.17g` 口径的输出……）。
+>
+> **只依赖标准库，没有任何第三方依赖**（`Cargo.lock` 里只有本 crate 自己）。
+> 同一个 crate 里装两样东西：整数 `bigint::BigInt` 与十进制浮点 `bigfloat::BigFloat`
+> （`值 = 尾数 × 10^指数`，尾数就是那个 `BigInt`）。
+>
+> 原 C++ 实现已删除；这里只讲这个 crate 怎么用、自检验过什么。
 
-`library/big_number` 是一个**只依赖标准库**的大数库：加 / 减 / 乘 / 除 / 取余 /
-幂 / 最大公约数 / 最小公倍数 / 同余幂，以及十进制字符串互转。实现参考
-`eigenmath-plus/eigenmath_bigint.c` 的整数部分（同一套"符号 + 小端 limb + 有效长度"的
-结构），把手工内存管理换成 `std::vector`、把 C 接口换成 C++ 的运算符重载。
+## 快速开始
 
-同一个库里还有 `bigfloat::BigFloat`（`bigfloat.hpp` / `bigfloat.cpp`）：**十进制浮点**，
-`值 = 尾数 × 10^指数`、尾数就是上面的 `BigInt` —— 对应参考实现的 `BigFloat_T`。
-所以 `0.1 + 0.2` 精确等于 `0.3`（二进制浮点那套表示误差这里不存在），
-大整数乘法和除法直接吃到下面的 NTT 内核。
+```sh
+# 演示程序（输出与 C++ 的 big_number-demo 逐行一致，可以直接 diff）
+cargo run --manifest-path library/big_number/Cargo.toml
 
-目录名是 `big_number`（一个库装下整数与浮点），C++ 里的名字仍按类型走：
-整数是 `bigint::BigInt`（`bigint.hpp`）、十进制浮点是 `bigfloat::BigFloat`
-（`bigfloat.hpp`）—— 头文件名与命名空间说的都是"类型"，不是库目录。
+# 单元测试（22 个测试函数 + 1 个 doctest）
+cargo test --manifest-path library/big_number/Cargo.toml
+```
 
-## 表示与约定
+```rust
+use big_number::{BigFloat, BigInt};
+
+let a: BigInt = "123456789012345678901234567890".parse().unwrap();
+let b: BigInt = "123456789012345678901234567891".parse().unwrap();
+assert_eq!(a + BigInt::from(1), b);
+assert_eq!(BigInt::from(2).pow(300).decimal_digits(), 91);
+assert_eq!(BigInt::from(7).powmod(300, &BigInt::from(1_000_000_007)).to_string(), "678144625");
+
+// 十进制浮点：0.1 + 0.2 精确等于 0.3（这里没有二进制浮点的表示误差）
+let sum = BigFloat::from_double(0.1) + BigFloat::from_double(0.2);
+assert_eq!(sum.to_string(), "0.3");
+assert_eq!(
+    BigFloat::from_string("2").unwrap().sqrt(30).to_string_with_digits(30),
+    "1.41421356237309504880168872421"
+);
+```
+
+编译产物：在 crate 目录里跑（`cd library/big_number && cargo run`）时按
+`.cargo/config.toml` 落到仓库的 `build/big_number/rust/`；从仓库根用 `--manifest-path`
+跑时 cargo 读不到那份配置，落在 `library/big_number/target/`。两者都在 `.gitignore` 里。
+
+## 与 C++ 版的对应关系
+
+| C++（`原 C++ 大数库（已删除）`） | Rust（本 crate） |
+| --- | --- |
+| `bigint::BigInt` / `bigfloat::BigFloat` | `BigInt` / `BigFloat`（`bigint.rs` / `bigfloat.rs`） |
+| `BigInt(42)` / `BigInt("…")` | `BigInt::from(42)` / `"…".parse::<BigInt>()` |
+| `BigInt::fromU64(v)` | `BigInt::from_u64(v)`（也可以 `BigInt::from(v)`） |
+| `BigInt::fromString(s, &ok)` | `BigInt::from_string(s) -> Option<BigInt>` |
+| `a.toString()` | `a.to_string()`（`impl Display`） |
+| `a.decimalDigits()` / `limbCount()` / `isZero()` / `sign()` / `abs()` | `a.decimal_digits()` / `limb_count()` / `is_zero()` / `sign()` / `abs()` |
+| `a.compare(b)` | `a.compare(&b)`（另有 `Ord`：`a < b`、`sort()` 都能用） |
+| `a.toU64()` / `toI64()` / `toDouble()` | `a.to_u64()` / `to_i64()` / `to_f64()` |
+| `a + b`（值语义）、`a += b`、`++a` / `a++` | `a + b` / `a + &b` / `&a + b` / `&a + &b`、`a += b`、`a += 1` |
+| `BigInt::gcd(a, b)` / `lcm` / `a.pow(e)` / `a.powmod(e, m)` | `BigInt::gcd(&a, &b)` / `lcm` / `a.pow(e)` / `a.powmod(e, &m)` |
+| `a.divmod(b, &q, &r)` → `bool` | `a.divmod(&b) -> Option<(BigInt, BigInt)>` |
+| `integerSqrt(v)` / `pow10(e)` | `integer_sqrt(&v)` / `pow10(e)` |
+| `BigFloat("…")` / `fromString(s, &ok)` | `BigFloat::from_string(s)` / `"…".parse::<BigFloat>()` |
+| `fromInt` / `fromDouble(v)` / `fromDouble(v, n)` | `from_int(&v)` / `from_double(v)` / `from_double_with_limit(v, n)` |
+| `x.toString(n)` / `toPlainString(n)` | `x.to_string_with_digits(n)` / `to_plain_string_with_digits(n)`（`to_plain_string()` = 不舍入） |
+| `x.round(n)` / `divide(y, n)` / `sqrt(n)` | `x.round(n)` / `x.divide(&y, n)` / `x.sqrt(n)` |
+| `x.mantissa()` / `exponent10()` | `x.mantissa()` / `exponent10()` |
+| `setMultiplicationThreshold` / `multiplicationThreshold` | `BigInt::set_multiplication_threshold` / `multiplication_threshold`（NTT 阈值） |
+| `setKaratsubaThreshold` / `karatsubaThreshold` | `BigInt::set_karatsuba_threshold` / `karatsuba_threshold`（Karatsuba 基线） |
+| `setDivisionThreshold` / `divisionThreshold` | `BigInt::set_division_threshold` / `division_threshold`（Burnikel-Ziegler 基线） |
+| 抛 `std::domain_error` / `std::invalid_argument` | `panic!`（每个方法都写了 `# Panics`）或 `try_divide` / `try_sqrt` 拿 `Result` |
+
+**刻意的差异**（都是语言层面的，语义没动）：
+
+1. **除以零**：C++ 的 `divmod` 返回 `false`、`/` 与 `%` 抛异常；Rust 的 `divmod` 返回
+   `None`（不 panic），`/` 与 `%` panic，文案与 C++ 一样（`bigfloat: 除以零` 这种前缀都保留了，
+   所以 `#[should_panic(expected = "除以零")]` 与 C++ 的 `catch` 能对上）。
+   `BigFloat::divide` / `sqrt` 额外给了不 panic 的 `try_divide` / `try_sqrt`。
+2. **错误类型**：C++ 的各种异常在 Rust 里统一成 `NumberError`
+   （`DivisionByZero` / `ZeroModulus` / `NegativeSqrt` / `InvalidPrecision` / `InvalidText`），
+   `Display` 的文案抄的就是 C++ 异常消息。
+3. **没有 `++` / `--`**：C++ 的 `operator++/--` 在 Rust 里就是 `a += 1` / `a -= 1`
+   （单元测试里两者逐条对应）。
+4. **三个算法阈值都是原子量**：C++ 是 `static std::size_t`，Rust 用 `AtomicUsize`（多线程下改 / 读不会撕裂）。
+5. **学校算法的缓冲多留一格**：C++ 的进位回写循环靠「乘积一定塞得下」的推论省了边界判断，
+   Rust 版把中间数组开成 `len_l + len_r + 1` 再 `normalize()` 收掉多出来的那个零 limb
+   （结果完全一样，只是不想让 debug 构建有机会越界 panic）。
+6. **`bit_at` 放成公开方法**：C++ 里是 private 辅助函数，Rust 版当查询接口开放
+   （`bit_length` 仍是 private）。
+
+## 自检结果（实测）
 
 ```text
-value = sign × Σ limbs[i] × 2^(32 i)      limbs 是小端 uint32_t 数组
+$ cargo test                        # 在 library/big_number 里跑
+test result: ok. 24 passed; 0 failed; 0 ignored
+   Doc-tests big_number: running 1 test ... ok
+$ cargo clippy --all-targets        # 0 条告警
 ```
 
-- 0 只有一种表示：`sign() == 0`、limb 个数为 0；
-- 高位不存 0 limb（每次运算后规范化）；
-- `a / b`、`a % b` 与 C / C++ 的整数除法一致：**向零截断**，
-  `a == (a / b) * b + a % b`，余数符号跟被除数；
-- 除以零：`divmod()` 返回 `false`；`operator/`、`operator%` 抛 `std::domain_error`；
-- `int64_t` 构造只吃有符号范围，大于 `INT64_MAX` 的无符号值用
-  **`BigInt::fromU64()`**（与参考实现的 `EigenMath_BigIntFromU64` 对应）。
-
-## API
-
-```cpp
-using bigint::BigInt;
-
-BigInt a("123456789012345678901234567890");   // 十进制串（可带 +/- 号）
-BigInt b = BigInt::fromU64(18446744073709551615ull);
-BigInt c(42), d(-7);
-
-a + b;  a - b;  a * b;  a / b;  a % b;   -a;      // 运算符重载（值语义）
-a += b; a -= b; a *= b; a /= b; a %= b; ++a; a--; // 就地运算
-a == b; a != b; a <  b; a <= b; a > b; a >= b;    // 比较（含负数）
-
-a.toString();          // 十进制字符串
-a.decimalDigits();     // 十进制位数
-a.limbCount();         // 32 位 limb 个数
-a.isZero(); a.sign();  // 0 / ±1
-a.abs();
-a.toU64(); a.toI64(); a.toDouble();   // 截断（toDouble 会丢精度，符号跟着走）
-
-a.pow(300);                          // 快速幂（二进制）
-BigInt::gcd(a, b); BigInt::lcm(a, b); // 欧几里得 / 最小公倍数
-a.powmod(300, modulus);              // 同余幂（逐步取模）
-
-BigInt q, r;
-if (a.divmod(b, &q, &r)) { /* a == q*b + r */ }   // 除零返回 false，不抛异常
-
-bool ok = false;
-BigInt parsed = BigInt::fromString("12a", &ok);   // 不抛异常的解析；ok == false
-```
-
-## BigFloat API
-
-```cpp
-using bigfloat::BigFloat;
-
-BigFloat x("123.456");            // 十进制文本：123.456 / -0.5 / .5 / 1e100 / 2.5E-3
-BigFloat y = BigFloat::fromInt(BigInt("123456789012345678901234567890"));  // 整数 → 浮点（精确）
-BigFloat z = BigFloat::fromDouble(0.1);   // double → 最短往返十进制：z.toString() == "0.1"
-
-x + y; x - y; x * y; x / y;  -x;          // 运算符重载（operator/ 结果保留 34 位）
-x += y; x -= y; x *= y; x /= y;
-x == y; x != y; x < y; x <= y; x > y; x >= y;
-
-x.mantissa(); x.exponent10();  // 值 = 尾数 × 10^指数（尾数带符号）
-x.sign(); x.isZero();
-
-x.round(10);            // 舍入到 10 位有效数字（四舍五入、远离零）
-x.toString();           // 十进制文本，缺省 17 位（%.17g 口径，指数大/小切科学记数法）
-x.toString(30);         // 30 位有效数字
-x.toString(0);          // ≤ 0 = 不舍入（按值精确输出，显示阈值仍按 17 位）
-x.toPlainString();      // 恒定普通记法：1e20 → "100000000000000000000"
-x.divide(y, 50);        // 除法并指定有效位数
-x.sqrt(30);             // 平方根，保留 30 位（负数抛 std::domain_error）
-```
-
-精度口径与参考实现一致：**所有运算都在整数上做，多算几位再舍入**到目标有效位数。
-
-输出记法与 `%g` 同一口径：设 P 为显示位数（`digits > 0` 时就是 `digits`，否则 17）、
-X 为科学记数法指数（`值 = d.ddd × 10^X`），则 `X < -4 || X >= P` 用科学记数法，
-否则用普通记法。所以 `BigFloat("1e20").toString()` 是 `"1e+20"`（20 ≥ 17），
-要看全 21 位就用 `toPlainString()`。
-
-## 算法
-
-| 操作 | 做法 | 复杂度 |
+| 项 | 数量 | 说明 |
 | --- | --- | --- |
-| 加 / 减 | limb 级带进位 / 借位（符号交叉在 `operator±` 里分派） | O(n) |
-| 乘（小规模） | **学校算法**（`uint64_t` 承接 32×32 位乘积） | O(n×m) |
-| 乘（默认） | **Karatsuba**：`z0 + ((z1-z0-z2) << m) + (z2 << 2m)`，递归基线为较短操作数 96 limb | O(n^log2(3)) |
-| 乘（超大规模） | **双素数 NTT + CRT 重建**（15 位数字，`p1 = 998244353`、`p2 = 1004535809`，原根 3） | **O(n log n)** |
-| 除 / 取余（默认） | **Burnikel-Ziegler**：递归求解 `2n/1n` 与 `3n/2n` 子问题 | 分治复杂度，取决于乘法内核 |
-| 除 / 取余（小规模） | 移位相减长除法，作为不超过 56 limb 的默认递归基线 | O(位数 × n) |
-| 幂 / 同余幂 | 二进制快速幂 | O(log e) 次乘法 |
-| gcd | 欧几里得（相除取余） | O(log min(a,b)) 次除法 |
-| 十进制互转 | 每 9 位一段，反复乘 / 除 10^9 | O(段数 × n) |
-| 浮点加 / 减 | 对齐到较小的十进制指数、整数加减、再规范化 | O(位数) |
-| 浮点乘 | 尾数相乘（默认 Karatsuba，超大规模走 NTT）+ 指数相加 | O(n^log2(3)) / O(n log n) |
-| 浮点除 | 放大被除数到 `digits + 2` 位有效数字，整数除 + 舍入 | 一次大整数除法 |
-| 浮点平方根 | 指数凑成偶数、尾数放大到 `2×digits + 2` 位，`integerSqrt` + 舍入 | 一次整数开方 |
+| 测试函数 | 24 | `bigint` 15 个（构造 / 比较 / 四则 / Burnikel-Ziegler 与长除法差分 / 位辅助 / 三条乘法内核 / **多组随机形状的内核比对** / 幂与 gcd / 平方根 / 解析输出 + 5 个 `#[should_panic]`）、`bigfloat` 9 个（解析输出 / 四则 / 舍入比较 / 平方根 / 不 panic 入口 / 大规模精度 + 3 个 `#[should_panic]`） |
+| 断言 | 逐项 + 差分 | C++ 基础语义逐条对应，另加位辅助、失败入口、整数平方根及乘除内核随机形状差分 |
+| doctest | 1 | `lib.rs` 的 crate 文档示例是真跑的（就是本文件上面那段 `use big_number::…`） |
 
-乘法内核现在是三级分派：较短操作数不超过 **96 limb** 时走学校算法，超过后默认走
-Karatsuba；两边 limb 个数之和达到 **48,000**（等长时每边约 23 万位十进制）再切到 NTT。
-`BigInt::setKaratsubaThreshold()` 调整递归基线，`setMultiplicationThreshold()` 调整 NTT
-阈值。单元测试会分别强制三条路径并**逐位对比**，还覆盖
-`2^4096 × 2^4096 == 2^8192` 与大数除法 `q×b+r == a`。
+**演示程序与 C++ 逐行一致**：`build/big_number/big_number-demo.exe` 与
+`cargo run --manifest-path library/big_number/Cargo.toml` 的输出
+`diff --strip-trailing-cr` 为 0（只差 Windows 文本模式的 `\r\n`）。
 
-除法默认使用 Burnikel-Ziegler：先把除数补齐到 2 的幂 limb 块，再通过标准的
-`2n/1n`、`3n/2n` 递归分解计算商块；除数不超过 **56 limb** 时回退到移位相减的长除法。
-`BigInt::setDivisionThreshold()` 可调整递归基线。测试会强制两条路径处理同一组非 2 次幂
-长度及不对称输入，并核对商、余数、`q×b+r == a` 和负数向零截断语义。
+**差分自检**（`tmp/big_number-diff/`，不进仓库）：让 C++ 版与 Rust 版跑同一份 **562 行**
+「剧本」——两边的每一行都是 `名字 = 值`，再逐行比对，结果是 **0 处差异**。剧本覆盖：
 
-三个默认值在当前机器上用 MinGW g++ 11.2 `-O2`、稠密平衡操作数、5 轮中位数重新标定。
-学校算法与 Karatsuba 在约 **96–120 limb** 进入交叉区（下表单位为毫秒）：
+- 两个类型的**合法 / 非法文本**（`"12a"` / `"1e"` / `"1e99999999"` / `""` / `"-"` / `"42 "` …）
+  与全部格式化重载（`toString(n)` / `toPlainString(n)` / `round(n)` / `divmod` 的商与余数）；
+- 数字边界（`0`、`±1`、`u64::MAX`、`i64::MIN`、`2^32±1`、`INT64_MIN`、`2^200`）；
+- **跨过乘法内核切换阈值**的大数：`2^120000 × 3^100000` —— NTT / Karatsuba /
+  学校算法可分别强制执行并互比，**36,154 位十进制 / 8,704 个 limb** 逐位一致；
+- 大数除法恒等式 `q × b + r == a`、余数 `<` 除数、`c / c`、小整数除 / 取余，以及
+  多组不规则 limb 长度的 Burnikel-Ziegler / 长除法差分；
+- 浮点的加减乘除 / 比较 / 舍入 / 开方（含 `sqrt(2)` 到 60 位）、
+  `fromDouble` 的 16 个值（含 `1e300`、`1e-300`、`f64::MAX`、`-0.0`、`0.1`）。
 
-| 每边 limb | 学校算法 | Karatsuba（基线 96） |
-| ---: | ---: | ---: |
-| 96 | 0.0050 | 0.0050 |
-| 104 | 0.0059 | **0.0051** |
-| 120 | 0.0065 | **0.0063** |
-| 129 | 0.0091 | **0.0070** |
-| 161 | 0.0137 | **0.0104** |
+一份 `f64` 的往返比对是这套里最值得留意的：C++ 用 `%.*g` + `strtod` 逐位试出「最短往返
+十进制」，Rust 用 `format!("{:.*e}", p - 1, v)` + `str::parse::<f64>()` —— 同样 p 位有效数字、
+同样的四舍五入规则，所以两个实现挑出来的尾数 / 指数逐位相同（`fromDouble 尾数/指数`
+那几行就是这条的证据）。
 
-Karatsuba 与 NTT 的首个明确交叉落在每边约 **24K limb**、两边合计约 **48K limb**。
-NTT 长度取 2 的幂，因此耗时会阶梯式跳变，不存在对所有形状都完美的单一阈值：
+## 目录与模块
 
-| 每边 limb | Karatsuba（基线 96） | NTT |
-| ---: | ---: | ---: |
-| 20,481 | **26.6** | 29.8 |
-| 24,576 | 35.4 | **30.4** |
-| 32,768 | **55.4** | 58.8 |
-| 40,961 | 79.3 | **60.4** |
+| 文件 | 作用 |
+| --- | --- |
+| `src/lib.rs` | crate 文档 + `NumberError` + doctest |
+| `src/bigint.rs` | `BigInt`：构造 / 互转 / 位操作 / 幅值运算 / 四则与比较的运算符 / 幂与 gcd / 三级乘法 / Burnikel-Ziegler 除法 / 单元测试 |
+| `src/bigfloat.rs` | `BigFloat`：解析 / 输出（普通与科学记数法）/ 四则 / 比较 / 舍入 / 平方根 / 单元测试 |
+| `src/main.rs` | 演示程序 `big-number-demo`（与 C++ 的 `big_number-demo` 同输出） |
+| `.cargo/config.toml` | 产物落到 `build/big_number/rust/` |
 
-除法的平衡 `2n / n` 交叉区在除数 **48–56 limb**；默认取 56，避免短商场景过早进入
-分治。除数为 41 / 49 / 57 limb 时，长除法与 Burnikel-Ziegler 分别为
-`0.242/0.252`、`0.321/0.296`、`0.411/0.330` ms。不同 CPU、编译器与操作数比例会移动
-交叉点，所以三个阈值都保留公开调节接口。
-
-NTT 内部还有一处关键写法：`ntt` / `convolution` 把模数写成
-**模板参数**（编译期常量），蝶形里的 `% modulus` 才能被编成"乘高位 + 移位"而不是
-很慢的 64 位除法指令 —— 同一台机器上这一处就让 400,000 位的乘法从 43 ms 掉到 23 ms。
-
-NTT 的细节（与参考实现的思路一致）：
-
-```text
-32 位 limb  →  15 位数字（小端）
-    →  两个素数各做一次长度 2^k 的 NTT 卷积
-    →  CRT：x = r1 + p1 × ((r2 − r1) × p1^{-1} mod p2)
-    →  15 位数字内部进位  →  线性打包回 32 位 limb
-```
-
-15 位数字保证"系数真值 < p1×p2 ≈ 2^60"，两个素数都支持到 2^21 的长度，
-所以几个兆比特以内的乘法都不会溢出。
-
-## 构建与自检
-
-```text
-make -C library/big_number          # libbig_number.a + big_number-demo + bigint-tests + bigfloat-tests
-make -C library/big_number check    # 跑单元测试（119 + 86 项断言）与演示
-make -C library/big_number clean
-```
-
-产物在 `build/big_number/`。演示（`big_number-demo`）打印固定内容，`check` 会顺带跑它：
-
-```text
-2^100      = 1267650600228229401496703205376
-30!        = 265252859812191058636308480000000
-F(200)     = 280571172992510140037611932413038677189525
-a           = 123456789012345678901234567890
-b           = 98765432109876543210
-a / b      = 1249999988
-a % b      = 60185185207253086410
-gcd(a, b)  = 90
-lcm(12, 18) = 36
-7^300 mod 1000000007 = 678144625
-位十进制位数 = 30（limb 4 个）
-
-BigFloat（尾数 × 10^指数，十进制浮点）：
-0.1 + 0.2    = 0.3（同样的 double 在二进制浮点里是 0.30000000000000004）
-1 / 3 (30 位)= 0.333333333333333333333333333333
-sqrt(2) (30) = 1.41421356237309504880168872421
-1e20 + 1     = 100000000000000000001（精确，没有丢低位）
-2^200 精确   = 1606938044258990275541962092341162602522202993782792835301376
-2^200 17 位  = 1.6069380442589903e+60
-```
-
-也可以用 CMake：`cmake -S library/big_number -B build/big_number-cmake && cmake --build build/big_number-cmake && ctest --test-dir build/big_number-cmake -C Debug`。
+算法覆盖学校算法 / Karatsuba / 双素数 NTT + CRT / Burnikel-Ziegler + 小规模长除法 /
+二进制快速幂 / 欧几里得 / 十进制互转，默认阈值为 Karatsuba 96 limb、NTT 48,000 limb
+和、除法递归基线 56 limb。

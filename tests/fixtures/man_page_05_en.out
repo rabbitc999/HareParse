@@ -38,14 +38,9 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%mode ll0 \| ll1 \| llk \| lr0 \| slr \| slrk \| lalr \| lalrk \| lr1 \| lrk \| ielr \| lex` | The generation mode; when it disagrees with the command-line `--mode`, the command line wins. **When neither is written, the default is `ielr` (IELR(1), which can cover all LR(1) grammars)**. `lr0` / `lr1` are the canonical LR(0) / LR(1) automaton modes, usable **without any switch**, except that they never abort due to unresolved conflicts. The four modes with k (`lrk` / `lalrk` / `slrk` / `llk`) pair with `%lookahead N`, and k can also be written directly into the mode name (`LL(2)`); see the "Where to Put k" section below. `lex` exports only the lexer (you may write not a single production, and the artifacts contain no parser); see §6 |
 | `%lookahead N` (equivalent to command-line `--lookahead N`) | The lookahead length k: N ranges over **0..INT_MAX**, defaulting to **2** — **there is no policy limit, and a large k is at your own risk** (see "Values of k" below); it is meaningful only for `ll0` / `llk` / `lrk` / `lalrk` / `slrk` (N = 0 is meaningful only for the LL family, i.e. LL(0)), and writing it with any other mode is a direct error. For N = 1, these are equivalent to `ll1` / `ll1` / `lr1` / `lalr` / `slr` respectively |
 | `%teach` (equivalent to command-line `--teach` / `--no-teach`) | Turns on teaching mode: the unresolved conflicts of `slr` / `lalr` / `ielr` are reported but do not abort, and the report gains `[教学提示]` / `[教学对照]`; the default is **off**, and `--no-teach` overrides `%teach` in the grammar; under `ll1` it is ignored with a note. It is independent of `%mermaid`. See [`06-analysis.md`](../06-analysis.md) §5 |
-| `%mermaid` (equivalent to command-line `--mermaid` / `--no-mermaid`) | Generates [Mermaid state machine diagrams](https://mermaid.js.org/): an extra `mermaid/` directory appears in the artifacts (the grammar LR automaton + the lexical DFA); the default is **off**, and `--no-mermaid` overrides `%mermaid` in the grammar; it is unrelated to teaching mode. See [`07-codegen.md`](../07-codegen.md) |
-| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | The artifact language; when it disagrees with the command-line `--lang`, the command line wins, and when both are absent `cpp17` is used. `python` produces the compilation-free `parser.py` / `main.py` (see the `%class` section below), `csharp` produces `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`, `rust` produces the Cargo project `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`, and `go` produces the Go module `go.mod` + `parser.go` / `token.go` / `main.go` (all three are covered in the `%package` / `%import` / `%class_body` section below); `gram` is the **grammar export target**: it generates no code and only exports the original 文法文件 file and the analysis report `RESULT.md` to `--out-dir` (see [`13-languages-and-products.md`](../13-languages-and-products.md#文法导出--lang-gram)) |
 | `%namespace NAME` | The namespace name and file name prefix of the C++17 artifacts (command-line `--namespace` takes precedence). NAME matches `[A-Za-z_][A-Za-z0-9_]*`, may not be a C++ keyword, and does not support `::`; when absent, the default `Parser` + unprefixed file names are used |
 | `%prefix NAME` | The public symbol prefix for C99 (command-line `--prefix` takes precedence); it may not start with `Parser` / `PARSER`; it takes effect only for `--lang c`, and for other languages it notes and ignores it |
 | `%class NAME` | The parser class name of the Python artifacts (command-line `--class` takes precedence; defaults to `Parser`). NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a Python keyword; it is valid only for `--lang python`, and pairing it with C / C++17 is a direct error |
-| `%package NAME` | C# artifacts: generates a file-level `namespace NAME;`; Rust artifacts: the crate name of `Cargo.toml` (`.` replaced with `_`); Go artifacts: the module path of `go.mod` (`::` normalized to `/`). NAME is a segmented identifier (`[A-Za-z_][A-Za-z0-9_]*` joined by `.` or `::`, e.g. `MyApp.Compiler`), written at most once; it is valid only for `--lang csharp` / `rust` / `go`, and under other target languages it notes and ignores it. See the "`%package` / `%import` / `%class_body`" section below |
-| `%import NAME` | C# artifacts: generates `using NAME;` (always placed before `namespace`); Rust artifacts: `use NAME;`; Go artifacts: enters the `import ( … )` block (`::` is treated as a path separator normalized to `/`, packages that duplicate the standard library are skipped, and quoted forms are pasted verbatim). It is repeatable; NAME is a segmented identifier (joined by `.` or `::`), and the last segment may be `*` (e.g. `System.Collections.*`); it is valid only for csharp / rust / go, and elsewhere it notes and ignores it. See the "`%package` / `%import` / `%class_body`" section below |
-| `%class_body` … `%endbody` | A section marker: each of the two markers occupies its own line, and the body between them is inserted **verbatim** into the parser class (C#: auxiliary methods / fields / inner classes), an `impl Parser { … }` (Rust), or a set of `func (p *Parser) …` methods after the parser code (Go). It is valid only for csharp / rust / go; elsewhere it notes and ignores it. See the "`%package` / `%import` / `%class_body`" section below |
 
 ### Semantic Values, Tokens, and Lexing
 
@@ -79,7 +74,6 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%error_context` (equivalent to command-line `-DPARSER_ERROR_CONTEXT`) | Adds to each error record a piece of "the original text of the offending line + a `^` pointer" (`ParserError_T::context`, length `PARSER_ERROR_CONTEXT_LENGTH`, default 120). **Off by default** — this is pure memory overhead, and only text mode (`Parser_RunText`) can obtain the source text. See [`08-generated-code.md`](../08-generated-code.md) |
 | `%epilogue` | A section marker: the body after it is pasted verbatim at the end of the generated `parser.c` (`parser.cpp` for C++17, `parser.py` for Python) |
 | `%main` | A section marker: the body after it replaces the built-in demo main in the artifact `main.c` (`main.cpp` for C++17, the demo body of `main.py` for Python) |
-| `%cpp_only` | Declares "this grammar can only generate C++17 artifacts": adding `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` on the command line then becomes a direct error (likewise if those are written in `%lang`). Use it to catch misuse early when the grammar depends on things only the C++17 artifacts provide (`Engine`, `std::string_view`, the compatibility layer) |
 | `%tree` | Generates the CST interface; a pure `%tree` grammar may omit semantic actions |
 | `%left` / `%right` / `%nonassoc` | Declares token associativity and precedence; the lower a line is, the higher the precedence |
 | `%prec TOKEN` | Written at the end of a branch's right-hand side to override the source of the production's precedence |
@@ -187,8 +181,7 @@ Syntax and validation:
   artifacts, likewise in the C++17 artifacts). Forms that need right-hand-side symbols, such as `$1` / `$line`, are errors at generation time.
 - `%destructor` requires `%union` to be written first; `<member>` must be a member declared in `%union`;
   and only one entry may be written per member. All three violations are errors at generation time and point back to the original file line number.
-- Writing `%destructor` under `%lang python` / `rust` / `go` is a direct error: Python's semantic values are reclaimed by reference
-  counting, Rust's by ownership, and Go's by the GC, none of which has a "call cleanup code when discarded" layer. LL(0) /
+- Writing `%destructor` under `%lang rust` is a direct error: Rust semantic values are reclaimed by ownership
   LL(1) / LL(k) and the LR family are all supported.
 - Members without a `%destructor` keep their previous behavior: the C artifacts still call the
   `PARSER_USER_DISCARD_VALUE` hook for every discarded value (the old style is unaffected), and the C++17 artifacts have no such hook.
@@ -389,35 +382,6 @@ All other directives work: `%mode` (all sixteen are supported), `%start`, `%defi
 `yyerrok` / `yyclearin`, `%max_*`, `%expect`, `%left` /
 `%right` / `%nonassoc` / `%prec`, `%teach`, `%mermaid`, `%copy`, `%if`,
 `%main` / `%epilogue`, `%lookahead`. Example: `example/directives/python_demo.gram`.
-
-### `%package` / `%import` / `%class_body`: Exclusive to the C#, Rust, and Go Artifacts
-
-These three directives take effect only for `--lang csharp` / `--lang rust` / `--lang go` (C# yields
-`namespace NAME;` / `using NAME;` / members inside the class, Rust yields the crate name / `use NAME;` /
-things inside `impl`, and Go yields the module path / the import block / a set of `func (p *Parser) …` methods);
-under other target languages the generation stage emits a note "只对 --lang csharp / rust / go 有意义，已忽略",
-and then generates as usual (it neither aborts nor changes behavior silently).
-
-```text
-%package MyApp.Compiler          /* C#: namespace MyApp.Compiler; */
-%import System.Collections       /* C#: using System.Collections; */
-%import System.Collections.*     /* 末段可以是 * */
-
-%class_body                      /* 正文原样插进解析器类内部 */
-    /** 辅助方法：把一个语义值翻倍（这里写目标语言自己的代码） */
-    public double doubled()
-    {
-        result();                /* Parser.cs 里的公开入口 */
-        return 0.0;
-    }
-%endbody
-```
-
-| Directive | Rules |
-| --- | --- |
-| `%package NAME` | NAME is a segmented identifier (`a`, `a.b.c`, `a::b`); an empty or invalid one is a direct error; it may be written only once per grammar. In the artifacts it is a **file-level** `namespace NAME;` (written after the `using`s) |
-| `%import NAME` | Repeatable, generating `using NAME;` in order of appearance; NAME is a segmented identifier (joined by `.` or `::`), and the last segment may be `*`. The `using`s are always placed before the `namespace` declaration (a C# syntax requirement) |
-| `%class_body` … `%endbody` | The same scheme as `%code` … `%endcode`: the two markers **each occupy their own line**, and the body between them is not parsed, not escaped, and not brace-balanced, being inserted verbatim into the parser class (for auxiliary methods / fields / inner classes); only one `%class_body` is allowed, and a missing `%endbody` or an extra `%endbody` is an error at generation time |
 
 ### `%lookahead` and k: LR(k) / LALR(k) / SLR(k) / LL(k) / LL(0)
 
@@ -681,12 +645,7 @@ start := MARKER;
 | C99 | `token->type` and `TOKEN_MARKER` |
 | C++17 | `token.type` and `TokenType::TOKEN_MARKER` |
 | Python | `token.type` and `TOKEN_MARKER`. Start top-level statements in the first column and indent nested statements as usual |
-| C# | `token.type` and `Token.TOKEN_MARKER` |
-| Go | `token.Type` and `TOKEN_MARKER` |
 | Rust | `token.kind` and `TOKEN_MARKER` |
-| Java | Assign the local variables `type` and `text`. Use `java.util.Arrays.asList(TOKEN_NAMES).indexOf("MARKER")` to look up the token kind |
-| JavaScript / TypeScript | `token.type` and `TOKEN_NAMES.indexOf("MARKER")` |
-| Lepus | `token.kind` and `Parser::tokenKind("MARKER")` |
 
 To share a grammar across targets, wrap each target-specific block in `%if … %endif` and select a branch with `--define`.
 
@@ -701,8 +660,6 @@ if len(tokens) == 2:
     tokens.insert(1, Token(TOKEN_MARKER))
 ```
 
-C99 exposes `tokens->items`, `tokens->count` and `Parser_PostTokensInsert(tokens, index, token)`. Insertion can relocate `items`. C++17 and Rust pass a mutable vector, Python a list, C# and Java a `List<Token>`, JavaScript / TypeScript a `Token[]`, and Lepus a `List<ParserToken>`. In Go, assign a resized slice back to `tokens`.
-
 Text parsing buffers all tokens when the hook is enabled. The C++17 and Rust incremental text entry points perform a full parse so the hook can run on every call.
 
 ### Retaining comments and source positions
@@ -714,11 +671,7 @@ Declare a `%trivia keep` rule for each comment syntax to retain.
 %trivia keep "/\*([^*]|\*+[^*/])*\*+/"
 ```
 
-The lexer records the entire match, including any delimiters, whitespace and newlines matched by the rule. Records follow input order. Each `offset` is a zero-based UTF-8 byte offset from the start of the input. Add the UTF-8 byte length of the retained text to obtain its exclusive end offset. All targets except Lepus also report one-based line and column numbers using their lexer's column convention.
-
 - C99 exposes `Parser_GetCommits()` and the lexer-only `Parser_LexGetCommits()`.
-- C++17 and Rust expose `commits()`, Python exposes `commits`, C# exposes `Commits`, and Go exposes `Commits()`. These six targets report the type as `comment`.
-- Java and JavaScript / TypeScript expose `comments()`. Lepus exposes `comments` on the result from `Parser::runText(text)`.
 
 The lexer skips retained comments as trivia before delivering ordinary tokens to `%postlex` and the parser. Plain `%trivia "pattern"` continues to discard matches. Lexer-only entry points can scan the entire input on targets that support them. When parsing stops early on an error, streaming targets can report only comments already scanned.
 
@@ -812,7 +765,7 @@ Errors inside a CSV use a **path relative to the 文法文件 directory**; error
 - Expansion happens **after** `%if` conditional compilation and before `grammar_loader` officially parses — a
   `%token … include` wrapped in a false `%if` branch **reads no CSV and reports no missing file**.
 - The alias declarations produced by expansion sit at the **original position** of that directive, ordered by CSV row.
-- The export behavior of `--lang gram` is **unchanged**: it still exports the input 文法文件 file as-is, and the expansion
+- The export behavior of `--lang report` is **unchanged**: it still exports the input 文法文件 file as-is, and the expansion
   happens only in memory.
 - **Not implemented**: `%commit include` / `%trivia include` / `%identifier include`,
   externalizing the whole token table as CSV, a regex column in the CSV, and the "create a new token" semantics for aliases.
@@ -853,9 +806,7 @@ Grammar-layer parsing rules:
   (for the syntax-layer position API see [`08-generated-code.md`](../08-generated-code.md).
 - `%commit` is a lexer-layer thing and does not change the grammar (`analysis_*` cannot see it at all);
   `%tree`, LL / LR, and `%mode lex` can all use it.
-- Language coverage: all six backends support it (C99 `Parser_GetCommits()`, C++17 `Engine::commits()`,
-  Python `engine.commits`, C# `Commits`, Rust `engine.commits()`,
-  Go `engine.Commits()`). For the container's fields and
+- Language coverage: all four backends support it (C99 `Parser_GetCommits()`, C++17 `Engine::commits()`,
   ownership details see
   [`13-languages-and-products.md`](../13-languages-and-products.md).
 
@@ -1016,7 +967,6 @@ so pathological input will not drag the parse to death.
 **LL(0) exception**: it has only the ε column and no information about "whom the current token belongs to", so FOLLOW recovery cannot be
 judged, and it remains "stop at the first error" (this follows from the definition of top-down).
 
-
 Constraints:
 
 - The tokens in `%sync` must be already-declared tokens (`%define` / `%token` / `%token regex`);
@@ -1089,11 +1039,9 @@ After a fixed literal matches, the lexeme is written into `pToken->pName`, so `%
   more than one `%main` in effect after conditional compilation is an error.
 - `%union` at most once, with no duplicate member names; the members referenced by `%type` / `%token <member>` must be
   in `%union`, one symbol cannot be bound to two members, and a top-level comma or a failure to extract a member name is an error.
-- Target-language related: `%lang` accepts only `c` / `cpp17` / `python` / `csharp` / `rust` / `go` /
   `gram`; `%class` is valid only for
   `--lang python` (pairing it with C / C++17 is an error), and the name is validated against identifier rules + the Python keyword table;
   `%namespace` is valid only for C++17 (pairing it with C / Python is an error); `%cpp_only` paired with
-  `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` is an error; the Python artifacts
   additionally reject `%value_type` /
   `%union` / `%type <member>` / `%token <member>` (see the `%class` section above); the Rust artifacts
   reject `%destructor` (relying on ownership reclamation).
@@ -1106,7 +1054,7 @@ After a fixed literal matches, the lexeme is written into `pToken->pName`, so `%
 - The symbols bound by `%type <member>` / `%token <member>` must really exist (a declared token or the left-hand side of some
   rule): a misspelled name reports at generation time `符号 X 没有定义` (with the directive line number), rather than
   silently treating it as "a useless binding".
-- A regex may not match the empty string (all six backends error: no language's lexer could advance); the repetition
+- A regex may not match the empty string (all four backends error: no language's lexer could advance); the repetition
   limit of `{m,n}` in the shared compiler is 1000. C and C++ `vm` require shared compilation;
   native syntax may have different limits. See [compatibility validation](../20-regex-compatibility.md).
 - LL(1) direct left recursion is eliminated automatically, while detected indirect left recursion is an error; the unresolved conflicts of SLR/LALR/IELR
@@ -1138,17 +1086,14 @@ production** (other modes must have rules, otherwise they report「没有找到�
   - Python (`--lang python`): `parser.py` (the lexer + `tokenize`) / `main.py`,
     with no analysis table / analysis stack / `run_text` in the module; the entry point is `Parser().tokenize(text)`,
     returning `(status code, token list)`.
-  - C# (`--lang csharp`): `Parser.cs` / `Token.cs` / `Program.cs` /
     `parser.csproj`, with the entry point `new Parser().tokenize(text, tokens)` (`List<Token>`).
   - Rust (`--lang rust`): `Cargo.toml` + `src/parser.rs` / `src/token.rs` /
     `src/main.rs`, with no analysis table / analysis stack in the module; the entry point is
     `Parser::new().tokenize(text)` → `(i32, Vec<Token>)`, and errors use
     `engine.errors()` / `engine.last_error()`.
-  All six backends ship a `RESULT.md`; C / C++17 additionally have `Makefile` / `CMakeLists.txt`,
-  C# is compiled directly with `dotnet build`,
+  All four backends ship a `RESULT.md`; C / C++17 additionally have `Makefile` / `CMakeLists.txt`,
   Rust with `cargo build` (computation uses only the standard library, and lexical regex uses the official `regex`),
   and Python needs no compilation.
-- The CLIs (C's `main.c` / C++17's `main.cpp` / Python's `main.py` / C#'s
   `Program.cs`)
   all "take tokens
   and determine their type": they read standard
@@ -1156,7 +1101,7 @@ production** (other modes must have rules, otherwise they report「没有找到�
   with the last line being the total; a lexical error prints a one-line message and ends with exit code 1 (`-29` an unrecognized character,
   `-28` an unterminated string).
 - The token lexemes handed out by C / C++17 point into an internal reused buffer and are valid only until the next token is taken;
-  on the Python / C# side they are ordinary strings (nothing to worry about).
+  on the Python side they are ordinary strings (nothing to worry about).
 
 Example: `example/lexer/lexer_only.gram` (only lexer declarations, no productions).
 

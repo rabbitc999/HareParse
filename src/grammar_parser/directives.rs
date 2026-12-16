@@ -896,13 +896,19 @@ impl GramParser {
     pub(super) fn parse_lang_directive(&mut self) {
         self.pos += 1;
         let token = self.peek_text(0).to_string();
+        // `cpp` 是 `cpp17` 的简写，归一后与命令行 `--lang cpp` 行为一致。
+        let token = if token == "cpp" {
+            "cpp17".to_string()
+        } else {
+            token
+        };
         if !matches!(
             token.as_str(),
-            "c" | "cpp17" | "python" | "csharp" | "rust" | "go" | "java" | "js" | "lepus" | "gram"
+            "c" | "cpp17" | "python" | "rust" | "report"
         ) {
             self.fail(
                 format!(
-                    "%lang 只支持 c / cpp17 / python / csharp / rust / go / java / js / lepus / gram，实际得到 '{}'",
+                    "%lang 只支持 c / cpp17 / cpp / python / rust / report，实际得到 '{}'",
                     token
                 ),
                 0,
@@ -1447,81 +1453,10 @@ impl GramParser {
         self.snake_case = Some(style == "snake_case");
     }
 
-    /// 解析 %cpp_lexer 指令（C++17 产物的词法引擎：std / dfa / vm）。
-    pub(super) fn parse_cpp_lexer_directive(&mut self) {
-        let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
-        self.pos += 1;
-        let token = self.peek_text(0).to_string();
-        if self.peek_token(0).is_none() || token == "\n" {
-            self.fail(
-                "%cpp_lexer 后面要写词法引擎：std（缺省，交给 std::regex）或 dfa（等价子集使用 DFA 表）或 vm（支持资源预算的有序运行时）".to_string(),
-                line,
-            );
-            return;
-        }
-        if token != "std" && token != "dfa" && token != "vm" {
-            self.fail(
-                format!("%cpp_lexer 只接受 std、dfa 或 vm，实际得到 '{}'", token),
-                line,
-            );
-            return;
-        }
-        if self.cpp_lexer_declared {
-            self.fail("%cpp_lexer 只能声明一次".to_string(), line);
-            return;
-        }
-        self.cpp_lexer = token.clone();
-        self.cpp_lexer_declared = true;
-        self.pos += 1;
-        if self.peek_text(0) == "\n" {
-            self.pos += 1;
-        } else if self.peek_token(0).is_some() {
-            self.fail(
-                format!("%cpp_lexer {} 后有多余内容 '{}'", token, self.peek_text(0)),
-                line,
-            );
-        }
-    }
-
-    /// 解析 %rust_lexer 指令（Rust 产物的词法引擎：std / dfa）。
-    pub(super) fn parse_rust_lexer_directive(&mut self) {
-        let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
-        self.pos += 1;
-        let token = self.peek_text(0).to_string();
-        if self.peek_token(0).is_none() || token == "\n" {
-            self.fail(
-                "%rust_lexer 后面要写词法引擎：std（缺省，交给 regex crate）或 dfa（等价子集使用独立 DFA 表，产物不依赖 regex）".to_string(),
-                line,
-            );
-            return;
-        }
-        if token != "std" && token != "dfa" {
-            self.fail(format!("%rust_lexer 只接受 std 或 dfa，实际得到 '{}'", token), line);
-            return;
-        }
-        if self.rust_lexer_declared {
-            self.fail("%rust_lexer 只能声明一次".to_string(), line);
-            return;
-        }
-        self.rust_lexer = token.clone();
-        self.rust_lexer_declared = true;
-        self.pos += 1;
-        if self.peek_text(0) == "\n" {
-            self.pos += 1;
-        } else if self.peek_token(0).is_some() {
-            self.fail(
-                format!("%rust_lexer {} 后有多余内容 '{}'", token, self.peek_text(0)),
-                line,
-            );
-        }
-    }
-
     /// 解析 `%lexer std|dfa|vm` 指令（统一词法引擎声明）。
     ///
-    /// 统一指令一次写入 C++17 / Rust / Go 三种目标用到的引擎字段，但不打上
-    /// 各目标的「显式声明」标记：这样对不支持某个取值的目标（比如 Rust / Go
-    /// 的 `vm`）就能静默忽略，不会触发旧 `%cpp_lexer` / `%rust_lexer` 的
-    /// 「只对某语言有意义」提示。旧指令仍然兼容，显式写过时提示照旧。
+    /// 这是唯一的词法引擎指令：C++17 支持 std / dfa / vm，Rust / Python
+    /// 支持 std / dfa；对不支持 `vm` 的目标会静默回退到 std。
     pub(super) fn parse_lexer_directive(&mut self) {
         let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
         self.pos += 1;
@@ -1545,48 +1480,13 @@ impl GramParser {
             return;
         }
         self.lexer_declared = true;
-        self.cpp_lexer = token.clone();
-        self.rust_lexer = token.clone();
-        self.go_lexer = token.clone();
+        self.lexer = token.clone();
         self.pos += 1;
         if self.peek_text(0) == "\n" {
             self.pos += 1;
         } else if self.peek_token(0).is_some() {
             self.fail(
                 format!("%lexer {} 后有多余内容 '{}'", token, self.peek_text(0)),
-                line,
-            );
-        }
-    }
-
-    /// 解析 %go_lexer 指令（Go 产物的词法引擎：std / dfa）。
-    pub(super) fn parse_go_lexer_directive(&mut self) {
-        let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
-        self.pos += 1;
-        let token = self.peek_text(0).to_string();
-        if self.peek_token(0).is_none() || token == "\n" {
-            self.fail(
-                "%go_lexer 后面要写词法引擎：std（缺省，交给标准库 regexp）或 dfa（等价 ASCII 子集使用生成期 DFA 表，产物不依赖 regexp）".to_string(),
-                line,
-            );
-            return;
-        }
-        if token != "std" && token != "dfa" {
-            self.fail(format!("%go_lexer 只接受 std 或 dfa，实际得到 '{}'", token), line);
-            return;
-        }
-        if self.go_lexer_declared {
-            self.fail("%go_lexer 只能声明一次".to_string(), line);
-            return;
-        }
-        self.go_lexer = token.clone();
-        self.go_lexer_declared = true;
-        self.pos += 1;
-        if self.peek_text(0) == "\n" {
-            self.pos += 1;
-        } else if self.peek_token(0).is_some() {
-            self.fail(
-                format!("%go_lexer {} 后有多余内容 '{}'", token, self.peek_text(0)),
                 line,
             );
         }

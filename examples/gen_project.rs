@@ -54,8 +54,7 @@ fn main() {
             .expect("分析失败"),
         )
     };
-    let grammar_text = std::fs::read_to_string(&args[1]).expect("读取文法原文失败");
-    // 分析报告文本（--lang gram 与 --full-report 会把它钉进产物文档）
+    // 分析报告文本（--lang report 与 --full-report 会把它钉进产物文档）
     let mut report = if let Some(analysis) = analysis.as_ref() {
         match mode.as_str() {
             "dd" => hareparse::analysis::format_dd_report(analysis),
@@ -121,8 +120,8 @@ fn main() {
     request.example_input = config.example_input.clone();
     request.cpp_namespace = config.cpp_namespace.clone();
     request.c_prefix = config.c_prefix.clone();
-    request.cpp_lexer = config.cpp_lexer.clone();
-    request.rust_lexer = config.rust_lexer.clone();
+    request.lexer = config.lexer.clone();
+    request.lexer = config.lexer.clone();
     request.snake_case = config.snake_case;
     request.python_class = config.python_class.clone();
     request.package_name = config.package_name.clone();
@@ -134,7 +133,6 @@ fn main() {
     request.priority = Some(&config.priority);
     request.lex_spec = Some(&lex_spec);
     request.user_code = config.user_code.clone();
-    request.grammar_text = Some(&grammar_text);
     request.value_type = config.value_type.as_deref();
     if config.has_union {
         request.union_body = Some(&config.union_body);

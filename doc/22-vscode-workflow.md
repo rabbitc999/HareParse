@@ -42,7 +42,6 @@ HareParse 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工�
 同一输出目录的并发生成会被拒绝，路径大小写和已有符号链接别名也参与判定。
 取消时终止任务进程树，进程关闭后释放目录锁；不同目录可以独立生成。
 
-目标菜单覆盖 C、C++17、Python、C#、Rust、Go、Java、JavaScript 和文法导出。
 已知不支持的模式/目标组合在调用生成器前提示原因，生成器仍负责最终校验。
 
 ## 工作区配置
@@ -61,10 +60,7 @@ HareParse 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工�
       "incremental": true
     },
     {
-      "name": "Java · 递归下降",
       "mode": "dd",
-      "lang": "java",
-      "outputDir": "out/java"
     }
   ]
 }
@@ -103,14 +99,10 @@ Shift+F12 查找引用、F2 重命名、F12 跳转定义。工作区文法文件
 ## 验证与后续范围
 
 ```sh
-node vscode/test/smoke.js          # 定位 / LSP / 生成 / 预览，一路走内嵌的 `HareParse lsp`
-node vscode/test/extension-smoke.js
-node vscode/test/p0.js
 sh ci/run.sh                       # cargo build + cargo test + client.py 起一次真服务器
 ```
 
 语言服务器（`src/lsp/`）与生成器一起编译，所以 `HareParse lsp --stdio` 直接可用，
-`smoke.js` 不再需要跳过 LSP 段，也不需要 `LSP_SERVER` 兜底。设置
 `gram.lspServerPath` 仍然有效——那是给「服务器单独部署」的场景留的口子，填了之后
 参数回到裸 `--stdio`。
 

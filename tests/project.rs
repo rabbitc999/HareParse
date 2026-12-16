@@ -118,8 +118,7 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
             .expect("分析失败"),
         )
     };
-    let grammar_text = fs::read_to_string(grammar_file).expect("读取文法原文失败");
-    // 分析报告文本（--lang gram 会把它钉进产物文档）
+    // 分析报告文本（--lang report 会把它钉进产物文档）
     let mut report = if let Some(analysis) = analysis.as_ref() {
         match mode.as_str() {
             "dd" => hareparse::analysis::format_dd_report(analysis),
@@ -135,9 +134,8 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
             "llk" | "ll0" => hareparse::analysis::format_llk_report(analysis),
             _ => hareparse::analysis::format_grammar_report(analysis),
         }
-    } else if lang == "gram" {
-        "词法模式（%mode lex）：只做词法分析（Token 表 / 最长匹配），不生成解析器\n"
-            .to_string()
+    } else if lang == "report" {
+        "词法模式（%mode lex）：只导出词法器，不生成解析器\n".to_string()
     } else {
         "词法模式（%mode lex）：只导出词法器，不生成解析器\n".to_string()
     };
@@ -185,8 +183,8 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
     request.example_input = config.example_input.clone();
     request.cpp_namespace = config.cpp_namespace.clone();
     request.c_prefix = config.c_prefix.clone();
-    request.cpp_lexer = config.cpp_lexer.clone();
-    request.rust_lexer = config.rust_lexer.clone();
+    request.lexer = config.lexer.clone();
+    request.lexer = config.lexer.clone();
     request.snake_case = config.snake_case;
     request.python_class = config.python_class.clone();
     request.package_name = config.package_name.clone();
@@ -198,7 +196,6 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
     request.priority = Some(&config.priority);
     request.lex_spec = Some(&lex_spec);
     request.user_code = config.user_code.clone();
-    request.grammar_text = Some(&grammar_text);
     request.value_type = config.value_type.as_deref();
     if config.has_union {
         request.union_body = Some(&config.union_body);
@@ -294,26 +291,6 @@ fn rust_project_matches_cpp_product() {
 }
 
 #[test]
-fn csharp_project_matches_cpp_product() {
-    check_case("parse_csharp");
-}
-
-#[test]
-fn go_project_matches_cpp_product() {
-    check_case("parse_go");
-}
-
-#[test]
-fn java_project_matches_cpp_product() {
-    check_case("parse_java");
-}
-
-#[test]
-fn gram_export_matches_cpp_product() {
-    check_case("export_gram");
-}
-
-#[test]
 fn c_lex_project_matches_cpp_product() {
     check_case("lex_c");
 }
@@ -329,17 +306,10 @@ fn build_file_names_cover_all_backends() {
     for name in [
         "Makefile",
         "sub/Makefile",
+        "GNUmakefile",
         "CMakeLists.txt",
         "Cargo.toml",
-        "go.mod",
-        "pom.xml",
-        "build.gradle.kts",
-        "package.json",
-        "tsconfig.json",
-        "App.csproj",
-        "App.sln",
-        "Parser.vcxproj",
-        "Directory.props",
+        "Cargo.lock",
     ] {
         assert!(is_build_file_name(name), "{name} 应当算构建工程文件");
     }

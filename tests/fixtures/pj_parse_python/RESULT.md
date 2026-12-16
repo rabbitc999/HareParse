@@ -94,7 +94,7 @@ else:
 
 ## 正则兼容性与执行引擎
 
-目标：<code>python</code>；全部显式规则可配置共享预算：否。
+目标：<code>python</code>；请求引擎：<code>std</code>；全部显式规则可配置共享预算：否。
 
 仅分析显式 token/identifier/commit/trivia 正则，不替代目标编译器或原生库的语法检查。
 

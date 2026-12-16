@@ -449,19 +449,19 @@ fn include_and_build_directives_are_known() {
     doc.set_text(
         "%include \"base.gram\"\n\
          %build_files on\n\
-         %cpp_lexer dfa\n\
+         %lexer dfa\n\
          %naming_style snake_case\n\
          %start text\ntext := A;\n",
     );
     assert!(!has_code(&doc, "unknown-directive"));
     let at_start = doc.completion(Position::new(5, 0));
-    for name in ["%include", "%build_files", "%cpp_lexer", "%naming_style"] {
+    for name in ["%include", "%build_files", "%lexer", "%naming_style"] {
         assert!(has_label(&at_start, name), "补全里缺 {name}");
     }
     let hover = doc.hover(Position::new(0, 2));
     assert!(hover.found);
     assert!(hover.markdown.contains("%include"));
-    // 行内取值补全：`%cpp_lexer` 给 dfa / std，`%build_files` 给 on / off。
+    // 行内取值补全：`%lexer` 给 dfa / std / vm，`%build_files` 给 on / off。
     assert!(has_label(&doc.completion(Position::new(2, 11)), "dfa"));
     assert!(has_label(&doc.completion(Position::new(1, 13)), "off"));
     let styles = doc.completion(Position::new(3, 14));

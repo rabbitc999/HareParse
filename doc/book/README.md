@@ -43,4 +43,3 @@
 
 完整的指令规范见[文法定义文件](../05-grammar.md)，示例清单见[例子导览](../09-examples.md)，目标语言细节见[语言与产物](../13-languages-and-products.md)。书稿的 LaTeX 构建说明在 [latex/](latex/README.md)。
 
-本书按 [Lepus 书稿](https://github.com/rabbitc999/Lepus/blob/master/doc/book/README.md) 的阅读安排组织：概念章和项目章交替，后面的程序只用前面讲过的工具。所有例子都来自本仓库的实际文法与生成产物。

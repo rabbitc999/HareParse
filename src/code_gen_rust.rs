@@ -3,7 +3,7 @@
 //!
 //! 对应 C++ `code_gen_rust.cpp`。产物片段一律走模板渲染；不走模板的是
 //! `rust_string()`（字符串字面量转义器，产出的是「值」）。可选 DFA 词法器
-//! （`%rust_lexer dfa`）在生成期用自带编译器把正则编译成转移表。
+//! （`%lexer dfa`）在生成期用自带编译器把正则编译成转移表。
 
 use crate::action_translator::{translate_action, UnionValueSpec};
 use crate::analysis::{build_chart_grammar, expected_fallback_text, expected_tokens_by_row, lookahead_key_of, AnalysisResult};
@@ -685,7 +685,7 @@ pub struct RustLexDfaData {
     pub skip_helpers: String,
 }
 
-/// 组装 Rust 独立 DFA 词法器（`%rust_lexer dfa`）。
+/// 组装 Rust 独立 DFA 词法器（`%lexer dfa`）。
 ///
 /// 只要有一条规则不属于已证明等价的 ASCII 子集，整份词法器就回退 regex crate。
 pub fn build_rust_lex_dfa(request: &ProjectRequest<'_>) -> Result<RustLexDfaData> {
@@ -1487,8 +1487,8 @@ fn build_parser_rs(
     for production in &analysis.productions {
         max_slots = max_slots.max(production.rhs.len() + 3);
     }
-    // 可选 DFA 词法器：%rust_lexer dfa / --rust-lexer dfa。不兼容的正则整份回退。
-    let dfa_data = if request.rust_lexer == "dfa" {
+    // 可选 DFA 词法器：%lexer dfa / --lexer dfa。不兼容的正则整份回退。
+    let dfa_data = if request.lexer == "dfa" {
         build_rust_lex_dfa(request)?
     } else {
         RustLexDfaData::default()
@@ -1810,7 +1810,7 @@ pub fn lexer_main_rs(request: &ProjectRequest<'_>, main_body: &str) -> String {
 
 /// 生成词法模式 parser.rs 正文。
 pub fn lexer_rs(request: &mut ProjectRequest<'_>, terminals: &[String]) -> String {
-    let dfa_data = if request.rust_lexer == "dfa" {
+    let dfa_data = if request.lexer == "dfa" {
         match build_rust_lex_dfa(request) {
             Ok(data) if data.enabled => data,
             _ => RustLexDfaData::default(),

@@ -8,10 +8,9 @@
 | --- | --- | --- |
 | C99 DFA | 步数、取消 | 没有动态工作内存和回溯栈；对应计数为零 |
 | C99 有序运行时 | 全部 | 前瞻、捕获、反向引用和 Unicode 共用预算 |
-| C++17 `--cpp-lexer vm` / `%cpp_lexer vm` | 全部 | 全部显式正则规则在生成期编译到共享运行时 |
+| C++17 `--lexer vm` / `%lexer vm` | 全部 | 全部显式正则规则在生成期编译到共享运行时 |
 | C++17 全部显式正则都带 `(?u)` | 全部 | 无论选择 `std` 还是 `dfa`，Unicode 规则都使用共享运行时 |
 | C++17 含标准库字节正则或原生 DFA 路径 | 不接受统一配置 | `kRegexBudgetSupported` 为 false，`setRegexLimits` 返回 false，不改变原配置 |
-| Python、C#、Rust、Go、Java、JavaScript 原生正则库 | 尚无此统一 API | 不能把目标库内部限制表述为共享运行时预算 |
 
 `std` 仍为 C++17 默认配置。需要对所有显式正则提供预算保证时，选择 `vm`；该选项要求规则能被生成器的正则编译器识别，无法识别会在生成期报错。混用标准库字节规则与 Unicode 规则时，Unicode 部分仍有默认预算，但不接受声称覆盖全部规则的配置。
 
@@ -59,7 +58,7 @@ limits.maxSteps = 500000;
 limits.maxMemory = 8 * 1024 * 1024;
 limits.maxLookaheadDepth = 16;
 if (!engine.setRegexLimits(limits)) {
-    // 生成时改用 --cpp-lexer vm，或确认全部正则都是 Unicode 规则。
+    // 生成时改用 --lexer vm，或确认全部正则都是 Unicode 规则。
     return 1;
 }
 
@@ -112,4 +111,4 @@ sh ci/run.sh
 
 回归覆盖所有预算维度、取消检查、零宽结果区分、负前瞻传播、长反向引用、107 处分配/扩容失败注入及工作内存释放。生成产物验证 C 的 DFA、C/C++ 的有序与 Unicode 路径、短 Token 不遮蔽资源失败、首个 Token 后出错的位置、运行时分配失败、递归下降的致命失败传播，以及增量失败失效与重试。专项已接入统一 CI。
 
-`example/regex/regex_budget.gram` 展示 `%cpp_lexer vm` 与 Unicode、前瞻、反向引用的组合。其他性能优化、统一兼容性报告和词法状态是后续独立工作，不由此预算 API 隐式提供。
+`example/regex/regex_budget.gram` 展示 `%lexer vm` 与 Unicode、前瞻、反向引用的组合。其他性能优化、统一兼容性报告和词法状态是后续独立工作，不由此预算 API 隐式提供。

@@ -211,7 +211,6 @@ run separately according to their own READMEs. The main entry point is [`project
 | [`pl0-ir/`](../../project/pl0-ir/README.md) | How to write a complete front end: LALR + semantic actions producing intermediate code directly (triples / quadruples), scopes and symbol tables, `%trivia` comments, `#line` source location |
 | [`mini-basic/`](../../project/mini-basic/README.md) | single-pass compilation + a stack VM: resolving expression ambiguity with `%left` / `%right` / `%prec`, using a mid-rule action to record a loop's start, `$line` error location |
 | [`pl0-super/`](../../project/pl0-super/README.md) | two front ends for the same language: a generator-produced LALR(1) and a hand-written recursive descent; **no IR is built**, and simplified code emits target-machine assembly directly |
-| [`bigint-calc/`](../../project/bigint-calc/README.md) | a **big-integer calculator**: the semantic value is directly `BigInt` from `library/big_number` (`%value_type bigint::BigInt`), and `2^10000` / `5000!` (16326 digits) / 4000-digit literals are all ordinary input; `%token regex` overrides the built-in NUMBER to bypass the int32 / double limits |
 
 ### Python Projects
 

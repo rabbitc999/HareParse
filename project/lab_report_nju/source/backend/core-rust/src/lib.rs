@@ -1157,7 +1157,7 @@ pub fn validate(program: &Program) -> Result<(), String> {
         } else if base == "print" {
             quad.a != "_" && quad.b == "_" && quad.result == "_"
         } else if base == "addr" || base == "load" || base == "store" {
-            // 数据区三件套（语义与 library/stackvm 的 ADDR / LOADAT / STOREAT 相同）：
+            // 数据区三件套（语义与原 C++ 栈机（已删除）的 ADDR / LOADAT / STOREAT 相同）：
             //   (addr, 符号, _, 目标)   把数据区里该符号的基址写进目标变量
             //   (load, 指针, _, 目标)   按指针读 8 字节（小端）
             //   (store, 指针, 值, _)    按指针写 8 字节（小端）
@@ -1380,7 +1380,7 @@ pub fn load_data_bin(path: impl AsRef<std::path::Path>) -> Result<Vec<u8>, Strin
 /// ```
 ///
 /// 只认 `符号名 offset=N` 这两个字段（`size` / `stride` / `type` 归别处用），
-/// 与 `library/stackvm` 的 DataArea 取同一套字段，两个后端因此看到同一份布局。
+/// 与 `原 C++ 栈机（已删除）` 的 DataArea 取同一套字段，两个后端因此看到同一份布局。
 pub fn load_data_layout(
     path: impl AsRef<std::path::Path>,
 ) -> Result<HashMap<String, u64>, String> {
@@ -1405,7 +1405,7 @@ pub fn load_data_layout(
 }
 
 /// 一次装好数据区：字节镜像 + 符号表（`layout_path` 留空时按 `<bin>.layout` 找，
-/// 与 `library/stackvm` 的默认一致，这样 `simple_ast` 生成的 `.data.bin` +
+/// 与 `原 C++ 栈机（已删除）` 的默认一致，这样 `simple_ast` 生成的 `.data.bin` +
 /// `.data.bin.layout` 两件套能直接对接）。
 pub fn load_data_area(
     config: &mut MachineConfig,

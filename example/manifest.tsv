@@ -5,7 +5,7 @@
 # 列（TAB 分隔）：
 #   name     example/<name>.gram（name 可含主题子目录，如 calculator/calc）
 #   langs    这份文法验证过的语言档，逗号分隔，取值：
-#            c / cpp17 / python / csharp / rust / go / java / js
+#            c / cpp17 / python / rust
 #   input    喂给演示程序的固定输入（单行；printf '%b' 解 \n 之类的转义）；
 #            留空 = 只做「生成 + 编译」，不跑输入（该文法的输出按语言不同）
 #
@@ -27,73 +27,64 @@
 #   lexer/            词法模式：%commit、token 别名、字典、空白
 #   directives/       生成指令演示（%code/%copy/%include/%namespace 等）
 #   regex/            正则词法能力（预算、扩展、Unicode）
-#   lepus/            Lepus 后端示例（LL(1) / LR(1) 系列）
 #
 # 关于被排除的语言档（都是实测结论，不是猜的）：
 #   - python：%value_type / %union 的文法会被生成期直接拒绝；
-#   - csharp / rust：%code ... %endcode / %copy 里的用户代码是 C 的
 #     （calc / custom_tree 等），只有「语言中立」的文法才列；
 #   - union_demo 的 rust：%union 的成员在 Rust 产物里要写成 Rust 字段
 #     （`ival: i32`）而不是 C 的声明（`int ival;`），这份 C 文法不适用；
-#   - destructor_demo：csharp / rust 不支持 %destructor（前者靠 GC、
 #     后者按值拷贝由所有权回收）；
 #   - namespace_demo：%namespace 只对 cpp17 有效，c 会被生成期拒绝；
 #   - python_demo：%class 只对 python 有效，其余档会被生成期拒绝；
-#   - lexer_only 的 csharp / rust / go：**词法模式**的演示程序里
 #     END 词素的打印方式与 C / C++17 / Python 不同（既有显示差异），
 #     为了让一份期望文件覆盖多档，这里只列 c,cpp17,python。
-#   - go：%code ... %endcode / %copy 里的用户代码是 C 的（calc / custom_tree 等）与
-#     csharp / rust 同一处原因；union_demo 的 %union 成员写的是 C 的声明
 #     （Go 档要写成 `int64 ival;` 这种「类型 成员名」，且 `$$`/`$1` 展开成
 #     结构体字段，演示输出是 `{7}` 而不是 `7`）；destructor_demo 的
 #     %destructor 在 Go 下由生成期直接拒绝（语义值由 GC 回收）。
 #
 # name	langs	input
-language-subsets/c89_subset	c,cpp17,python,csharp,rust,go	int f(void) { return 1; }
+language-subsets/c89_subset	c,cpp17,python,rust	int f(void) { return 1; }
 calculator/calc	c,cpp17	1+2*3
 directives/prefix_demo	c	1
 calculator/calc_branch	c,cpp17	-2^2
 calculator/calc_prec	c,cpp17	2+3*4
 directives/code_demo	c,cpp17	1+2*3
-lexer/commit_demo	c,cpp17,python,csharp,rust,go	/* c1 */ 1+2 0x1F @tag #tag // c2
-lexer/alias_demo	c,cpp17,python,csharp,rust,go
-directives/custom_tree	c,cpp17,python	a + b * c
+lexer/commit_demo	c,cpp17,python,rust	/* c1 */ 1+2 0x1F @tag #tag // c2
+lexer/alias_demo	c,cpp17,python,rustdirectives/custom_tree	c,cpp17,python	a + b * c
 directives/destructor_demo	c,cpp17	1+2; 3 4;
-modes/dd_expr	c,cpp17,python,csharp,rust,go,java,js	1 + 2
-english/english-clauses	cpp17,python,csharp,rust,go	the man saw the girl with the telescope
-english/english-syntax	cpp17,python,csharp,rust	the teacher made the student happy
-chart/chart_nullable	cpp17,python,csharp,rust,go,java,js	a b c b b
-chart/chart_value_csharp	csharp	2 + 3 * 4
+modes/dd_expr	c,cpp17,python,rust	1 + 2
+english/english-clauses	cpp17,python,rust	the man saw the girl with the telescope
+english/english-syntax	cpp17,python,rust	the teacher made the student happy
+chart/chart_nullable	cpp17,python,rust	a b c b b
 directives/epilogue_demo	c,cpp17	1+2*3
 directives/include_demo	c,cpp17	1+2*3
 recovery/error_recovery	c,cpp17	1+2; 3;
 modes/ielr_demo	c,cpp17	int a : int ,
 modes/ielr_split	c,cpp17	a c d
 directives/if_demo	c,cpp17	1+2*3
-data-formats/ini	c,cpp17,python,csharp,rust,go	[server] host = localhost port = 8080
-glr/glr_dangling_else	cpp17,python,csharp,rust,go	if cond then if cond then other else other
+data-formats/ini	c,cpp17,python,rust	[server] host = localhost port = 8080
+glr/glr_dangling_else	cpp17,python,rust	if cond then if cond then other else other
 glr/glr_expr	cpp17	2 + 3 * 4
 glr/glr_recovery	cpp17	1 + + 2 ; 3 ;
-data-formats/json	c,cpp17,python,csharp,rust,go	{"a": [1,2]}
+data-formats/json	c,cpp17,python,rust	{"a": [1,2]}
 lexer/lex_demo	c,cpp17	begin x := 1.5 end
 lexer/lexer_only	c,cpp17,python	a + 12 if 3.5 (x)
 directives/line_demo	c,cpp17	1+2*3
-modes/ll0_demo	c,cpp17,python,csharp,rust,go	a b
-modes/llk_demo	c,cpp17,python,csharp,rust,go	a b c
+modes/ll0_demo	c,cpp17,python,rust	a b
+modes/llk_demo	c,cpp17,python,rust	a b c
 recovery/ll_follow_recovery	c,cpp17	1 + 2 ; 3 ;
 calculator/logic	c,cpp17	true && !false || 0
 modes/lr0	c,cpp17	a b
-modes/lrk_demo	c,cpp17,python,csharp,rust,go	a b c d
+modes/lrk_demo	c,cpp17,python,rust	a b c d
 directives/main_demo	c,cpp17	1+2*3
-mini-lang/mini_lang	c,cpp17,python,csharp,rust,go	let a = 1 + 2 * 3; print a;
+mini-lang/mini_lang	c,cpp17,python,rust	let a = 1 + 2 * 3; print a;
 directives/namespace_demo	cpp17	1+2*3
 calculator/or_branch	c,cpp17	a or b
-pl0/pl0	c,cpp17,python,csharp,rust,go	x := 1 + 2 * 3 .
-pl0/pl0_ll1	c,cpp17,python,csharp,rust,go	x := 1 + 2 * 3 .
+pl0/pl0	c,cpp17,python,rust	x := 1 + 2 * 3 .
+pl0/pl0_ll1	c,cpp17,python,rust	x := 1 + 2 * 3 .
 directives/python_demo	python	1+2*3
-lexer/space_demo	c,cpp17,python,csharp,rust,go	a b
+lexer/space_demo	c,cpp17,python,rust	a b
 recovery/sync_recovery	c,cpp17	1 + + 2 ; 3
 lexer/token_dict_demo	c,cpp17	let num2 + num3 manual_b
 directives/union_demo	c,cpp17	1 + 2 * 3
-regex/regex_budget	cpp17
-language-subsets/cpp11_subset	cpp17
+regex/regex_budget	language-subsets/cpp11_subset	

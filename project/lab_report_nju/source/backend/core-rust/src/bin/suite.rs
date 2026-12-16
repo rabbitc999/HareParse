@@ -1,6 +1,6 @@
 //! 示例集运行器：读 core/example/*.quad，逐个优化 + 生成 + 模拟并比对期望。
 //!
-//! 运行：`cargo run --manifest-path library/transfer-rust/Cargo.toml --bin quad-transfer-suite`
+//! 运行：`cargo run --manifest-path project/lab_report_nju/source/backend/core-rust/Cargo.toml --bin quad-transfer-suite`
 
 use quad_transfer::{
     default_config, generate, load_config_file, load_data_area, load_quad_file,
@@ -24,8 +24,8 @@ fn main() -> Result<(), String> {
             .map_err(|error| format!("无法读取当前目录：{error}"))?
             .join(directory)
     };
-    // 与 `make -C library/transfer check` 保持一致，让示例里的相对文件路径
-    // （例如 `../../build/transfer-one-thread/example_io.txt`）按库根目录解析。
+    // 让示例里的相对文件路径（例如 `../../build/transfer-one-thread/example_io.txt`）
+    // 按 backend/ 根目录解析，和工程自检保持一致。
     std::env::set_current_dir(backend_dir)
         .map_err(|error| format!("无法切换到 {}：{error}", backend_dir.display()))?;
     // 17_file.quad 用相对路径写读 build/transfer-one-thread/example_io.txt，

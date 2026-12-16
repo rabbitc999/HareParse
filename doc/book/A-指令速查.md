@@ -59,8 +59,7 @@
 | `%prefix NAME` | C99 公开符号前缀 |
 | `%class NAME` | Python 解析器类名 |
 | `%naming_style NAME` | C / C++ 命名风格 |
-| `%lexer std|dfa|vm` | 统一词法引擎；C++17 支持三档，Rust / Go 支持 std / dfa，写 vm 时静默忽略 |
-| `%cpp_lexer std|dfa|vm` / `%rust_lexer std|dfa` / `%go_lexer std|dfa` | 旧的目标专属写法，仅为兼容保留；新文法统一写 `%lexer` |
+| `%lexer std|dfa|vm` | 唯一的词法引擎指令；C++17 支持三档，Rust / Python 支持 std / dfa，写 vm 时回退 std；命令行 `--lexer` 覆盖 |
 | `%build_files on|off` | 是否生成构建文件 |
 | `%if / %elif / %else / %endif` | 条件编译 |
 | `%mermaid` | 在报告里生成状态图 |

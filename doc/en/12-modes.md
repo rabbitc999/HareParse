@@ -67,22 +67,14 @@ All six target languages are supported (the same `--lang` / `%lang` rule), and t
 | C99 (`--lang c`) | `lexer.h` / `lexer.c` / `parser_token.h` / `parser_token.c` / `main.c` | `Parser_LexInit` + `Parser_NextToken` (`ParserToken_T`) |
 | C++17 (`--lang cpp17`, default) | `lexer.hpp` / `lexer.cpp` / `main.cpp` | `Engine::tokenize` (`std::vector<Token>`) |
 | Python (`--lang python`) | `parser.py` / `main.py` | `Parser().tokenize` (a `Token` list) |
-| C# (`--lang csharp`) | `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` | `new Parser().tokenize(text, tokens)` (`List<Token>`) |
 | Rust (`--lang rust`) | `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs` | `Parser::new().tokenize(text)` (`Vec<Token>`) |
-| Go (`--lang go`) | `go.mod` + `parser.go` / `token.go` / `main.go` | `NewParser().Tokenize(text)` (`[]Token`) |
 
 All six profiles come with `RESULT.md` (artifact list +
 token table: fixed literals / regex / `%identifier`); the C / C++17 build artifacts are
-`liblexer.a` + `lexer_demo`, C# is compiled directly with `dotnet build`, Rust with
-`cargo build --offline`, and Go with `go build`.
 **None of them generates a parser**: C has no `parser.h` / `parser.c` /
 `parser_table.c`, C++17 has no `parser.hpp` / `parser.cpp`, Python's `parser.py` has
-no parse table / parse stack / `run_text`, C#'s `Parser.cs` has
-no parse table / parse stack / `runText`, and Go's `parser.go` has
 no parse table / parse stack / `RunText` (only `Tokenize`).
 
-`--lang gram` ([grammar export mode](../13-languages-and-products.md#文法导出--lang-gram)) also accepts
-`--lang gram` ([grammar export mode](../13-languages-and-products.md#文法导出--lang-gram)) also accepts
 `--mode lex`, but that profile does not even generate a lexer: the artifact is the original 文法文件 file + `RESULT.md`,
 and the report lists a lexical section and the token table (fixed literals / `%token regex` / `%identifier`).
 ```sh
@@ -157,12 +149,10 @@ for token in tokens:
 A few conventions:
 
 - **All six profiles support this**: C / C++17's token-name and lexeme interfaces correspond one to one (`Parser_TokenName`
-  ↔ `tokenName`), likewise Python's `token_name`, C#'s
-  `Token.tokenName`, Rust's `token_name` and Go's `TokenName`;
   the fine-grained error codes match across profiles
   (`-28` / `-29`).
   The token lexemes returned by C / C++17's `tokenize` / `Parser_NextToken` point to an internal buffer
-  and are valid only **until the next token is fetched** (copy them yourself for long-term storage); on the Python / C# / Rust / Go
+  and are valid only **until the next token is fetched** (copy them yourself for long-term storage); on the Python / Rust
   side they are ordinary strings (no need to worry).
 - **Parse-related forms are ignored**: productions, `%start`, `%tree`, `%sync`,
   `%destructor`, `%error_context` do not take part in the artifact, and generation prints a note "已忽略：…";
@@ -204,7 +194,6 @@ report-layer switch and does not change the artifact content; diagramming the au
 ## State Machine Diagrams (Mermaid)
 
 `%mermaid` (or the command line `--mermaid` / `--no-mermaid`) draws the state machines computed at generation time as
-[Mermaid](https://mermaid.js.org/) diagrams, written into the `mermaid/` directory alongside the artifacts; default **off**.
 It is **completely independent of** teaching mode (`%teach`): you can get diagrams without `%teach`, and turning on `%teach`
 does not automatically produce diagrams.
 
@@ -363,7 +352,6 @@ reports a reduce/reduce conflict and you do not want to rewrite the grammar, or 
 merging, switch to IELR(1). For algorithm details and the formal definition see
 [`06-analysis.md`](../06-analysis.md).
 
-
 ## GLR (Graph-Structured Stack)
 
 `%mode glr` (or `--mode glr`) keeps the **conflict candidates** in the ACTION table cells, and the runtime uses a
@@ -374,9 +362,9 @@ rather than picking one by precedence /
 `%prec` as LR does.
 
 - **Artifact side**: GLR is a runtime feature, usable only by profiles that generate the GSS runtime, currently
-  **the five profiles C++17 / Python / C# / Rust / Go**; the other profiles writing `--mode glr` are blocked by a direct
+  **the five profiles C++17 / Python / Rust**; the other profiles writing `--mode glr` are blocked by a direct
   generation-time error, with no silent downgrade.
-- **Result caching**: all five profiles C++17 / Python / C# / Rust / Go keep accepted paths in dynamic containers;
+- **Result caching**: all five profiles C++17 / Python / Rust keep accepted paths in dynamic containers;
   a fixed result cap is no longer set by default.
 - **Error recovery**: GSS multi-path exploration is used to preserve ambiguous interpretations; when all active paths fail to shift, the runtime
   can recover by deleting words, and `%sync` can serve as the boundary for swallowing tokens. GLR **does not support** the
@@ -420,7 +408,7 @@ directly handling left recursion, empty productions and ambiguous grammars. `%mo
 **at generation time**, eliminates empty productions and unit rules from the grammar, replaces the terminals in long right-hand sides and binarizes long rules;
 at runtime it fills the CYK table by input span. Whether the empty string is acceptable is recorded separately from the nullability of the original start symbol.
 
-These two modes currently support **C++17 / Python / C# / Rust**. The chart is responsible for deciding whether the input can be
+These two modes currently support **C++17 / Python / Rust**. The chart is responsible for deciding whether the input can be
 derived from the original grammar; on success it resets the lexer and reparses once more reusing GLR's GSS, so as to preserve
 all parse trees and run the original productions' semantic actions. Hence the interface is the same as GLR (including `%tree`, the
 multi-result API and Python's syntax-graph plotting), at the cost of one extra lexing and parsing. The CNF conversion serves only the decision and
@@ -477,7 +465,7 @@ expr := LPAREN expr RPAREN      # ① 看到 ( 才可能命中
   have no place in recursive descent (no tables are built, and there is no "several actions in the same cell to pick one from" situation),
   and generation prints a note in the analysis report.
 
-**Artifact side**: all six profiles are supported (C99 / C++17 / Python / C# / Rust / Go), and the artifact shape matches that language's other modes:
+**Artifact side**: all six profiles are supported (C99 / C++17 / Python / Rust), and the artifact shape matches that language's other modes:
 
 - Semantic actions' `$n` uses the same convention as LL's semantic frame (slot 0 is left empty), and `%tree` uses
   the same tree-node type as that profile's LL(1);
@@ -528,7 +516,6 @@ python main.py --svg graph.svg --dot graph.dot
 `%tree` can still have its tree drawn; on the GLR side it directly uses the GSS and result left by that parse, **without reparsing**, and when parsing
 fails what is drawn is a halfway graph — which is exactly what you want when investigating ambiguity / dead ends. With Graphviz installed (the Python
 package + the `dot` command) a DOT can be rendered directly: `graphviz.Source(tree.to_dot()).render("tree")`.
-
 
 ## Lexing: Fixed Literals / Regex Tokens / Identifier Recognition
 

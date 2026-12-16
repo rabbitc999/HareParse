@@ -111,13 +111,13 @@ a := NUM a { $$ = $1 + $2; }
   | { $$ = 0; } ;
 ";
 
-/// 带 `%package` / `%import` / `%class_body` / `%rust_lexer dfa` 的用例：
+/// 带 `%package` / `%import` / `%class_body` / `%lexer dfa` 的用例：
 /// 覆盖 crate 名、`use` 行、类内正文与生成期 DFA 表四条支路。
 const G_RS_DFA: &str = "\
 %mode slr
 %package RsDfaDemo
 %import std.collections
-%rust_lexer dfa
+%lexer dfa
 %token NUM \"1\"
 %token regex NAME \"[A-Za-z_][A-Za-z0-9_]*\"
 %start s
@@ -208,7 +208,7 @@ impl RsCase {
         request.user_code = config.user_code.clone();
         request.cpp_namespace = config.cpp_namespace.clone();
         request.value_type = config.value_type.as_deref();
-        request.rust_lexer = config.rust_lexer.clone();
+        request.lexer = config.lexer.clone();
         request.package_name = config.package_name.clone();
         request.imports = Some(&config.imports);
         if config.has_class_body {

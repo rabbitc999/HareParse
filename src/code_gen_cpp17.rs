@@ -198,7 +198,7 @@ fn generator_lex_rules_cpp17(
 
 /// 当前配置能否对全部正则执行预算（显式 vm 或全 Unicode 正则）。
 fn regex_budget_supported_cpp17(request: &ProjectRequest<'_>) -> bool {
-    if request.cpp_lexer == "vm" {
+    if request.lexer == "vm" {
         return true;
     }
     let Some(lex_spec) = request.lex_spec else {
@@ -374,7 +374,7 @@ fn generator_lex_regex_cpp17(
     Ok(())
 }
 
-/* ---------------- 可选 DFA 词法器（%cpp_lexer dfa） ---------------- */
+/* ---------------- 可选 DFA 词法器（%lexer dfa） ---------------- */
 
 /// 可选 DFA 词法器的全部数据（表段 + 词法块要用的几段文本）。
 #[derive(Default)]
@@ -490,7 +490,7 @@ fn render_dfa_skip_helpers(has_dfa: bool) -> String {
     )
 }
 
-/// 组装可选 DFA 词法器的全部数据（`%cpp_lexer dfa`）。
+/// 组装可选 DFA 词法器的全部数据（`%lexer dfa`）。
 fn build_cpp_lex_dfa(request: &ProjectRequest<'_>) -> Result<CppLexDfaData> {
     let empty_lex = LexSpec::default();
     let lex_spec = request.lex_spec.unwrap_or(&empty_lex);
@@ -1609,7 +1609,7 @@ fn build_lex_tables(
         &lex_spec.commits,
         &lex_spec.token_lex_order,
         out,
-        request.cpp_lexer == "vm",
+        request.lexer == "vm",
     )
 }
 
@@ -1969,9 +1969,9 @@ pub fn parser_cpp(
     );
     let has_destructors = !destructor_dispatch.is_empty();
 
-    // 可选 DFA 词法器：%cpp_lexer dfa / --cpp-lexer dfa 时把 %token regex /
+    // 可选 DFA 词法器：%lexer dfa / --lexer dfa 时把 %token regex /
     // %identifier / %commit 的等价子集在生成期编译成 DFA 表，其余回退标准库。
-    let dfa_data = if request.cpp_lexer == "dfa" {
+    let dfa_data = if request.lexer == "dfa" {
         build_cpp_lex_dfa(request)?
     } else {
         CppLexDfaData::default()
@@ -2455,7 +2455,7 @@ pub fn lexer_cpp(
     let name_space = namespace_name(request);
     let unioned = union_mode(request);
     // 可选 DFA 词法器（与解析产物同一套开关）
-    let dfa_data = if request.cpp_lexer == "dfa" {
+    let dfa_data = if request.lexer == "dfa" {
         build_cpp_lex_dfa(request)?
     } else {
         CppLexDfaData::default()

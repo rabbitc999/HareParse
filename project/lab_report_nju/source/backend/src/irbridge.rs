@@ -427,7 +427,7 @@ pub fn quads_to_triples(quads: &Quads) -> Result<Triples, Vec<String>> {
 
 /// 导出 `quad_transfer` 可直接读的四元式文本。
 pub fn to_transfer(quads: &Quads, with_decls: bool) -> String {
-    let mut out = String::from("# irbridge 导出：library/transfer 可直接读的四元式\n");
+    let mut out = String::from("# irbridge 导出：原 C++ 四元式库（已删除） 可直接读的四元式\n");
     if with_decls {
         let mut variables = BTreeSet::new();
         for quad in quads {

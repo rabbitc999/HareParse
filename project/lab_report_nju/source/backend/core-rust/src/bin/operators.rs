@@ -1,6 +1,6 @@
 //! 移位 / 按位运算示例：读 core/example/operators.quad，生成并模拟，验证与期望一致。
 //!
-//! 运行：`cargo run --manifest-path library/transfer-rust/Cargo.toml --bin quad-transfer-operators`
+//! 运行：`cargo run --manifest-path project/lab_report_nju/source/backend/core-rust/Cargo.toml --bin quad-transfer-operators`
 
 use quad_transfer::{
     default_config, display_value, generate, load_quad_file, optimize_detailed, render_output,

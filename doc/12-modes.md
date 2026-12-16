@@ -65,21 +65,15 @@ cd /tmp/lr0 && make && printf "a b" | ./parser_demo        # 3
 | C99（`--lang c`） | `lexer.h` / `lexer.c` / `parser_token.h` / `parser_token.c` / `main.c` | `Parser_LexInit` + `Parser_NextToken`（`ParserToken_T`） |
 | C++17（`--lang cpp17`，缺省） | `lexer.hpp` / `lexer.cpp` / `main.cpp` | `Engine::tokenize`（`std::vector<Token>`） |
 | Python（`--lang python`） | `parser.py` / `main.py` | `Parser().tokenize`（Token 列表） |
-| C#（`--lang csharp`） | `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` | `new Parser().tokenize(text, tokens)`（`List<Token>`） |
 | Rust（`--lang rust`） | `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs` | `Parser::new().tokenize(text)`（`Vec<Token>`） |
-| Go（`--lang go`） | `go.mod` + `parser.go` / `token.go` / `main.go` | `NewParser().Tokenize(text)`（`[]Token`） |
 
-六档都带 `RESULT.md`（产物清单 +
+四档都带 `RESULT.md`（产物清单 +
 Token 表：固定字面量 / 正则 / `%identifier`）；C / C++17 的构建产物是
-`liblexer.a` + `lexer_demo`，C# 直接用 `dotnet build` 编译，Rust 用
-`cargo build --offline`，Go 用 `go build`。
 **都不生成解析器**：C 没有 `parser.h` / `parser.c` /
 `parser_table.c`，C++17 没有 `parser.hpp` / `parser.cpp`，Python 的 `parser.py` 里
-没有分析表 / 分析栈 / `run_text`，C# 的 `Parser.cs` 里
-没有分析表 / 分析栈 / `runText`，Go 的 `parser.go` 里
 没有分析表 / 分析栈 / `RunText`（只有 `Tokenize`）。
 
-`--lang gram`（[文法导出档](13-languages-and-products.md#文法导出--lang-gram)）也接受
+`--lang report`（[文法导出档](13-languages-and-products.md#文法导出--lang-gram)）也接受
 `--mode lex`，但那一档连词法器都不生成：产物里是 文法文件 原文件 + `RESULT.md`，
 报告里列出词法一节与 Token 表（固定字面量 / `%token regex` / `%identifier`）。
 
@@ -154,13 +148,11 @@ for token in tokens:
 
 几个约定：
 
-- **六档都支持**：C / C++17 的 Token 名与词素接口一一对应（`Parser_TokenName`
-  ↔ `tokenName`），Python 的 `token_name`、C# 的
-  `Token.tokenName`、Rust 的 `token_name`、Go 的 `TokenName` 同理；
+- **四档都支持**：C / C++17 的 Token 名与词素接口一一对应（`Parser_TokenName`
   错误细分码各档一致
   （`-28` / `-29`）。
   C / C++17 的 `tokenize` / `Parser_NextToken` 返回的 Token 词素指向内部缓冲，
-  只在**下一次取 Token 之前**有效（要长期保存请自己拷贝）；Python / C# / Rust / Go
+  只在**下一次取 Token 之前**有效（要长期保存请自己拷贝）；Python / Rust
   侧是普通字符串（不用管）。
 - **解析相关的写法会被忽略**：产生式、`%start`、`%tree`、`%sync`、
   `%destructor`、`%error_context` 不参与产物，生成时打一句「已忽略：…」的提示；
@@ -204,7 +196,6 @@ for token in tokens:
 ## 状态机图示（Mermaid）
 
 `%mermaid`（或命令行 `--mermaid` / `--no-mermaid`）把生成期算出来的状态机画成
-[Mermaid](https://mermaid.js.org/) 图，随产物写进 `mermaid/` 目录；缺省**关闭**。
 它和教学模式（`%teach`）**互不相干**：不开 `%teach` 也能出图，开了 `%teach` 也
 不会自动出图。
 
@@ -363,7 +354,6 @@ LR(1) 状态数 / ACTION 表项数 / GOTO 转移数）与 `[IELR 状态拆分]`�
 合并上时，改用 IELR(1)。算法细节与形式化定义见
 [`06-analysis.md`](06-analysis.md)。
 
-
 ## GLR（图结构栈）
 
 `%mode glr`（或 `--mode glr`）保留 ACTION 表单元里的**冲突候选**，运行时用
@@ -374,8 +364,7 @@ LR(1) 状态数 / ACTION 表项数 / GOTO 转移数）与 `[IELR 状态拆分]`�
 `%prec` 挑一条。
 
 - **产物侧**：GLR 是运行时特性，只有生成 GSS 运行时的档能用，当前是
-  **C++17 / Python / C# / Rust / Go**。Lepus 使用共享栈前缀枚举成功派生，通过 `ParserResult.alternatives` 返回结果。
-- **结果缓存**：C++17 / Python / C# / Rust / Go 五档都用动态容器保留被接受路径；
+- **结果缓存**：C++17 / Python / Rust 五档都用动态容器保留被接受路径；
   默认不再设置固定结果上限。
 - **错误恢复**：GSS 多路径探索用于保留歧义解释；所有活跃路径都无法移进时，运行时
   可以删词恢复，`%sync` 可作吞 Token 的边界。GLR **不支持** `error` 产生式与 `%destructor`。
@@ -418,7 +407,7 @@ Earley 项集，直接处理左递归、空产生式和二义文法。`%mode cyk
 在**生成期**将文法消除空产生式与单元规则、替换长右部里的终结符并二分长规则；
 运行时按输入跨度填 CYK 表。空串是否可接受由原起始符号的可空性单独记录。
 
-两种模式目前支持 **C++17 / Python / C# / Rust**。图表负责判定输入能否由原文法
+两种模式目前支持 **C++17 / Python / Rust**。图表负责判定输入能否由原文法
 推导；成功后复位词法器，复用 GLR 的 GSS 再解析一次，以保留全部歧义树并执行
 原产生式的语义动作。因此接口与 GLR 相同（含 `%tree`、多结果 API、Python 的
 语法图绘制），代价是多一次词法与解析。CNF 转换只服务于判定，**不会改写**
@@ -475,7 +464,7 @@ expr := LPAREN expr RPAREN      # ① 看到 ( 才可能命中
   递归下降里没有落点（不建表、没有「同一格里有几个动作要挑一个」的场合），
   生成期会在分析报告里提示一句。
 
-**产物侧**：六档全支持（C99 / C++17 / Python / C# / Rust / Go），产物形态与
+**产物侧**：四档全支持（C99 / C++17 / Python / Rust），产物形态与
 该语言其它模式一致：
 
 - 语义动作的 `$n` 与 LL 的语义帧同一个约定（第 0 个槽位留空），`%tree` 走
@@ -527,7 +516,6 @@ python main.py --svg graph.svg --dot graph.dot
 `%tree` 的文法也能画出树；GLR 侧直接用这次解析留下的 GSS 与结果，**不重新解析**，解析
 失败时画的是一张走到半路的图 —— 那正是排查歧义 / 死路时想看的。装了 Graphviz（Python
 包 + `dot` 命令）时 DOT 可以直接渲染：`graphviz.Source(tree.to_dot()).render("tree")`。
-
 
 ## 词法：固定字面量 / 正则 Token / 标识符识别
 

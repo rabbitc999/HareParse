@@ -6,7 +6,7 @@
 
 ```sh
 HareParse example/regex/regex_budget.gram --check --lang cpp17
-HareParse example/regex/regex_budget.gram --check --cpp-lexer vm --strict-regex
+HareParse example/regex/regex_budget.gram --check --lexer vm --strict-regex
 ```
 
 `--check` 在内存中完成文法分析和产物生成校验，打印正则报告，不创建输出目录，
@@ -22,7 +22,6 @@ HareParse example/regex/regex_budget.gram --check --cpp-lexer vm --strict-regex
 | C++ `std` | 字节规则使用 `std::regex`；显式 `(?u)` 规则使用共享 Unicode 运行时 |
 | C++ `dfa` | 全部规则都属于已证明等价的保守 ASCII 子集时使用 DFA；任意规则不满足时，全部字节规则回退到标准库；Unicode 规则仍使用共享运行时 |
 | C++ `vm` | 全部显式规则使用共享有序运行时，分别保留字节和 Unicode 模式 |
-| Python、C#、Rust、Go、Java、JavaScript | 使用各自原生正则库；字符域和 Unicode 版本取决于目标库 |
 | `gram` 导出 | 保留正则文本，不执行正则 |
 
 C++ DFA 报告和实际生成共用同一套资格判断。报告也区分“某条规则有默认预算”与
@@ -36,7 +35,6 @@ C++ DFA 报告和实际生成共用同一套资格判断。报告也区分“某
 执行，也可能被严格模式拒绝。“原生，未完全确认”表示语义保证范围，不表示表达式必然有错。
 
 默认生成允许这类原生规则，同时在报告中保留说明。已知不能执行的组合在普通模式也会
-报错，例如 Rust/Go 的前瞻和反向引用、C++ 标准库的后顾、当前 JavaScript 后端未转换的
 全局模式前缀，以及 Python 内建 `re` 不支持的共享 Unicode 属性转义。
 该检查是保守的已知能力分类，不是每种原生语法的完整验证器。
 

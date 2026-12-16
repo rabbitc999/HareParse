@@ -92,7 +92,7 @@ pub struct ProjectRequest<'a> {
     pub mode: String,
     /// LR(k) / LALR(k) 的 k（只对 lrk / lalrk）
     pub lookahead_k: i32,
-    /// 目标语言：c / cpp17 / java / …
+    /// 目标语言：c / cpp17 / python / rust
     pub lang: String,
     /// `%example "..."`；未声明时生成文档显示通用占位输入。
     pub example_input: Option<String>,
@@ -102,12 +102,9 @@ pub struct ProjectRequest<'a> {
     pub cpp_namespace: String,
     /// C99 公开符号前缀（%prefix / --prefix）
     pub c_prefix: String,
-    /// C++17 产物的词法引擎（`%cpp_lexer` / `--cpp-lexer`）：std / dfa / vm。
-    pub cpp_lexer: String,
-    /// Rust 产物的词法引擎（`%rust_lexer` / `--rust-lexer`）：std / dfa。
-    pub rust_lexer: String,
-    /// Go 产物的词法引擎（`%go_lexer`）：std / dfa。
-    pub go_lexer: String,
+    /// 词法引擎（`%lexer` / `--lexer`）：C++17 用 std / dfa / vm，
+    /// Rust 与 Python 用 std / dfa（vm 自动回退 std）。
+    pub lexer: String,
     /// 生成期回填：Rust DFA 是否真正启用（规则全兼容）。
     pub rust_dfa_active: bool,
     /// 使用下划线风格生成 C/C++ 接口。
@@ -118,9 +115,9 @@ pub struct ProjectRequest<'a> {
     pub package_name: String,
     /// `%import` 的名字（按出现顺序）
     pub imports: Option<&'a [String]>,
-    /// `%class_body` … `%endbody`：原样插进解析器类内部的用户正文。
+    /// `%class_body` … `%endbody`：原样插进 Rust 实现块内的用户正文。
     ///
-    /// `None` / 空串表示没写；只对 `--lang csharp` 有意义。
+    /// `None` / 空串表示没写；只对 `--lang rust` 有意义。
     pub class_body: Option<&'a str>,
     /// `%class_body` 标记所在的原文件行号（正文从它的下一行开始）。
     pub class_body_line: usize,
@@ -136,10 +133,6 @@ pub struct ProjectRequest<'a> {
     pub lex_spec: Option<&'a LexSpec>,
     /// %code 拼接内容
     pub user_code: String,
-    /// 文法的原始文本（只给 `--lang gram` 导出原文件用）。
-    ///
-    /// `None` 表示调用方没提供，`--lang gram` 会直接报错。
-    pub grammar_text: Option<&'a str>,
     /// %value_type；没写时为 None
     pub value_type: Option<&'a str>,
     /// %union body；没写 %union 时为 None
@@ -184,9 +177,7 @@ impl<'a> ProjectRequest<'a> {
             example_input: None,
             cpp_namespace: String::new(),
             c_prefix: String::new(),
-            cpp_lexer: "std".to_string(),
-            rust_lexer: "std".to_string(),
-            go_lexer: "std".to_string(),
+            lexer: "std".to_string(),
             rust_dfa_active: false,
             snake_case: false,
             python_class: String::new(),
@@ -200,7 +191,6 @@ impl<'a> ProjectRequest<'a> {
             priority: None,
             lex_spec: None,
             user_code: String::new(),
-            grammar_text: None,
             value_type: None,
             union_body: None,
             union_members: None,
@@ -1534,301 +1524,46 @@ fn append_full_report(request: &ProjectRequest, text: &str) -> String {
     )
 }
 
-/// C# 产物的 RESULT.md（生成信息 + 产物清单 + 编译运行）。
-fn generator_csharp_result_md(
-    request: &ProjectRequest,
-    mode: &str,
-    product_files: &[String],
-    terminals: &[String],
-    lex_mode: bool,
-) -> String {
-    let mut value_text =
-        "`object`（缺省：词法器给出 `int` / `double` / `string`）".to_string();
-    if request.symbol_value_member.is_some() && request.union_members.is_some() {
-        value_text = "%union（生成带成员字段的 `ParserValue`）".to_string();
-    } else if let Some(value_type) = request.value_type {
-        value_text = format!("`%value_type {value_type}`");
-    }
-    let mut text = String::from("# 生成结果（C# 产物）\n\n");
-    text.push_str("- 文法文件：`");
-    let grammar_path = request
+/// `--lang report` 的产物：分析报告原文 + RESULT.md，不写任何语言代码。
+///
+/// `report.txt` 与命令行 `--report FILE` 写出的内容逐字一致；`RESULT.md`
+/// 只记生成信息、产物清单和「换一个 --lang 重新生成」的用法。
+fn generate_report_project(request: &ProjectRequest, mode: &str) -> Vec<(String, String)> {
+    let source_path = request
         .lines
         .as_ref()
         .map(|lines| lines.grammar_path.clone())
         .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| "<default_grammar.gram>".to_string());
-    text.push_str(&grammar_path);
-    text.push_str("`\n");
-    text.push_str(&format!(
-        "- 生成模式：{}{}\n",
-        mode_label_text(mode),
-        if lex_mode { "（只导出词法器，产物里没有解析器）" } else { "" }
-    ));
-    text.push_str("- 目标语言：`--lang csharp`\n");
-    if !lex_mode {
-        text.push_str(&format!("- 语义值类型：{value_text}\n"));
-        text.push_str(&format!(
-            "- 语法树（`%tree`）：{}\n",
-            if request.tree { "启用" } else { "未启用" }
-        ));
-    }
-    if !request.package_name.is_empty() {
-        text.push_str(&format!(
-            "- `%package`：`{}`（生成 namespace）\n",
-            request.package_name
-        ));
-    }
-    if let Some(imports) = request.imports {
-        if !imports.is_empty() {
-            text.push_str("- `%import`：`using ");
-            for (index, name) in imports.iter().enumerate() {
-                if index != 0 {
-                    text.push_str("`、`");
-                }
-                text.push_str(name);
-            }
-            text.push_str("`\n");
-        }
-    }
-    if request.class_body.map(|body| !body.is_empty()).unwrap_or(false) {
-        text.push_str("- `%class_body`：有（正文插在解析器类内部）\n");
-    }
-    text.push_str("\n## 产物\n\n");
-    for name in product_files {
-        text.push_str(&format!("- `{name}`\n"));
-    }
-    // 位置信息 / %commit：与 C/C++17/Python 的 RESULT.md 同一节口径
-    text.push_str("\n## 位置信息与 %commit\n\n");
-    text.push_str("| 内容 | 位置 | 说明 |\n| --- | --- | --- |\n");
-    text.push_str(
-        "| `Parser.CurrentLocation` | `Parser.cs` | 当前 lookahead 的位置（行 / 列 1 起，\
-         `Offset` 是 UTF-8 字节偏移） |\n",
-    );
-    let has_commits = request
-        .lex_spec
-        .map(|lex| !lex.commits.is_empty())
-        .unwrap_or(false);
-    if has_commits {
-        text.push_str(
-            "| `Parser.Commit / Parser.Commits` | `Parser.cs` | `%commit` 收集到的片段（按出现\
-             顺序；元素含行号 / 类型 / 原文） |\n",
-        );
-    } else {
-        text.push_str("| `%commit` | — | 本文法没有声明 `%commit`，容器恒为空 |\n");
-    }
-    text.push_str("\n## 编译与运行\n\n");
-    text.push_str("```sh\n");
-    text.push_str("dotnet build\n");
-    text.push_str(&format!(
-        "printf '%s\\n' {} | dotnet run    # 演示程序从标准输入读一行\n",
-        shell_quote(&example_input(request))
-    ));
-    text.push_str("```\n\n");
-    text.push_str(
-        "只当解析库用时把 `Main.cs` 的 `OutputType=Exe` 改成 `Library`，或者直接引用 \
-         `Parser.cs` / `Token.cs`（同一个 namespace 或同一个工程）。\n",
-    );
-    text.push('\n');
-    if lex_mode {
-        text.push_str("## Token\n\n");
-        text.push_str("| Token | 写法 |\n| --- | --- |\n");
-        let empty_defs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let token_defs = request.token_defs.unwrap_or(&empty_defs);
-        let empty_lex = LexSpec::default();
-        let lex_spec = request.lex_spec.unwrap_or(&empty_lex);
-        for name in terminals {
-            let mut how = String::new();
-            if let Some(literals) = token_defs.get(name) {
-                how = "固定字面量".to_string();
-                for (index, literal) in literals.iter().enumerate() {
-                    how.push_str(if index == 0 { " " } else { " / " });
-                    how.push_str(&format!("`{literal}`"));
-                }
-            }
-            if let Some(pattern) = lex_spec.regex.get(name) {
-                how = format!("正则 `{pattern}`");
-            }
-            if how.is_empty() {
-                how = "由词法层外部产生（没有字面量 / 正则）".to_string();
-            }
-            text.push_str(&format!("| `{name}` | {how} |\n"));
-        }
-        if let Some(identifier) = &lex_spec.identifier {
-            text.push_str(&format!("| `VARIABLE` | `%identifier` `{identifier}` |\n"));
-        }
-        text.push('\n');
-    }
-    text.push_str("## 说明\n\n");
-    text.push_str("- 报错定位：C# 没有可移植的 `#line`，所以「来自 .gram 的代码段」\n");
-    text.push_str("  前后各插了一行注释——`// 在 <文法文件> 的第 <N> 行` 指明出处，\n");
-    text.push_str("  `// 继续 <产物文件> 的正文` 说明后面回到产物自己的正文。\n");
-    text.push_str(
-        "- 边界：不做嵌套 `%union`、不支持 `%destructor`、不做复杂类型跨语言映射。\n",
-    );
-    text.push_str(
-        "- 详细的分析报告（产生式 / FIRST / FOLLOW / 冲突）加 `--full-report` 会写在本文档\
-         末尾，也可以用 `--report FILE` 单独导出一份。\n",
-    );
-    append_full_report(request, &text)
+        .unwrap_or_else(|| "（内建 default_grammar.gram）".to_string());
+    let mut report = rstrip_whitespace(&request.report_text).to_string();
+    report.push('\n');
+    let mut result = String::from("# 生成结果（分析报告）\n\n");
+    result.push_str("这一档（`--lang report`）**不生成解析器 / 词法器代码**：产物目录里\n");
+    result.push_str("只有分析报告与 `RESULT.md`，供归档、审阅或交给别的工具。\n\n");
+    result.push_str("## 生成信息\n\n");
+    result.push_str("| 项目 | 值 |\n| --- | --- |\n");
+    result.push_str("| 生成器 | HareParse |\n");
+    result.push_str(&format!("| 源文法 | `{source_path}` |\n"));
+    result.push_str(&format!("| 生成模式 | {} |\n", mode_label_text(mode)));
+    result.push_str("| 目标 | `--lang report`（只要分析报告，不要代码） |\n");
+    result.push_str("\n## 产物\n\n");
+    result.push_str("- `report.txt`（分析报告原文，与 `--report` 逐字一致）\n");
+    result.push_str("- `RESULT.md`（本文件）\n\n");
+    result.push_str("## 怎么用\n\n");
+    result.push_str("报告里的行号就是 `.gram` 的行号；换 `--mode` 再导一次就是另一套分析。\n");
+    result.push_str("要生成解析器，把同一份文法换一个 `--lang` 重新生成：\n\n");
+    result.push_str("```sh\n");
+    result.push_str("HareParse grammar.gram --out-dir out --lang c\n");
+    result.push_str("HareParse grammar.gram --out-dir out --lang cpp\n");
+    result.push_str("HareParse grammar.gram --out-dir out --lang python\n");
+    result.push_str("HareParse grammar.gram --out-dir out --lang rust\n");
+    result.push_str("```\n");
+    vec![
+        ("report.txt".to_string(), report),
+        ("RESULT.md".to_string(), result),
+    ]
 }
 
-/// C# 产物里「文法代码段」的行号注释包装与 `%epilogue` 追加。
-fn csharp_epilogue_append(request: &ProjectRequest, parser_text: &mut String) {
-    let Some(epilogue) = request.epilogue else {
-        return;
-    };
-    if !request.has_epilogue || epilogue.is_empty() {
-        return;
-    }
-    if !parser_text.is_empty() && !parser_text.ends_with('\n') {
-        parser_text.push('\n');
-    }
-    parser_text.push_str("\n    // ---------- %epilogue（用户正文）----------\n");
-    let line = request.lines.as_ref().map(|lines| lines.epilogue_line).unwrap_or(0);
-    parser_text.push_str(&crate::code_gen_csharp::with_line_markers(
-        epilogue,
-        if line == 0 { 0 } else { line + 1 },
-        "",
-        "Parser.cs",
-    ));
-}
-
-/// 生成 C# 产物工程（Parser.cs / Token.cs / Program.cs / parser.csproj）。
-fn generate_csharp_project(
-    request: &ProjectRequest,
-    mode: &str,
-    copies: &[CopyEntry],
-    analysis: &AnalysisResult,
-    out: &mut Vec<(String, String)>,
-) -> Result<(), Error> {
-    let mut parser_text = crate::code_gen_csharp::parser_cs(request, mode, analysis)?;
-    let token_text = crate::code_gen_csharp::token_cs(request, analysis.terminals.as_slice());
-    let mut main_body = build_main_body(request, "Program.cs", false)?;
-    let main_line = request
-        .lines
-        .as_ref()
-        .and_then(|lines| lines.main_lines.first().copied())
-        .unwrap_or(0);
-    if !main_body.is_empty() && main_line != 0 {
-        main_body = crate::code_gen_csharp::with_line_markers(
-            &main_body,
-            main_line + 1,
-            "",
-            "Program.cs",
-        );
-    }
-    let mut main_text = crate::code_gen_csharp::main_cs(request, mode, &main_body);
-    csharp_epilogue_append(request, &mut parser_text);
-    let grammar_path = request
-        .lines
-        .as_ref()
-        .map(|lines| lines.grammar_path.clone())
-        .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| "<default_grammar.gram>".to_string());
-    let parser_text = replace_all(
-        &parser_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let token_text = replace_all(
-        &token_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    main_text = replace_all(
-        &main_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let mut base_files: Vec<String> =
-        vec!["Parser.cs".to_string(), "Token.cs".to_string(), "Program.cs".to_string(), "parser.csproj".to_string()];
-    for entry in copies {
-        base_files.push(entry.name.clone());
-    }
-    base_files.push("RESULT.md".to_string());
-    let result_md = generator_csharp_result_md(
-        request,
-        mode,
-        &base_files,
-        analysis.terminals.as_slice(),
-        false,
-    );
-    out.push(("Parser.cs".to_string(), parser_text));
-    out.push(("Token.cs".to_string(), token_text));
-    out.push(("Program.cs".to_string(), main_text));
-    out.push(("parser.csproj".to_string(), crate::code_gen_csharp::csproj(request)));
-    for entry in copies {
-        out.push((entry.name.clone(), String::from_utf8_lossy(&entry.content).into_owned()));
-    }
-    out.push(("RESULT.md".to_string(), result_md));
-    Ok(())
-}
-
-/// 生成词法模式（`%mode lex`）的 C# 产物。
-fn generate_lex_csharp_project(
-    request: &ProjectRequest,
-    copies: &[CopyEntry],
-    out: &mut Vec<(String, String)>,
-) -> Result<(), Error> {
-    let terminals = lex_terminals(request);
-    let parser_text = crate::code_gen_csharp::lexer_cs(request, &terminals);
-    let token_text = crate::code_gen_csharp::token_cs(request, &terminals);
-    let mut main_body = build_main_body(request, "Program.cs", false)?;
-    let main_line = request
-        .lines
-        .as_ref()
-        .and_then(|lines| lines.main_lines.first().copied())
-        .unwrap_or(0);
-    if !main_body.is_empty() && main_line != 0 {
-        main_body = crate::code_gen_csharp::with_line_markers(
-            &main_body,
-            main_line + 1,
-            "",
-            "Program.cs",
-        );
-    }
-    let mut main_text = crate::code_gen_csharp::lexer_main_cs(request, &main_body);
-    let mut parser_text = parser_text;
-    csharp_epilogue_append(request, &mut parser_text);
-    let grammar_path = request
-        .lines
-        .as_ref()
-        .map(|lines| lines.grammar_path.clone())
-        .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| "<default_grammar.gram>".to_string());
-    let parser_text = replace_all(
-        &parser_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let token_text = replace_all(
-        &token_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    main_text = replace_all(
-        &main_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let mut base_files: Vec<String> =
-        vec!["Parser.cs".to_string(), "Token.cs".to_string(), "Program.cs".to_string(), "parser.csproj".to_string()];
-    for entry in copies {
-        base_files.push(entry.name.clone());
-    }
-    base_files.push("RESULT.md".to_string());
-    let result_md =
-        generator_csharp_result_md(request, "lex", &base_files, &terminals, true);
-    out.push(("Parser.cs".to_string(), parser_text));
-    out.push(("Token.cs".to_string(), token_text));
-    out.push(("Program.cs".to_string(), main_text));
-    out.push(("parser.csproj".to_string(), crate::code_gen_csharp::csproj(request)));
-    for entry in copies {
-        out.push((entry.name.clone(), String::from_utf8_lossy(&entry.content).into_owned()));
-    }
-    out.push(("RESULT.md".to_string(), result_md));
-    Ok(())
-}
 
 /// 词法模式的 Token 列表（内置 Token + 文法声明的 + END）。
 fn lex_terminals(request: &ProjectRequest) -> Vec<String> {
@@ -2207,494 +1942,7 @@ fn generate_lex_rust_project(
     Ok(())
 }
 
-/// Go 产物（Go 模块）的 RESULT.md。
-fn generator_go_result_md(
-    request: &ProjectRequest,
-    mode: &str,
-    product_files: &[String],
-    terminals: &[String],
-    lex_mode: bool,
-) -> String {
-    let mut value_text = "`int64`（缺省：数字 Token 给整数，其它 Token 给零值）".to_string();
-    if request.symbol_value_member.is_some() && request.union_members.is_some() {
-        value_text = "`%union`（生成带成员字段的 `ParserValue` 结构体）".to_string();
-    } else if let Some(value_type) = request.value_type {
-        value_text = format!("`%value_type {value_type}`");
-    }
-    let mut text = String::from("# 生成结果（Go 产物）\n\n");
-    text.push_str(&format!("- 文法文件：`{}`\n", grammar_path_of(request)));
-    text.push_str(&format!(
-        "- 生成模式：{}{}\n",
-        mode_label_text(mode),
-        if lex_mode { "（只导出词法器，产物里没有解析器）" } else { "" }
-    ));
-    text.push_str("- 目标语言：`--lang go`\n");
-    text.push_str(&format!(
-        "- module path：`{}`",
-        crate::code_gen_go::module_name(request)
-    ));
-    if !request.package_name.is_empty() {
-        text.push_str(&format!(
-            "（来自 `%package {}`，`::` 归一成 `/`）",
-            request.package_name
-        ));
-    }
-    text.push('\n');
-    if !lex_mode {
-        text.push_str(&format!("- 语义值类型：{value_text}\n"));
-        text.push_str(&format!(
-            "- 语法树（`%tree`）：{}\n",
-            if request.tree { "启用" } else { "未启用" }
-        ));
-    }
-    if let Some(imports) = request.imports {
-        if !imports.is_empty() {
-            text.push_str("- `%import`：`import ");
-            for (index, name) in imports.iter().enumerate() {
-                if index != 0 {
-                    text.push_str("`、`");
-                }
-                text.push_str(name);
-            }
-            text.push_str("`\n");
-        }
-    }
-    if request.class_body.map(|body| !body.is_empty()).unwrap_or(false) {
-        text.push_str("- `%class_body`：有（正文贴成一组 `func (p *Parser) …` 方法）\n");
-    }
-    text.push_str("\n## 产物\n\n");
-    for name in product_files {
-        text.push_str(&format!("- `{name}`\n"));
-    }
-    // 位置信息 / %commit：与另外几档同一节口径（Go 的类型在 parser.go）
-    text.push_str("\n## 位置信息与 %commit\n\n");
-    text.push_str("| 内容 | 位置 | 说明 |\n| --- | --- | --- |\n");
-    text.push_str(
-        "| `ParserLocation` / `CurrentLocation()` | `parser.go` | 当前 lookahead 的位置\
-         （行 / 列 1 起，`Offset` 是 UTF-8 字节偏移） |\n",
-    );
-    let has_commits = request
-        .lex_spec
-        .map(|lex| !lex.commits.is_empty())
-        .unwrap_or(false);
-    if has_commits {
-        text.push_str(
-            "| `ParserCommit` / `Commits()` | `parser.go` | `%commit` 收集到的片段（按出现\
-             顺序；字段 `Line` / `Type` / `Text`） |\n",
-        );
-    } else {
-        text.push_str("| `%commit` | — | 本文法没有声明 `%commit`，容器恒为空 |\n");
-    }
-    text.push_str("\n## 编译与运行\n\n");
-    text.push_str("```sh\n");
-    text.push_str("go build\n");
-    text.push_str(&format!(
-        "printf '%s\\n' {} | go run .    # 演示程序从标准输入读一行\n",
-        shell_quote(&example_input(request))
-    ));
-    text.push_str("```\n\n");
-    text.push_str(
-        "只当解析库用时：删掉 `main.go`，把 `parser.go` / `token.go` 加进你自己的包里\n\
-         （它们都是 `package main`，改成你的包名即可）。\n\n",
-    );
-    text.push_str("## 语义值类型的要求\n\n");
-    text.push_str(
-        "Go 的语义值在分析栈上**按值拷贝**（`int64` 这类标量、`%union` 生成的\n\
-         `ParserValue` 结构体都是值）：\n\n",
-    );
-    text.push_str("- 标量（`int64` / `float64` / `bool` / `string` …）直接可用；\n");
-    text.push_str(
-        "- `%union` 生成的 `ParserValue` 是普通结构体，成员声明照 C 的写法（`int32 ival;`）\n  \
-         拼成 Go 的字段写法（`ival int32`），类型要能零值初始化；\n",
-    );
-    text.push_str(
-        "- 切片 / map 这类引用类型也能用（拷贝的是引用），但语义动作里要注意\n  \
-         多个槽位共享同一份底层数据的情况；\n",
-    );
-    text.push_str(
-        "- 用 `%value_type` 指定自己的类型时，它要是可比较 / 可赋值的普通 Go 类型。\n",
-    );
-    text.push('\n');
-    if lex_mode {
-        text.push_str(&token_table_md(request, terminals));
-    }
-    text.push_str("## 说明\n\n");
-    text.push_str("- 报错定位：Go 没有可移植的 `#line`，所以「来自 .gram 的代码段」\n");
-    text.push_str("  前后各插了一行注释——`// 在 <文法文件> 的第 <N> 行` 指明出处，\n");
-    text.push_str("  `// 继续 <产物文件> 的正文` 说明后面回到产物自己的正文。\n");
-    text.push_str(
-        "- 词法正则用标准库的 `regexp`（RE2）：`%token regex` / `%identifier` /\n  \
-         `%commit` 的模式原样交给它，产物里没有生成期算好的 DFA 表（`%commit`\n  \
-         相关的表只在文法里写了 `%commit` 时才出现）。\n",
-    );
-    text.push_str(
-        "- 边界：不做嵌套 `%union`、不支持 `%destructor`、不做复杂类型跨语言映射。\n",
-    );
-    text.push_str(
-        "- 详细的分析报告（产生式 / FIRST / FOLLOW / 冲突）加 `--full-report` 会写在本文档\
-         末尾，也可以用 `--report FILE` 单独导出一份。\n",
-    );
-    append_full_report(request, &text)
-}
 
-/// 生成 Go 产物工程（Go 模块：go.mod + parser.go / token.go / main.go）。
-fn generate_go_project(
-    request: &ProjectRequest,
-    mode: &str,
-    copies: &[CopyEntry],
-    analysis: &AnalysisResult,
-    out: &mut Vec<(String, String)>,
-) -> Result<(), Error> {
-    let mut parser_text = crate::code_gen_go::parser_go(request, mode, analysis)?;
-    let token_text = crate::code_gen_go::token_go(request, analysis.terminals.as_slice());
-    let main_body = handwritten_main(request, "main.go", "main.go", crate::code_gen_go::with_line_markers)?;
-    let mut main_text = crate::code_gen_go::main_go(request, mode, &main_body);
-    handwritten_epilogue(
-        request,
-        &mut parser_text,
-        "\n// ---------- %epilogue（用户正文）----------\n",
-        "parser.go",
-        crate::code_gen_go::with_line_markers,
-    );
-    let grammar_path = grammar_path_of(request);
-    let parser_text = replace_all(
-        &parser_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let token_text = replace_all(
-        &token_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    main_text = replace_all(
-        &main_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let base_files =
-        base_file_names(&["go.mod", "parser.go", "token.go", "main.go"], copies);
-    let result_md = generator_go_result_md(
-        request,
-        mode,
-        &base_files,
-        analysis.terminals.as_slice(),
-        false,
-    );
-    *out = assemble_handwritten(
-        vec![
-            ("go.mod", crate::code_gen_go::go_mod(request)),
-            ("parser.go", parser_text),
-            ("token.go", token_text),
-            ("main.go", main_text),
-        ],
-        copies,
-        result_md,
-    );
-    Ok(())
-}
-
-/// 生成词法模式（`%mode lex`）的 Go 产物。
-fn generate_lex_go_project(
-    request: &ProjectRequest,
-    copies: &[CopyEntry],
-    out: &mut Vec<(String, String)>,
-) -> Result<(), Error> {
-    let terminals = lex_terminals(request);
-    let parser_text = crate::code_gen_go::lexer_go(request, &terminals);
-    let token_text = crate::code_gen_go::token_go(request, &terminals);
-    let main_body = handwritten_main(request, "main.go", "main.go", crate::code_gen_go::with_line_markers)?;
-    let mut main_text = crate::code_gen_go::lexer_main_go(request, &main_body);
-    let mut parser_text = parser_text;
-    handwritten_epilogue(
-        request,
-        &mut parser_text,
-        "\n// ---------- %epilogue（用户正文）----------\n",
-        "parser.go",
-        crate::code_gen_go::with_line_markers,
-    );
-    let grammar_path = grammar_path_of(request);
-    let parser_text = replace_all(
-        &parser_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let token_text = replace_all(
-        &token_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    main_text = replace_all(
-        &main_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let base_files =
-        base_file_names(&["go.mod", "parser.go", "token.go", "main.go"], copies);
-    let result_md = generator_go_result_md(request, "lex", &base_files, &terminals, true);
-    *out = assemble_handwritten(
-        vec![
-            ("go.mod", crate::code_gen_go::go_mod(request)),
-            ("parser.go", parser_text),
-            ("token.go", token_text),
-            ("main.go", main_text),
-        ],
-        copies,
-        result_md,
-    );
-    Ok(())
-}
-
-/// `--lang gram` 导出到产物目录的文法文件名（沿用输入文件的名字）。
-fn grammar_export_name(request: &ProjectRequest) -> String {
-    let Some(lines) = request.lines.as_ref() else {
-        return "grammar.gram".to_string();
-    };
-    if lines.grammar_path.is_empty() {
-        return "grammar.gram".to_string();
-    }
-    let name = Path::new(&lines.grammar_path)
-        .file_name()
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if name.is_empty() {
-        "grammar.gram".to_string()
-    } else {
-        name
-    }
-}
-
-/// 文法导出（`--lang gram`）里分析报告的文件名（与文法原文件成对）。
-fn grammar_analysis_name(export_name: &str) -> String {
-    let path = Path::new(export_name);
-    let stem = path
-        .file_stem()
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if stem.is_empty() {
-        "grammar.analysis.md".to_string()
-    } else {
-        format!("{stem}.analysis.md")
-    }
-}
-
-/// 文法导出（`--lang gram`）的分析报告：生成信息 + 冲突 + 报告全文。
-fn generator_gram_analysis_md(
-    request: &ProjectRequest,
-    mode: &str,
-    export_name: &str,
-    lex_mode: bool,
-) -> String {
-    let source_path = request
-        .lines
-        .as_ref()
-        .map(|lines| lines.grammar_path.clone())
-        .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| "（内建 default_grammar.gram）".to_string());
-    let mut text = format!("# 文法分析报告（{}）\n\n", mode_label_text(mode));
-    text.push_str(&format!("- 源文法：`{source_path}`\n"));
-    text.push_str(&format!(
-        "- 导出文件：`{export_name}`（输入文件原样，逐字节）\n"
-    ));
-    text.push_str("- 目标：`--lang gram`（只要文法与分析报告，不要代码）\n");
-    if lex_mode {
-        text.push_str(
-            "- 这一份是 `%mode lex`（词法模式）：没有分析表，下面是词法一节 + Token 表\n",
-        );
-        text.push('\n');
-        // 词法模式：把 Token 表列出来（与词法产物的 RESULT.md 同一套口径）
-        text.push_str(&token_table_md(request, &lex_terminals(request)));
-    } else {
-        let mut resolutions_text = String::new();
-        let mut unresolved_text = String::new();
-        if let Some(analysis) = request.analysis {
-            for entry in &analysis.resolutions {
-                if !resolutions_text.is_empty() {
-                    resolutions_text.push('\n');
-                }
-                resolutions_text.push_str(&resolution_line(entry));
-            }
-            for entry in &analysis.unresolved {
-                if !unresolved_text.is_empty() {
-                    unresolved_text.push('\n');
-                }
-                unresolved_text.push_str(&entry.text);
-            }
-        }
-        if resolutions_text.is_empty() {
-            resolutions_text = "（无）".to_string();
-        }
-        if unresolved_text.is_empty() {
-            unresolved_text = "（无）".to_string();
-        }
-        text.push_str(&format!("\n## 冲突消解\n\n{resolutions_text}\n\n"));
-        text.push_str(&format!("## 未消解冲突\n\n{unresolved_text}\n\n"));
-    }
-    text.push_str("## 文法分析报告\n\n");
-    text.push_str(&format!(
-        "```text\n{}\n```\n",
-        rstrip_whitespace(&request.report_text)
-    ));
-    text.push_str("\n## 说明\n\n");
-    text.push_str(
-        "- 这一份就是 `--report FILE` 写出来的那份分析（逐字），换 `--mode`\n  \
-         再导一次就是另一套分析（产生式 / FIRST / FOLLOW / 状态机 / 冲突）。\n",
-    );
-    if lex_mode {
-        text.push_str(
-            "- `--lang gram` 这一档**不生成词法器**：要词法器请用 `--lang c` / `c++17` /\n  \
-             `python` / `csharp` / `rust` / `go` 配 `--mode lex`；\n  \
-             词法分析的结果在上面的报告与 Token 表里（固定字面量 /\n  \
-             `%token regex` / `%identifier`）。\n",
-        );
-    } else {
-        text.push_str(
-            "- 这一档**不生成解析器 / 词法器**，也没有构建脚本：产物目录里\n  \
-             只有文法原文件、本文件与 `RESULT.md`。\n",
-        );
-    }
-    text.push_str(
-        "- 报错定位：报告里的行号就是 `.gram` 的行号（这一档不生成代码，所以没有\n  \
-         `#line` / 行标记那一层）。\n",
-    );
-    text.push_str(
-        "- 边界：不做嵌套 `%union`、不支持 `%destructor`、不做复杂类型跨语言映射——\n  \
-         这些边界是给代码生成档的，文法导出档不涉及。\n",
-    );
-    text
-}
-
-/// 文法导出（`--lang gram`）的 RESULT.md：生成信息 + 产物清单 + 怎么用。
-fn generator_gram_result_md(
-    request: &ProjectRequest,
-    mode: &str,
-    product_files: &[String],
-    export_name: &str,
-    analysis_name: &str,
-    lex_mode: bool,
-) -> String {
-    let source_path = request
-        .lines
-        .as_ref()
-        .map(|lines| lines.grammar_path.clone())
-        .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| "（内建 default_grammar.gram）".to_string());
-    let mut text = String::from("# 生成结果（文法导出）\n\n");
-    text.push_str("这一档（`--lang gram`）**不生成解析器 / 词法器代码**：产物目录里\n");
-    text.push_str("只有文法原文件与分析报告，用来把「这份文法 + 它的分析结果」一起\n");
-    text.push_str("归档 / 提交 / 交接给别的工具。\n\n");
-    text.push_str("## 生成信息\n\n");
-    text.push_str("| 项目 | 值 |\n| --- | --- |\n");
-    text.push_str("| 生成器 | HareParse |\n");
-    text.push_str(&format!("| 源文法 | `{source_path}` |\n"));
-    text.push_str(&format!(
-        "| 导出文件 | `{export_name}`（输入文件原样，逐字节） |\n"
-    ));
-    text.push_str(&format!(
-        "| 分析报告 | `{analysis_name}`（冲突 + 分析报告全文） |\n"
-    ));
-    text.push_str(&format!("| 生成模式 | {} |\n", mode_label_text(mode)));
-    text.push_str("| 目标 | `--lang gram`（只要文法与分析报告，不要代码） |\n");
-    if !lex_mode {
-        text.push_str(&format!(
-            "| %tree | {} |\n",
-            if request.tree { "启用" } else { "未启用" }
-        ));
-    }
-    text.push_str("\n## 产物\n\n");
-    for name in product_files {
-        text.push_str(&format!("- `{name}`\n"));
-    }
-    text.push_str("\n## 怎么用\n\n");
-    text.push_str(&format!(
-        "把这两份文件一起收着就行（`{export_name}` 是文法本身，\n"
-    ));
-    text.push_str(&format!(
-        "`{analysis_name}` 是它的分析报告）；想要某种语言的解析器时，\n"
-    ));
-    text.push_str("拿这份 `.gram` 换一个 `--lang` 重新生成：\n\n");
-    text.push_str("```sh\n");
-    text.push_str(&format!("HareParse {export_name} --out-dir out --lang c\n"));
-    text.push_str(&format!(
-        "HareParse {export_name} --out-dir out --lang python\n"
-    ));
-    text.push_str("```\n\n");
-    text.push_str("分析报告随生成模式变化：换 `--mode` 再导一次就是另一套分析\n");
-    text.push_str(&format!("（`{analysis_name}` 会跟着重写）。\n\n"));
-    text.push_str("## 说明\n\n");
-    if lex_mode {
-        text.push_str(
-            "- 这一档**不生成词法器**：要词法器请用 `--lang c` / `c++17` /\n  \
-             `python` / `csharp` / `rust` / `go` 配 `--mode lex`；\n  \
-             词法分析的结果在 `",
-        );
-        text.push_str(analysis_name);
-        text.push_str("` 里。\n");
-    } else {
-        text.push_str(
-            "- 这一档**不生成解析器 / 词法器**，也没有构建脚本：产物目录里\n  \
-             只有文法原文件、分析报告与本文件。\n",
-        );
-    }
-    text.push_str(
-        "- 报错定位：分析报告里的行号就是 `.gram` 的行号（这一档不生成代码，所以\n  \
-         没有 `#line` / 行标记那一层）。\n",
-    );
-    text.push_str(
-        "- 边界：不做嵌套 `%union`、不支持 `%destructor`、不做复杂类型跨语言映射——\n  \
-         这些边界是给代码生成档的，文法导出档不涉及。\n",
-    );
-    text
-}
-
-/// 生成文法导出（`--lang gram`）产物：文法原文件 + 分析报告 + RESULT.md。
-fn generate_gram_project(
-    request: &ProjectRequest,
-    mode: &str,
-    copies: &[CopyEntry],
-) -> Result<Vec<(String, String)>, Error> {
-    let Some(grammar_text) = request.grammar_text else {
-        return Err(Error::new(
-            "--lang gram 需要文法原文才能导出原文件：调用方要先读一份（见 \
-             ProjectRequest::grammar_text）",
-            0,
-        ));
-    };
-    let export_name = grammar_export_name(request);
-    let analysis_name = grammar_analysis_name(&export_name);
-    let lex_mode = is_lex_mode(mode);
-    let mut out: Vec<(String, String)> = Vec::new();
-    out.push((export_name.clone(), grammar_text.to_string()));
-    for entry in copies {
-        out.push((
-            entry.name.clone(),
-            String::from_utf8_lossy(&entry.content).into_owned(),
-        ));
-    }
-    out.push((
-        analysis_name.clone(),
-        generator_gram_analysis_md(request, mode, &export_name, lex_mode),
-    ));
-    let mut product_files: Vec<String> =
-        vec![export_name.clone(), analysis_name.clone(), "RESULT.md".to_string()];
-    for entry in copies {
-        product_files.push(entry.name.clone());
-    }
-    out.push((
-        "RESULT.md".to_string(),
-        generator_gram_result_md(
-            request,
-            mode,
-            &product_files,
-            &export_name,
-            &analysis_name,
-            lex_mode,
-        ),
-    ));
-    Ok(out)
-}
-
-/// 生成 Python 产物工程（parser.py / main.py）。
 fn generate_python_project(
     request: &ProjectRequest,
     mode: &str,
@@ -3545,33 +2793,14 @@ fn generate_custom_project(
             &owned_analysis
         }
     };
-    if request.lang == "lepus" {
-        *out = crate::code_gen_lepus::generate_lepus_project(request, analysis)?
-            .into_iter()
-            .collect();
-        return Ok(());
-    }
-    // Java 与 JavaScript/TypeScript 是窄后端，只接 DD / Earley / CYK。
-    if request.lang == "java" {
-        *out = crate::code_gen_java::generate_java_project(request, analysis)?
-            .into_iter()
-            .collect();
-        return Ok(());
-    }
-    if request.lang == "js" {
-        *out = crate::code_gen_js::generate_js_project(request, analysis)?
-            .into_iter()
-            .collect();
-        return Ok(());
-    }
     // DD（递归下降）也是「运行时特性」：产物里要有「每个非终结符一个解析函数
     // + 保存 / 恢复词法位置的原语」这一整套回溯运行时。
-    let dd_langs = ["c", "csharp", "cpp17", "python", "rust", "go", "java", "js"];
+    let dd_langs = ["c", "cpp17", "python", "rust"];
     if is_dd_mode(mode) && !dd_langs.contains(&request.lang.as_str()) {
         return Err(Error::new(
             format!(
-                "DD（%mode dd / --mode dd）的递归下降运行时还没接上 --lang {}（分析层已经能用：\
-                 --lang gram 或 --report 能看到报告里的产生式清单与左递归检查结果）",
+                "DD（%mode dd / --mode dd）的递归下降运行时还没接上 --lang {}（用 --report \
+                 能看到报告里的产生式清单与左递归检查结果）",
                 request.lang
             ),
             0,
@@ -3667,24 +2896,10 @@ fn generate_custom_project(
             *out = generate_python_project(request, mode, copies, analysis)?;
             return Ok(());
         }
-        "csharp" => {
-            *out = Vec::new();
-            let mut files = Vec::new();
-            generate_csharp_project(request, mode, copies, analysis, &mut files)?;
-            *out = files;
-            return Ok(());
-        }
         "rust" => {
             *out = Vec::new();
             let mut files = Vec::new();
             generate_rust_project(request, mode, copies, analysis, &mut files)?;
-            *out = files;
-            return Ok(());
-        }
-        "go" => {
-            *out = Vec::new();
-            let mut files = Vec::new();
-            generate_go_project(request, mode, copies, analysis, &mut files)?;
             *out = files;
             return Ok(());
         }
@@ -4164,38 +3379,14 @@ fn remove_managed_files(
 /// 判断产物清单里的一项是不是「工程构建文件」。
 ///
 /// `--no-build-files` 时这些文件不该由生成器写出，也不该被当作过期产物删掉——
-/// 用户可能已经手写了同名文件（例如 lepus 自己维护的 `Makefile`）。
-/// 只看路径的 basename，覆盖各语言后端的构建工程文件。
+/// 用户可能已经手写了同名文件。只看路径的 basename，覆盖 C / C++ / Rust 的
+/// 构建工程文件（Python 产物没有独立构建文件）。
 pub fn is_build_file_name(relative: &str) -> bool {
     let name = relative.rsplit(['/', '\\']).next().unwrap_or(relative);
-    if matches!(
+    matches!(
         name,
-        "Makefile"
-            | "makefile"
-            | "GNUmakefile"
-            | "CMakeLists.txt"
-            | "Cargo.toml"
-            | "Cargo.lock"
-            | "go.mod"
-            | "go.sum"
-            | "pom.xml"
-            | "build.gradle"
-            | "build.gradle.kts"
-            | "settings.gradle"
-            | "settings.gradle.kts"
-            | "package.json"
-            | "package-lock.json"
-            | "tsconfig.json"
-    ) {
-        return true;
-    }
-    match name.rsplit_once('.') {
-        Some((_, extension)) => matches!(
-            extension,
-            "csproj" | "sln" | "vcxproj" | "fsproj" | "props" | "targets"
-        ),
-        None => false,
-    }
+        "Makefile" | "makefile" | "GNUmakefile" | "CMakeLists.txt" | "Cargo.toml" | "Cargo.lock"
+    )
 }
 
 /// 组装已通过兼容性校验的工程。
@@ -4223,26 +3414,17 @@ fn generate_parser_project_impl(
         ));
     }
     // GLR 家族只在带相应运行时的后端生成；C99 暂不支持。
-    let narrow_chart = (mode == "earley" || mode == "cyk") &&
-        (request.lang == "java" || request.lang == "js");
-    if is_glr_mode(&mode) &&
-        !narrow_chart &&
-        !matches!(
-            request.lang.as_str(),
-            "lepus" | "gram" | "cpp17" | "python" | "rust" | "csharp" | "go"
-        )
-    {
+    if is_glr_mode(&mode) && !matches!(request.lang.as_str(), "cpp17" | "python" | "rust") {
         return Err(Error::new(
             format!(
-                "{} 只支持 --lang cpp17 / python / rust / csharp / go / lepus，\
-                 当前目标语言是 {}",
+                "{} 只支持 --lang cpp17 / python / rust，当前目标语言是 {}",
                 mode_label_text(&mode),
                 request.lang
             ),
             0,
         ));
     }
-    if is_glr_mode(&mode) && request.lang != "gram" && request.uses_error {
+    if is_glr_mode(&mode) && request.uses_error {
         return Err(Error::new(
             format!(
                 "{} 不支持 error 产生式：多路径结果重建没有确定的恢复点",
@@ -4255,7 +3437,7 @@ fn generate_parser_project_impl(
         .destructors
         .map(|map| !map.is_empty())
         .unwrap_or(false);
-    if is_glr_mode(&mode) && request.lang != "gram" && has_destructors {
+    if is_glr_mode(&mode) && has_destructors {
         return Err(Error::new(
             format!(
                 "{} 不支持 %destructor：多路径结果重建没有确定的丢弃次数",
@@ -4268,7 +3450,7 @@ fn generate_parser_project_impl(
         .sync_tokens
         .map(|tokens| !tokens.is_empty())
         .unwrap_or(false);
-    if request.lang != "gram" && (mode == "earley" || mode == "cyk") && has_sync {
+    if (mode == "earley" || mode == "cyk") && has_sync {
         return Err(Error::new(
             format!(
                 "{} 不支持 %sync：图表判定严格检查整段输入，不跳过错误 Token",
@@ -4293,39 +3475,18 @@ fn generate_parser_project_impl(
     }
     let empty_copies: [CopySpec; 0] = [];
     let copies = load_copy_entries(request.copies.unwrap_or(&empty_copies))?;
-    // 文法导出档（--lang gram）：产物目录里只有文法原文件 + 分析报告，没有
-    // 解析器 / 词法器 / 构建脚本——所以它在模式分岔之前就单独走一条路（lex
-    // 模式也一样，这一档连词法器都不出）。
-    if request.lang == "gram" {
-        *out = generate_gram_project(request, &mode, &copies)?.into_iter().collect();
+    // 报告档在任何模式分岔之前单独走：只写分析报告与 RESULT.md。
+    if request.lang == "report" {
+        *out = generate_report_project(request, &mode).into_iter().collect();
         return Ok(());
     }
     // 词法模式：产物里只有词法器与「看成什么 Token」的 CLI，没有解析器。
     if is_lex_mode(&mode) {
-        if request.lang == "lepus" {
-            let mut terminals = request.tokens.to_vec();
-            if !terminals.iter().any(|name| name == "END") {
-                terminals.push("END".to_string());
-            }
-            let lexical = AnalysisResult {
-                mode: "lex".to_string(),
-                terminals,
-                ..AnalysisResult::default()
-            };
-            *out = crate::code_gen_lepus::generate_lepus_project(request, &lexical)?
-                .into_iter()
-                .collect();
-            return Ok(());
-        }
         let mut entries: Vec<(String, String)> = Vec::new();
         if request.lang == "python" {
             entries = generate_lex_python_project(request, &copies)?;
-        } else if request.lang == "csharp" {
-            generate_lex_csharp_project(request, &copies, &mut entries)?;
         } else if request.lang == "rust" {
             generate_lex_rust_project(request, &copies, &mut entries)?;
-        } else if request.lang == "go" {
-            generate_lex_go_project(request, &copies, &mut entries)?;
         } else if request.lang != "c" {
             entries = generate_lex_cpp17_project(request, &copies)?;
         } else {
@@ -4351,7 +3512,7 @@ pub fn generate_parser_project(
     let report = crate::regex_compatibility::analyze(
         request.lex_spec.unwrap_or(&empty_lex),
         &request.lang,
-        &request.cpp_lexer,
+        &request.lexer,
     );
     crate::regex_compatibility::validate(&report, request.strict_regex)?;
     generate_parser_project_impl(request, out)?;
@@ -4380,8 +3541,8 @@ pub fn generate_parser_project(
 /// 把产物写进 `out_dir`（UTF-8，自动建目录）。
 ///
 /// `written` 按写出顺序追加文件的绝对路径；`preserve_build_files` 为真时不把
-/// 构建工程文件（Makefile / CMakeLists.txt / Cargo.toml / *.csproj / pom.xml /
-/// package.json / go.mod 等）当作过期产物删除——`--no-build-files` 时用户自己
+/// 构建工程文件（Makefile / CMakeLists.txt / Cargo.toml 等）当作过期产物删除——
+/// `--no-build-files` 时用户自己
 /// 写的那份必须留着。
 pub fn write_parser_project(
     out_dir: &str,

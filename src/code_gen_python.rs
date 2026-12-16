@@ -802,6 +802,125 @@ fn py_lex_regexes(
     ));
 }
 
+/// `--lexer dfa` 的 DFA 表：把等价 ASCII 子集正则编译成生成期表。
+///
+/// 只要有一条 `%token regex` / `%identifier` / `%commit` 不属于已证明等价
+/// 的子集，就返回 `Ok(None)`，调用方整份回退到标准库 `re`。
+fn py_lex_dfa_tables(request: &ProjectRequest<'_>) -> Result<Option<String>> {
+    let empty_lex = Default::default();
+    let lex_spec = request.lex_spec.unwrap_or(&empty_lex);
+    let mut patterns: Vec<(String, String)> = lex_spec
+        .regex
+        .iter()
+        .map(|(name, pattern)| (name.clone(), pattern.clone()))
+        .collect();
+    if let Some(identifier) = &lex_spec.identifier {
+        patterns.push(("__identifier__".to_string(), identifier.clone()));
+    }
+    for (index, commit) in lex_spec.commits.iter().enumerate() {
+        patterns.push((format!("__commit{}__", index), commit.pattern.clone()));
+    }
+    if patterns
+        .iter()
+        .any(|pattern| !crate::regex_check::cpp_dfa_compatible(&pattern.1))
+    {
+        return Ok(None);
+    }
+    let compiled = crate::regex_dfa::compile_all(&patterns)?;
+    let class_count = compiled.cells.len().max(1);
+    let class_map: Vec<Value> = (0..256usize)
+        .map(|code| Value::int(compiled.byte_map[code] as i64))
+        .collect();
+    let find_row = |name: &str| -> Option<&crate::regex_dfa::CompiledRegex> {
+        compiled.compiled.iter().find(|entry| entry.name == name)
+    };
+    let dfa_values = |entry: &crate::regex_dfa::CompiledRegex| -> (String, String) {
+        let mut trans = Vec::new();
+        let mut accept = Vec::new();
+        for state in 0..entry.dfa.state_count as usize {
+            for class in 0..class_count {
+                let next = entry
+                    .dfa
+                    .transitions
+                    .get(&(state as i32))
+                    .and_then(|row| row.get(&(class as i32)))
+                    .copied()
+                    .unwrap_or(0);
+                trans.push(next.to_string());
+            }
+            accept.push(if entry.dfa.accept.contains(&(state as i32)) {
+                "True"
+            } else {
+                "False"
+            }
+            .to_string());
+        }
+        (trans.join(", "), accept.join(", "))
+    };
+    let mut regex_rules: Vec<Value> = Vec::new();
+    for (index, (name, _)) in lex_spec.regex.iter().enumerate() {
+        let entry = match find_row(name) {
+            Some(entry) => entry,
+            None => continue,
+        };
+        let (trans, accept) = dfa_values(entry);
+        let order = lex_spec
+            .token_lex_order
+            .get(name)
+            .copied()
+            .unwrap_or(index as i32);
+        regex_rules.push(Value::Object(vec![
+            ("trans".to_string(), Value::str(trans)),
+            ("accept".to_string(), Value::str(accept)),
+            ("token".to_string(), Value::str(name.clone())),
+            ("order".to_string(), Value::int(order as i64)),
+        ]));
+    }
+    let identifier = match find_row("__identifier__") {
+        Some(entry) => {
+            let (trans, accept) = dfa_values(entry);
+            Value::Object(vec![
+                ("trans".to_string(), Value::str(trans)),
+                ("accept".to_string(), Value::str(accept)),
+            ])
+        }
+        None => Value::str("None"),
+    };
+    let mut commit_rules: Vec<Value> = Vec::new();
+    let mut commit_aliases: Vec<Value> = Vec::new();
+    for (index, commit) in lex_spec.commits.iter().enumerate() {
+        let entry = match find_row(&format!("__commit{}__", index)) {
+            Some(entry) => entry,
+            None => continue,
+        };
+        let (trans, accept) = dfa_values(entry);
+        commit_rules.push(Value::Object(vec![
+            ("trans".to_string(), Value::str(trans)),
+            ("accept".to_string(), Value::str(accept)),
+            ("type".to_string(), Value::str(py_string(&commit.kind))),
+            ("skip".to_string(), Value::bool(commit.is_skip)),
+            ("order".to_string(), Value::int(commit.order as i64)),
+        ]));
+        if !commit.alias.is_empty() {
+            commit_aliases.push(Value::Object(vec![
+                ("type".to_string(), Value::str(py_string(&commit.kind))),
+                ("alias".to_string(), Value::str(py_string(&commit.alias))),
+            ]));
+        }
+    }
+    Ok(Some(render_template_internal(
+        "python_lex_dfa.py",
+        vec![
+            ("class_count".to_string(), Value::int(class_count as i64)),
+            ("class_map".to_string(), Value::Array(class_map)),
+            ("regex_rules".to_string(), Value::Array(regex_rules)),
+            ("identifier".to_string(), identifier),
+            ("commit_rules".to_string(), Value::Array(commit_rules)),
+            ("commit_aliases".to_string(), Value::Array(commit_aliases)),
+        ],
+    )))
+}
+
 /// 语义动作分支（LR / LL / DD 共用一套 `_apply_action`）。
 fn py_action_cases(analysis: &AnalysisResult, translate_mode: &str) -> Result<String> {
     fn trim(text: &str) -> &str {
@@ -1414,7 +1533,7 @@ pub fn main_file_name() -> &'static str {
 ///
 /// 解析产物与词法模式共用这一段；写完就是「# ---------- 词法表 ----------」到
 /// `py_lex_regexes` 结束，后面的分析表由调用方自己接着拼。
-fn py_lex_tables(request: &ProjectRequest<'_>, out: &mut String) {
+fn py_lex_tables(request: &ProjectRequest<'_>, out: &mut String) -> Result<()> {
     let empty_token_defs = BTreeMap::new();
     let token_defs = request.token_defs.unwrap_or(&empty_token_defs);
     let empty_lex = Default::default();
@@ -1422,6 +1541,12 @@ fn py_lex_tables(request: &ProjectRequest<'_>, out: &mut String) {
     out.push_str(&py_lex_rules(token_defs, &lex_spec.token_lex_order));
     out.push_str(&py_skip_chars(request.space_chars));
     out.push_str(&py_keywords(token_defs));
+    if request.lexer == "dfa" {
+        if let Some(tables) = py_lex_dfa_tables(request)? {
+            out.push_str(&tables);
+            return Ok(());
+        }
+    }
     py_lex_regexes(
         &lex_spec.regex,
         lex_spec.identifier.as_deref(),
@@ -1429,6 +1554,7 @@ fn py_lex_tables(request: &ProjectRequest<'_>, out: &mut String) {
         &lex_spec.token_lex_order,
         out,
     );
+    Ok(())
 }
 
 /// 词法模式的常量段：只需要 Token 个数（词法 DFA 用的表在词法表段里）。
@@ -1546,7 +1672,7 @@ pub fn parser_py(
     let terminals = &analysis.terminals;
     // 表段（词法表在 py_lex_tables 里，分析表接着拼）
     let mut tables = String::new();
-    py_lex_tables(request, &mut tables);
+    py_lex_tables(request, &mut tables)?;
     // 分析表 / 语法树表两节的标题与前置空行都在各自的模板里
     if is_lr_mode(mode) {
         tables.push_str(&py_lr_tables(analysis));
@@ -1727,7 +1853,7 @@ pub fn lexer_py(request: &ProjectRequest<'_>, terminals: &[String]) -> Result<St
     check_python_supported(request)?;
     // 表段：词法模式的产物里只有词法表（没有分析表 / 语法树表）
     let mut tables = String::new();
-    py_lex_tables(request, &mut tables);
+    py_lex_tables(request, &mut tables)?;
     // 词法器：与解析产物同一份模板（顺序与 C / C++17 目标一致）
     let blocks = build_lexer_blocks(request);
     let lexer = render_template_internal("python_lexer.py", lexer_values(request, &blocks));

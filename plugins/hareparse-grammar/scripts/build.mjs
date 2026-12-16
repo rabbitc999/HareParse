@@ -34,9 +34,9 @@ const integrationNote = `> 本 Skill 由 DeepSeek Harness 的 \`hareparse-gramma
 >
 > - \`hareparse_write_grammar\`：写入完整 \`.gram\`，默认立即 \`--check\`。
 > - \`hareparse_check\`：只做内存校验（冲突、缺动作、正则兼容性），不写产物。
-> - \`hareparse_generate\`：生成 10 个目标 / 16 种模式的解析器工程；不传 \`lang\`/\`mode\` 时尊重 \`%lang\`/\`%mode\`。
+> - \`hareparse_generate\`：生成 5 个目标 / 16 种模式的解析器工程；不传 \`lang\`/\`mode\` 时尊重 \`%lang\`/\`%mode\`。
 > - \`hareparse_parse_text\`：用 Python 产物解析整段文本，回状态、错误行列、语义值、语法树、\`%commit\`。
-> - \`hareparse_run\`：构建并运行生成目录的演示程序（C / C++17 / Python / C# / Rust / Go / Java / JS）。
+> - \`hareparse_run\`：构建并运行生成目录的演示程序（C / C++17 / Python / Rust）。
 > - \`hareparse_man\`：查构建期内嵌手册（指令 / 模式 / 语言 / 示例 / 章节 / 关键词）。
 > - \`hareparse_dump\`：LR 自动机、SLR 表、Mermaid、\`%epilogue\`/\`%main\` 段、\`%if\` 预处理文本。
 > - \`hareparse_clear\`：按产物清单清理生成目录。

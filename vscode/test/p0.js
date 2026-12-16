@@ -103,8 +103,8 @@ async function generation(directory) {
   assert.equal((await manager.run(exe, { ...options, outputDir: path.join(out, '..', 'shared out') })).busy, true);
   manager.dispose(); assert.equal((await first).cancelled, true); assert.equal(manager.tasks.size, 0);
   assert.throws(() => resolveProfile({ mode: 'lalr', lang: 'js' }, options.grammarFile, root));
-  assert.equal(resolveProfile({ mode: 'ielr', lang: 'lepus' }, options.grammarFile, root).lang, 'lepus');
-  assert.throws(() => resolveProfile({ mode: 'glr', lang: 'lepus' }, options.grammarFile, root));
+  assert.equal(resolveProfile({ mode: 'ielr', lang: 'cpp' }, options.grammarFile, root).lang, 'cpp');
+  assert.throws(() => resolveProfile({ mode: 'glr', lang: 'c' }, options.grammarFile, root));
   const grammar = path.join(directory, 'simple.gram');
   fs.writeFileSync(grammar, '%mode dd\n%tree\n%token A "a"\nstart := A;\n');
   options.grammarFile = grammar; options.mode = 'dd';
@@ -194,9 +194,9 @@ async function extension(directory) {
     assert.ok(checked.some(item => item.severity === api.DiagnosticSeverity.Information), JSON.stringify(checked));
     assert.ok(checked.every(item => item.severity !== api.DiagnosticSeverity.Error));
     fs.writeFileSync(grammar, text);
-    state.settings.generationProfiles = [{ name: 'Java', mode: 'dd', lang: 'java', outputDir: path.join(directory, 'java') }];
+    state.settings.generationProfiles = [{ name: 'Rust', mode: 'dd', lang: 'rust', outputDir: path.join(directory, 'rust') }];
     state.selections.push({ index: 0 }); await state.commands.get('hareparse.generateProfile')();
-    assert.ok(fs.existsSync(path.join(directory, 'java/Parser.java')));
+    assert.ok(fs.existsSync(path.join(directory, 'rust/src/parser.rs')));
 
     // 跨文件引用只连接同一包含链，未保存的编辑器内容优先于磁盘。
     const common = path.join(directory, 'tokens.gram'), parent = path.join(directory, 'parent.gram');

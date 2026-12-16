@@ -14,22 +14,20 @@ Input and output:
   --report FILE        Save the analysis report as UTF-8
   --full-report        Also put the full report into RESULT.md (brief by default)
   --ui-lang zh|en|auto  Display language (default: system detection)
-  --lang c|cpp17|python|csharp|rust|go|java|js|lepus|gram  Generated language
-                       --lang is independent of --ui-lang; gram exports the grammar and report
+  --lang c|cpp17|cpp|python|rust|report  Generated language
+                       --lang is independent of --ui-lang; cpp is an alias for cpp17,
+                       report exports only the analysis report
 Generation:
   --mode lex|ll0|ll1|llk|lr0|slr|slrk|lalr|lalrk|lr1|lrk|ielr|glr|earley|cyk|dd
                        Default: ielr. Overrides the grammar mode
   --lookahead K        Lookahead length for lrk/lalrk/slrk/llk (default 2; upper limit depends on the terminal count)
   --namespace NAME     C++17 namespace and filename prefix
   --naming-style {legacy,snake_case} C/C++ naming style (overrides %naming_style, default: legacy).
-  --cpp-lexer {std,dfa,vm} C++17 lexer engine (command line overrides %cpp_lexer).
-                       std (default): standard-library byte regexes; dfa: proven
-                       ASCII subset with fallback; vm: ordered runtime with budgets.
-                       Unicode rules always use the shared runtime.
-  --rust-lexer {std,dfa} Rust lexer engine (command line overrides %rust_lexer).
-                       std (default): official regex crate; dfa: proven ASCII
-                       subset compiled into standalone DFA tables with no regex
-                       dependency; incompatible rules fall back to regex.
+  --lexer {std,dfa,vm} Lexer engine (command line overrides %lexer).
+                       std (default): native regex library per target; dfa:
+                       proven ASCII subset compiled into generation-time tables
+                       with fallback; vm applies only to C++17, other targets
+                       fall back to std.
   --prefix NAME        C99 public symbol prefix
   --class NAME         Python parser class name
   --teach / --no-teach Teaching reports

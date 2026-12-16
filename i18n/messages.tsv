@@ -14,7 +14,7 @@
  与位置参数\x20| and positional argument\x20
  个 Token 的 k 元组列编码放不进 64 位（这个文法最多 k =\x20| tokens cannot fit a k-tuple column encoding into 64 bits (maximum k for this grammar:\x20
  个生成文件\n| generated files\n
- 只对 --lang csharp / rust / go 有意义，| applies only to --lang csharp / rust / go;\x20
+ 只对 --lang rust 有意义，| applies only to --lang rust;\x20
  同时使用\n|\n
  图表解析\n| chart parsing\n
  块:| blocks:
@@ -35,14 +35,8 @@
  行\n|\n
  行）---\n|) ---\n
  行：|:\x20
-%cpp_lexer 只接受 std、dfa 或 vm，实际得到 '|%cpp_lexer accepts only std, dfa or vm; got '
-%rust_lexer 只接受 std 或 dfa，实际得到 '|%rust_lexer accepts only std or dfa; got '
-%rust_lexer 只能声明一次|%rust_lexer may only be declared once
-%go_lexer 只接受 std 或 dfa，实际得到 '|%go_lexer accepts only std or dfa; got '
-%go_lexer 只能声明一次|%go_lexer may only be declared once
 %lexer 只接受 std、dfa 或 vm，实际得到 '|%lexer accepts only std, dfa or vm; got '
 %lexer 只能声明一次|%lexer may only be declared once
-提示：%go_lexer 只对 --lang go 有意义，|Hint: %go_lexer is only meaningful for --lang go,
 %destructor 只对 C / C++17 产物有效：|%destructor applies only to C / C++17:\x20
 %error_context（词法产物的错误没有上下文行）|%error_context (lexer errors have no context lines)
 %naming_style 只接受 legacy 或 snake_case|%naming_style accepts only legacy or snake_case
@@ -55,7 +49,7 @@
 --ui-lang 后需要 zh、en、ja 或 auto|--ui-lang requires zh, en, ja or auto
 HareParse man 手册正文|Query the manual embedded in the executable (offline; no repository files are read at run time).\n\n  man                    list every entry: doc pages, grammar directives, modes, languages, examples\n  man <PAGE>             show one doc page: number 01, file 01-overview.md, stem 01-overview, or a title fragment\n  man directives         list every grammar directive (%define / %token / %mode ...)\n  man modes              list the sixteen generation modes\n  man languages          list every target language (--lang values)\n  man examples           list the example grammars under example/\n  man %token             show one directive usage and description\n  man lalr               show one generation mode\n  man python             show one target language\n  man --search <TEXT>    search doc pages, directives, modes, languages and examples\n\n  --json                 print JSON (combinable with any target)\n  --exact                with --search: match the whole string exactly\n  --lang zh/en/ja/auto   UI and document language; same as --ui-lang written before man\n\nExamples:\n  HareParse man 01\n  HareParse man 13 --lang en\n  HareParse man directives --json\n  HareParse man --search lookahead\n
 HareParse 内嵌手册|HareParse embedded manual
-HareParse 帮助正文|  clear --out-dir DIR  Remove only files registered in the generated manifest\n  zip [out FILE.zip]  Package this executable through the Python 3.11+ release script\n  lsp [--stdio\p--check FILE...]  Embedded language server for grammar files\n                     (diagnostics, hover, completion, definition, symbols,\n                     semantic highlighting, formatting, quick fixes, and\n                     hareparse/symbolIndex for workspace rename)\n  man [TARGET]       The embedded manual: doc pages, directives, modes, languages,\n                     examples; `man --help` lists every usage\n\nInput and output:\n  --grammar-file FILE  Grammar input (also accepted as a positional argument)\n  --out-dir DIR        Output directory (default: current directory)\n  --report FILE        Save the analysis report as UTF-8\n  --full-report        Also put the full report into RESULT.md (brief by default)\n  --ui-lang zh\pen\pauto  Display language (default: system detection)\n  --lang c\pcpp17\ppython\pcsharp\prust\pgo\pjava\pjs\plepus\pgram  Generated language\n                       --lang is independent of --ui-lang; gram exports the grammar and report\nGeneration:\n  --mode lex\pll0\pll1\pllk\plr0\pslr\pslrk\plalr\plalrk\plr1\plrk\pielr\pglr\pearley\pcyk\pdd\n                       Default: ielr. Overrides the grammar mode\n  --lookahead K        Lookahead length for lrk/lalrk/slrk/llk (default 2; upper limit depends on the terminal count)\n  --namespace NAME     C++17 namespace and filename prefix\n  --naming-style {legacy,snake_case} C/C++ naming style (overrides %naming_style, default: legacy).\n  --cpp-lexer {std,dfa,vm} C++17 lexer engine (command line overrides %cpp_lexer).\n                       std (default): standard-library byte regexes; dfa: proven\n                       ASCII subset with fallback; vm: ordered runtime with budgets.\n                       Unicode rules always use the shared runtime.\n  --rust-lexer {std,dfa} Rust lexer engine (command line overrides %rust_lexer).\n                       std (default): official regex crate; dfa: proven ASCII\n                       subset compiled into standalone DFA tables with no regex\n                       dependency; incompatible rules fall back to regex.\n  --prefix NAME        C99 public symbol prefix\n  --class NAME         Python parser class name\n  --teach / --no-teach Teaching reports\n  --mermaid / --no-mermaid  Mermaid state diagrams\n  --build-files / --no-build-files  Export project build files\n  --define NAME[=VALUE] Conditional preprocessing variable (repeatable)\n  --incremental        Reuse persistent binary analysis caches\n  --cache-dir DIR      Set the cache directory and enable incremental generation\n  --rebuild            Bypass existing analysis caches\n  --no-incremental     Disable analysis cache reads and writes\n  --check              Validate generation in memory and print regex compatibility; write no output\n  --strict-regex       Reject native regexes without proven shared semantics (alias --strict)\n  --syntax-only        Generate a syntax-tree preview without semantic actions\nInspection:\n  --preprocess-only    Print preprocessed text and original line mapping\n  --dump-sections      Print epilogue/main/code sections and line numbers\n  --dump-lr-automaton   Print LR states, items and transitions\n  --dump-slr-tables     Print ACTION/GOTO tables\n  --dump-mermaid        Print Mermaid diagrams\n  -h, --help            Show this help\n\nGrammar directives and backend limitations: doc/07-grammar-usage.md and doc/10-language-mode-support.md\n
+HareParse 帮助正文|  clear --out-dir DIR  Remove only files registered in the generated manifest\n  zip [out FILE.zip]  Package this executable through the Python 3.11+ release script\n  lsp [--stdio\p--check FILE...]  Embedded language server for grammar files\n                     (diagnostics, hover, completion, definition, symbols,\n                     semantic highlighting, formatting, quick fixes, and\n                     hareparse/symbolIndex for workspace rename)\n  man [TARGET]       The embedded manual: doc pages, directives, modes, languages,\n                     examples; `man --help` lists every usage\n\nInput and output:\n  --grammar-file FILE  Grammar input (also accepted as a positional argument)\n  --out-dir DIR        Output directory (default: current directory)\n  --report FILE        Save the analysis report as UTF-8\n  --full-report        Also put the full report into RESULT.md (brief by default)\n  --ui-lang zh\pen\pauto  Display language (default: system detection)\n  --lang c\pcpp17\pcpp\ppython\prust\preport  Generated language\n                       --lang is independent of --ui-lang; cpp is an alias for cpp17,\n                       report exports only the analysis report\nGeneration:\n  --mode lex\pll0\pll1\pllk\plr0\pslr\pslrk\plalr\plalrk\plr1\plrk\pielr\pglr\pearley\pcyk\pdd\n                       Default: ielr. Overrides the grammar mode\n  --lookahead K        Lookahead length for lrk/lalrk/slrk/llk (default 2; upper limit depends on the terminal count)\n  --namespace NAME     C++17 namespace and filename prefix\n  --naming-style {legacy,snake_case} C/C++ naming style (overrides %naming_style, default: legacy).\n  --lexer {std,dfa,vm} Lexer engine (command line overrides %lexer).\n                       std (default): native regex library per target; dfa:\n                       proven ASCII subset compiled into generation-time tables\n                       with fallback; vm applies only to C++17, other targets\n                       fall back to std.\n  --prefix NAME        C99 public symbol prefix\n  --class NAME         Python parser class name\n  --teach / --no-teach Teaching reports\n  --mermaid / --no-mermaid  Mermaid state diagrams\n  --build-files / --no-build-files  Export project build files\n  --define NAME[=VALUE] Conditional preprocessing variable (repeatable)\n  --incremental        Reuse persistent binary analysis caches\n  --cache-dir DIR      Set the cache directory and enable incremental generation\n  --rebuild            Bypass existing analysis caches\n  --no-incremental     Disable analysis cache reads and writes\n  --check              Validate generation in memory and print regex compatibility; write no output\n  --strict-regex       Reject native regexes without proven shared semantics (alias --strict)\n  --syntax-only        Generate a syntax-tree preview without semantic actions\nInspection:\n  --preprocess-only    Print preprocessed text and original line mapping\n  --dump-sections      Print epilogue/main/code sections and line numbers\n  --dump-lr-automaton   Print LR states, items and transitions\n  --dump-slr-tables     Print ACTION/GOTO tables\n  --dump-mermaid        Print Mermaid diagrams\n  -h, --help            Show this help\n\nGrammar directives and backend limitations: doc/07-grammar-usage.md and doc/10-language-mode-support.md\n
 Python 产物不支持\x20|Python output does not support\x20
 ZIP 写入或关闭失败：|Failed to write or close ZIP:\x20
 ZIP 输出必须使用 .zip 扩展名|ZIP output must have a .zip extension
@@ -96,8 +90,8 @@ include 的文件打不开:\x20|Cannot open include file:\x20
 手册参数无效：|Invalid manual argument:\x20
 打包需要 Python 3.11+；可设置 HAREPARSE_PYTHON|Packaging requires Python 3.11+; set HAREPARSE_PYTHON to choose an interpreter
 提示：|Note:\x20
-提示：%cpp_only 约束的是代码生成，--lang gram 只导出文法与分析报告，已忽略\n|Note: %cpp_only constrains code generation; --lang gram exports only the grammar and analysis report, so it is ignored\n
-提示：%destructor 只对 C / C++17 产物有效，--lang gram 下已忽略\n|Note: %destructor applies only to C / C++17 and is ignored with --lang gram\n
+提示：%cpp_only 约束的是代码生成，--lang report 只导出分析报告，已忽略\n|Note: %cpp_only constrains code generation; --lang report exports only the analysis report, so it is ignored\n
+提示：%destructor 只对 C / C++17 产物有效，--lang report 下已忽略\n|Note: %destructor applies only to C / C++17 and is ignored with --lang report\n
 提示：%mode lex 只导出词法器，已忽略：|Note: %mode lex exports only the lexer; ignored:\x20
 提示：%prefix / --prefix 只对 --lang c 有意义，|Note: %prefix / --prefix applies only to --lang c;\x20
 提示：命名空间（%namespace / --namespace\x20|Note: namespace (%namespace / --namespace\x20
@@ -147,7 +141,7 @@ include 的文件打不开:\x20|Cannot open include file:\x20
 错误：|Error:\x20
 错误：--cache-dir 后面要跟目录名\n|Error: --cache-dir requires a directory\n
 错误：--class 的名字必须是标识符（[A-Za-z_][A-Za-z0-9_]*）且不能是 Python 关键字，实际得到 '|Error: --class must be an identifier ([A-Za-z_][A-Za-z0-9_]*) and cannot be a Python keyword, got '
-错误：--cpp-lexer 只接受 std、dfa 或 vm，实际得到 '|Error: --cpp-lexer accepts only std, dfa or vm; got '
+错误：--lexer 只接受 std、dfa 或 vm，实际得到 '|Error: --lexer accepts only std, dfa or vm; got '
 错误：--dump-lr-automaton / --dump-slr-tables 只在 --mode lr0 / slr / lalr / lr1 / ielr / lrk / lalrk 下可用\n|Error: --dump-lr-automaton / --dump-slr-tables supports only --mode lr0 / slr / lalr / lr1 / ielr / lrk / lalrk\n
 错误：--dump-lr-automaton / --dump-slr-tables 需要语法分析，%mode lex 只导出词法器、没有表可看\n|Error: --dump-lr-automaton / --dump-slr-tables requires parsing; %mode lex has no parser tables\n
 错误：--grammar-file 后面要跟文法文件名\n|Error: --grammar-file requires a filename\n
@@ -170,7 +164,7 @@ include 的文件打不开:\x20|Cannot open include file:\x20
 错误：未知的生成模式\x20|Error: unknown generation mode\x20
 错误：未知的目标语言\x20|Error: unknown target language\x20
 （产物里没有解析器；要解析请换成别的 --mode）\n|(no parser is generated; choose another --mode to parse)\n
-（只支持 c / cpp17 / python / csharp / rust / go / java / js / lepus / gram）\n|(supported: c / cpp17 / python / csharp / rust / go / java / js / lepus / gram)\n
+（只支持 c / cpp17 / cpp / python / rust / report）\n|(supported: c / cpp17 / cpp / python / rust / report)\n
 （只支持 lex / ll1 / lr0 / slr / lalr / lr1 / ielr / glr / earley / cyk / dd / lrk / lalrk / slrk / llk）\n|(supported: lex / ll1 / lr0 / slr / lalr / lr1 / ielr / glr / earley / cyk / dd / lrk / lalrk / slrk / llk)\n
 （支持 lex / ll0 / ll1 / llk / lr0 / slr / slrk / lalr / lalrk / lr1 / lrk / ielr / glr / earley / cyk / dd，也接受 LL(1) / LL(2) / LALR(k) 这种带 k 的写法）\n|(supported: lex / ll0 / ll1 / llk / lr0 / slr / slrk / lalr / lalrk / lr1 / lrk / ielr / glr / earley / cyk / dd; LL(1), LL(2), LALR(k) forms are also accepted)\n
 （第\x20|(line\x20
@@ -178,7 +172,7 @@ include 的文件打不开:\x20|Cannot open include file:\x20
 （详见报告里的「未消解冲突」）|(see unresolved conflicts in the report)
 ）只对 C++17 产物有效，|) applies only to C++17;\x20
 ）只对 C++17 产物有效：C 产物没有命名空间，文件名也不带前缀；要么去掉 --lang c，要么删掉命名空间设置|) applies only to C++17: C has no namespaces or filename prefixes; change --lang c or remove the namespace setting
-）只对 Python 产物有效，--lang gram 下已忽略\n|) applies only to Python and is ignored with --lang gram\n
+）只对 Python 产物有效，--lang report 下已忽略\n|) applies only to Python and is ignored with --lang report\n
 ）只对 Python 产物有效：C / C++17 产物的接口是固定名字，要改命名空间请用 %namespace / --namespace|) applies only to Python: C / C++17 interfaces have fixed names; use %namespace / --namespace for namespaces
 ），只能留一个\n|); specify only one\n
 ：要按 k 元组建表请用 --mode lrk / lalrk / slrk / llk\n|; use --mode lrk / lalrk / slrk / llk for k-tuple tables\n

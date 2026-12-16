@@ -38,7 +38,7 @@ const DEFAULT_BUILD_TIMEOUT_MS = 300_000
 const MAX_TIMEOUT_MS = 900_000
 const DEFAULT_MAX_OUTPUT_CHARS = 12_000
 
-const LANGUAGES = ['c', 'cpp17', 'python', 'csharp', 'rust', 'go', 'java', 'js', 'lepus', 'gram']
+const LANGUAGES = ['c', 'cpp17', 'cpp', 'python', 'rust', 'report']
 const MODES = [
   'll0', 'll1', 'llk',
   'lr0', 'slr', 'slrk', 'lalr', 'lalrk', 'lr1', 'lrk', 'ielr',
@@ -400,7 +400,7 @@ function generateTool(ctx, settings) {
   return {
     name: 'hareparse_generate',
     description:
-      '用插件内置的 HareParse 从 .gram 生成解析器工程，支持全部 16 种模式与 10 个目标（c/cpp17/python/csharp/rust/go/java/js/lepus/gram）。产物写入 outDir，并生成 RESULT.md 与 .hareparse-manifest。可传 namespace/className/prefix/cppLexer/defines/teach/mermaid/buildFiles/incremental/cacheDir/rebuild/fullReport/report/syntaxOnly/strictRegex。不传 lang/mode 时尊重文法里的 %lang/%mode。',
+      '用插件内置的 HareParse 从 .gram 生成解析器工程，支持全部 16 种模式与 5 个目标（c/cpp17/cpp/python/rust/report）。产物写入 outDir，并生成 RESULT.md 与 .hareparse-manifest。可传 namespace/className/prefix/lexer/defines/teach/mermaid/buildFiles/incremental/cacheDir/rebuild/fullReport/report/syntaxOnly/strictRegex。不传 lang/mode 时尊重文法里的 %lang/%mode。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -439,10 +439,10 @@ function generateTool(ctx, settings) {
           type: 'string',
           description: 'C99 公开符号前缀（--prefix）。',
         },
-        cppLexer: {
+        lexer: {
           type: 'string',
           enum: ['std', 'dfa', 'vm'],
-          description: 'C++17 词法引擎（--cpp-lexer）。',
+          description: '词法引擎（--lexer）。vm 只对 C++17 有效，Rust / Python 回退 std。',
         },
         defines: {
           type: 'array',
@@ -534,8 +534,7 @@ function generateTool(ctx, settings) {
       if (isText(args.namespace)) command.push('--namespace', args.namespace)
       if (isText(args.className)) command.push('--class', args.className)
       if (isText(args.prefix)) command.push('--prefix', args.prefix)
-      if (isText(args.cppLexer)) command.push('--cpp-lexer', args.cppLexer)
-      if (args.buildFiles === true) command.push('--build-files')
+          if (args.buildFiles === true) command.push('--build-files')
       if (args.buildFiles === false) command.push('--no-build-files')
       if (args.mermaid === true) command.push('--mermaid')
       if (args.mermaid === false) command.push('--no-mermaid')
@@ -586,7 +585,7 @@ function runTool(ctx, settings) {
   return {
     name: 'hareparse_run',
     description:
-      '构建并运行 generate 产物目录里的演示程序：C/C++17 用本机编译器把产物编成 parser_demo 后运行，Python 运行 main.py，C# 用 dotnet run，Rust 用 cargo run，Go 用 go run，Java 用 javac+java，JS 用 node。输入文本写入子进程标准输入（演示程序默认只读一行，除非文法写了 %main）。Lepus 与 gram 档没有可运行演示程序，会明确说明。',
+      '构建并运行 generate 产物目录里的演示程序：C/C++17 用本机编译器把产物编成 parser_demo 后运行，Python 运行 main.py，Rust 用 cargo run。输入文本写入子进程标准输入（演示程序默认只读一行，除非文法写了 %main）。report 档没有可运行演示程序，会明确说明。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -843,7 +842,7 @@ function manTool(ctx, settings) {
   return {
     name: 'hareparse_man',
     description:
-      '查询 HareParse 构建期内嵌手册（离线可用，不读仓库文件）。常用：留空列出全部条目；["directives"] 列文法指令；["modes"] 列 16 种模式；["languages"] 列 10 个目标；["examples"] 列示例文法；["05"]/["08"]/["12"]/["13"]/["14"]/["15"] 看具体章节；["%token"]/["lalr"]/["python"] 看单条；["--search","展望符"] 关键词搜索。加 json 输出 JSON。',
+      '查询 HareParse 构建期内嵌手册（离线可用，不读仓库文件）。常用：留空列出全部条目；["directives"] 列文法指令；["modes"] 列 16 种模式；["languages"] 列 5 个目标；["examples"] 列示例文法；["05"]/["08"]/["12"]/["13"]/["14"]/["15"] 看具体章节；["%token"]/["lalr"]/["python"] 看单条；["--search","展望符"] 关键词搜索。加 json 输出 JSON。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1121,6 +1120,7 @@ function grammarFlags(args) {
   if (isText(args.mode)) flags.push('--mode', args.mode)
   if (isText(args.lang)) flags.push('--lang', args.lang)
   if (Number.isInteger(args.lookahead)) flags.push('--lookahead', String(args.lookahead))
+  if (isText(args.lexer)) flags.push('--lexer', args.lexer)
   if (args.teach === true) flags.push('--teach')
   if (args.teach === false) flags.push('--no-teach')
   if (args.strictRegex === true) flags.push('--strict-regex')
@@ -1495,7 +1495,7 @@ async function runGenerated(language, outDir, input, options) {
 
   return notRunnable(
     language,
-    'gram 档只导出文法原文与分析报告，没有可运行的解析器。用 --lang python / c / cpp17 等生成可运行产物。',
+    'report 档只导出分析报告，没有可运行的解析器。用 --lang python / c / cpp17 等生成可运行产物。',
   )
 }
 

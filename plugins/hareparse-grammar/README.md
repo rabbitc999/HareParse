@@ -5,7 +5,7 @@ DeepSeek Harness 插件：让模型直接编写、检查、生成、构建并试
 覆盖范围：
 
 - **16 种生成模式**：`ll0` / `ll1` / `llk` / `lr0` / `slr` / `slrk` / `lalr` / `lalrk` / `lr1` / `lrk` / `ielr` / `glr` / `earley` / `cyk` / `dd` / `lex`。
-- **10 个目标**：C99、C++17、Python、C#、Rust、Go、Java、JavaScript/TypeScript、Lepus，以及只导出文法的 `gram`。
+- **5 个目标**：C99、C++17（`cpp` 是简写）、Rust、Python，以及只导出分析报告的 `report`。
 - **完整文法能力**：`%define` / `%token` / `%token regex` / `%identifier` / `%trivia` / `%commit` / `%space`、优先级与 `%prec`、`%tree`、语义动作、`%value_type` / `%union` / `%type`、`%code` / `%epilogue` / `%main` / `%class_body`、`%include` / `%copy` / `%if`、错误恢复（`error` 产生式 / `%sync` / `%max_errors` …）、增量分析缓存、Mermaid、教学模式、完整分析报告。
 
 ## 包含什么
@@ -15,8 +15,8 @@ DeepSeek Harness 插件：让模型直接编写、检查、生成、构建并试
 | `hareparse-grammar` Skill | 来自 `skills/hareparse-grammar/SKILL.md`，工作前自动进入模型上下文；构建时附加 DSH 工具使用说明。 |
 | `hareparse_write_grammar` | 写入完整 文法文件，默认立即 `--check`。 |
 | `hareparse_check` | 只做内存校验：冲突、缺失语义动作、正则兼容性；不写产物。 |
-| `hareparse_generate` | 生成目标语言工程；支持模式、语言、`lookahead`、`namespace`、`className`、`prefix`、`cppLexer`、`defines`、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`。 |
-| `hareparse_run` | 构建并运行生成目录的演示程序：C / C++17 / Python / C# / Rust / Go / Java / JS。 |
+| `hareparse_generate` | 生成目标语言工程；支持模式、语言、`lookahead`、`namespace`、`className`、`prefix`、`lexer`、`defines`、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`。 |
+| `hareparse_run` | 构建并运行生成目录的演示程序：C / C++17 / Python / Rust。 |
 | `hareparse_parse_text` | 用 Python 产物解析**整段文本**，返回状态、错误行列、语义值、语法树、`%commit`。 |
 | `hareparse_man` | 查询构建期内嵌手册：文档页、指令、模式、语言、示例、关键词搜索、JSON。 |
 | `hareparse_dump` | LR 自动机、SLR/LALR 表、Mermaid、`%epilogue`/`%main`/`%code` 段、`%if` 预处理文本。 |
@@ -95,7 +95,7 @@ value := NUMBER | VARIABLE;
 1. `hareparse_write_grammar` 写入并 `--check`。
 2. `hareparse_generate` 生成 Python 产物（`{"lang":"python","outDir":"out"}`）。
 3. `hareparse_parse_text` 喂 `a=1,b=2`，核对 `tree` 与错误行列。
-4. 结构稳定后加语义动作，再生成交付目标（C99 / C++17 / C# / Rust / Go / Lepus）。
+4. 结构稳定后加语义动作，再生成交付目标（C99 / C++17 / Rust / Python）。
 5. `hareparse_run` 真实编译运行；`hareparse_clear` 清掉产物。
 
 按场景：
@@ -108,14 +108,14 @@ value := NUMBER | VARIABLE;
 | 交付解析库 | C99 / C++17 产物；`buildFiles` 打开（默认），`%copy file 路径` / `%copy dir 路径` 打包运行时依赖；API 见 `hareparse_man ['08']`。 |
 | 二义 / 可空 / 左递归 | `--mode glr` / `earley` / `cyk`；注意 Java / JS 只有 `dd` / `earley` / `cyk` 且不执行动作。 |
 | 只做词法分析 | `--mode lex`。 |
-| 只要文法与分析报告 | `--lang gram`。 |
+| 只要分析报告 | `--lang report`。 |
 | 条件编译 / 多目标 | `%if` + `defines: ["DEBUG=1"]`，或按目标切换 `%lang`。 |
 
 ## 命令行功能对照
 
 插件暴露生成器的绝大部分能力：
 
-- 生成：`--out-dir`、`--lang`、`--mode`、`--lookahead`、`--namespace`、`--class`、`--prefix`、`--cpp-lexer`、`--define`、`--teach` / `--no-teach`、`--mermaid` / `--no-mermaid`、`--build-files` / `--no-build-files`、`--incremental` / `--no-incremental`、`--cache-dir`、`--rebuild`、`--report`、`--full-report`、`--syntax-only`、`--strict-regex`。
+- 生成：`--out-dir`、`--lang`、`--mode`、`--lookahead`、`--namespace`、`--class`、`--prefix`、`--lexer`、`--define`、`--teach` / `--no-teach`、`--mermaid` / `--no-mermaid`、`--build-files` / `--no-build-files`、`--incremental` / `--no-incremental`、`--cache-dir`、`--rebuild`、`--report`、`--full-report`、`--syntax-only`、`--strict-regex`。
 - 校验与调试：`--check`、`--dump-lr-automaton`、`--dump-slr-tables`、`--dump-mermaid`、`--dump-sections`、`--preprocess-only`。
 - 维护与查询：`clear --out-dir`、`man …`。
 - 未暴露：`zip`（生成器自身的发布打包）、`lsp`（编辑器语言服务器）、`--ui-lang`（工具输出跟随生成器自动选择；手册用 `hareparse_man` 的 `lang` 参数）。这些与“编写 / 生成 / 验证文法”无关。
@@ -140,6 +140,5 @@ node --test test/plugin.test.mjs
 - 写入默认限制在会话工作目录内；确需写外部路径时显式配置 `allowOutsideWorkspace: true`。
 - 生成目录里的 `.hareparse-manifest` 是清理依据；不要手工伪造，否则 `hareparse_clear` 的行为不可预测。
 - `hareparse_parse_text` 只支持 `--lang python` 产物；其他目标用 `hareparse_run` 的演示入口或目标语言自己的 API。
-- Rust 产物依赖 `regex` crate，首次 `cargo run` 可能需要网络/镜像；C / C++17 / C# / Go / Java / JS 需要本机对应工具链。
-- Lepus 目标只生成 `parser.lep`，编译需要 Lepus 工具链（见 [dsh-lepus](https://github.com/rabbitc999/Lepus) 插件）。
+- Rust 产物依赖 `regex` crate，首次 `cargo run` 可能需要网络/镜像；C / C++17 需要本机 C/C++ 工具链。
 - 打包后的插件是平台相关的：`bin/HareParse.exe` 来自当前 Windows x64 构建。其他平台需要在对应构建上重新运行 `package.mjs`。

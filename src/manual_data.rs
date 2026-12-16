@@ -43,7 +43,7 @@ pub static PAGES: &[ManualPage] = &[
         file: "README.md",
         title: "仓库文档",
         title_en: "Repository Documentation",
-        summary: "Lepus 目标语言的生成方式、API 与支持边界见 23 Lepus 后端。",
+        summary: "各目标语言的 %postlex 写法见词法后处理与占位 Token，注释的读取方式见保留注释及源位置。",
         has_english: true,
     },
     ManualPage {
@@ -61,7 +61,7 @@ pub static PAGES: &[ManualPage] = &[
         file: "02-overview.md",
         title: "02 仓库文档总览",
         title_en: "02 Repository Documentation Overview",
-        summary: "本页说明 HareParse 仓库各处文档的归属。仓库总入口是根目录 README；生成器、Lepus、MetroLang、RustView 各有独立工程文档。",
+        summary: "生成器的实现与手册与仓库其他文档同放本目录，编号见下表。",
         has_english: true,
     },
     ManualPage {
@@ -159,8 +159,8 @@ pub static PAGES: &[ManualPage] = &[
         stem: "13-languages-and-products",
         file: "13-languages-and-products.md",
         title: "13 目标语言、产物与 API（用户手册）",
-        title_en: "13 Target Languages, Output Artifacts, and API (User Manual)",
-        summary: "本章从 README.md 拆出：九种目标语言（C99 / C++17 / Python / C# / Rust / Go / Java / JS-TS / Lepus）与",
+        title_en: "13 Target Languages, Products and APIs (User Manual)",
+        summary: "本章记录当前保留的四条代码生成路线：C99、C++17、Rust、Python；另有",
         has_english: true,
     },
     ManualPage {
@@ -168,8 +168,8 @@ pub static PAGES: &[ManualPage] = &[
         stem: "14-language-mode-support",
         file: "14-language-mode-support.md",
         title: "14 各语言支持的模式与增量 API",
-        title_en: "14 Modes Supported by Each Language and the Incremental API",
-        summary: "本章统一记录当前版本的支持范围。九种代码生成目标为 C99、C++17、Python、C#、Rust、Go、Java、JavaScript/TypeScript、Lepus；",
+        title_en: "14 Mode Support by Language and Incremental APIs",
+        summary: "本章统一记录当前版本的支持范围。四条代码生成目标为 C99、C++17、Rust、Python；",
         has_english: true,
     },
     ManualPage {
@@ -205,7 +205,7 @@ pub static PAGES: &[ManualPage] = &[
         file: "18-custom-error-messages.md",
         title: "18 自定义错误提示函数",
         title_en: "",
-        summary: "C99、C++17、Python、C#、Rust、Go、Java 和 JavaScript 全部八种目标语言都支持替换错误文案，覆盖各后端当前支持的解析模式。无需修改 文法文件，也无需编辑生成代码。回调接收错误码、行号、列号和默认提示；替换文案不会改变返回状态、结构化诊断字段、错误数量限制或恢复流程。--lang gram 导出文法，没有运行时回调。",
+        summary: "C99、C++17、Python、Rust 四种目标语言都支持替换错误文案，覆盖各后端当前支持的解析模式。无需修改 文法文件，也无需编辑生成代码。回调接收错误码、行号、列号和默认提示；替换文案不会改变返回状态、结构化诊断字段、错误数量限制或恢复流程。--lang report 导出文法，没有运行时回调。",
         has_english: false,
     },
     ManualPage {
@@ -244,15 +244,6 @@ pub static PAGES: &[ManualPage] = &[
         summary: "HareParse 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工作区引用、安全重命名",
         has_english: false,
     },
-    ManualPage {
-        id: "23",
-        stem: "23-lepus-backend",
-        file: "23-lepus-backend.md",
-        title: "23 Lepus 目标语言",
-        title_en: "",
-        summary: "--lang lepus 或文法中的 %lang lepus 生成原生 Lepus 源码 parser.lep 与",
-        has_english: false,
-    },
 ];
 
 /// 全部文法指令（按名字排序）。
@@ -270,12 +261,6 @@ pub static ENTRIES: &[ManualEntry] = &[
         summary_en: "The parser class name of the Python artifacts (equivalent to --class, the command line takes precedence; default Parser); NAME matches [A-Za-z_][A-Za-z0-9_]* and may not be a Python keyword; valid only for --lang python, and pairing it with C / C++17 is an error",
     },
     ManualEntry {
-        name: "%class_body",
-        usage: "%class_body … %endbody",
-        summary: "段标记：两个标记各自单独成行，之间的正文原样插进解析器类 / 实现内部（C# 放辅助方法 / 字段 / 内部类，Rust 放 impl Parser { … } 里的东西，Go 贴成一组 func (p *Parser) … 方法）；只对 csharp / rust / go 有效",
-        summary_en: "A section marker: each of the two markers occupies its own line, and the body between them is inserted verbatim into the parser class / implementation (C#: auxiliary methods / fields / inner classes; Rust: things inside impl Parser { … }; Go: pasted as a set of func (p *Parser) … methods); valid only for csharp / rust / go",
-    },
-    ManualEntry {
         name: "%code",
         usage: "%code ... %endcode",
         summary: "用户 C 代码块，可跨行、可写多段；按出现顺序原样拼接进 parser_user.h",
@@ -284,26 +269,14 @@ pub static ENTRIES: &[ManualEntry] = &[
     ManualEntry {
         name: "%commit",
         usage: "%commit [类型] \"模式\" / %commit skip \"模式\"",
-        summary: "把「识别但不进语法层」的文本收进容器（元素 {line, type, text}）；类型缺省 default，skip 匹配即丢。模式按正则编译，与 %token 同一份最长匹配顺序（同长度按声明先后）；见 %commit。六档都支持（C99 / C++17 / Python / C# / Rust / Go），各档的容器类型与所有权见 08-generated-code.md",
-        summary_en: "Collects text that is \"recognized but does not enter the grammar layer\" into a container (elements {line, type, text}); when the type is omitted it is default, and skip means discard on match. Patterns are compiled as regexes and share the same longest-match order as %token (equal lengths by declaration order); see %commit. All six profiles support it (C99 / C++17 / Python / C# / Rust / Go); for each profile's container type and ownership see 08-generated-code.md",
+        summary: "把「识别但不进语法层」的文本收进容器（元素 {line, type, text}）；类型缺省 default，skip 匹配即丢。模式按正则编译，与 %token 同一份最长匹配顺序（同长度按声明先后）；见 %commit。四档都支持（C99 / C++17 / Python / Rust），各档的容器类型与所有权见 08-generated-code.md",
+        summary_en: "Collects text that is \"recognized but does not enter the grammar layer\" into a container (elements {line, type, text}); when the type is omitted it is default, and skip means discard on match. Patterns are compiled as regexes and share the same longest-match order as %token (equal lengths by declaration order); see %commit. All six profiles support it (C99 / C++17 / Python / Rust); for each profile's container type and ownership see 08-generated-code.md",
     },
     ManualEntry {
         name: "%copy",
         usage: "%copy [file|dir] 路径",
         summary: "把文法目录下的库文件 / 目录拷进产物目录；缺省 file，拷进来的 .c/.h 会进 Makefile / CMakeLists.txt",
         summary_en: "Copies the library files / directories under the grammar directory into the artifact directory; default file, and the copied .c/.h enter Makefile / CMakeLists.txt",
-    },
-    ManualEntry {
-        name: "%cpp_lexer",
-        usage: "%cpp_lexer std|dfa|vm / %rust_lexer std|dfa / %go_lexer std|dfa",
-        summary: "旧的目标专属写法，仅为兼容保留；命令行 --cpp-lexer / --rust-lexer 优先。新文法统一写 %lexer 即可。详见 正则资源预算。",
-        summary_en: "",
-    },
-    ManualEntry {
-        name: "%cpp_only",
-        usage: "%cpp_only",
-        summary: "声明「这份文法只能生成 C++17 产物」：配 --lang c / --lang python / --lang csharp / --lang rust / --lang go（或 %lang 里写那几个）直接报错，见只能出 C++17 的文法",
-        summary_en: "Declares \"this grammar can only generate C++17 artifacts\": pairing it with --lang c / --lang python / --lang csharp / --lang rust / --lang go (or writing those in %lang) is a direct error; see Grammars That Can Only Produce C++17",
     },
     ManualEntry {
         name: "%define",
@@ -344,7 +317,7 @@ pub static ENTRIES: &[ManualEntry] = &[
     ManualEntry {
         name: "%example",
         usage: "%example \"文本\"",
-        summary: "生成文档所用的示例输入；最多一次，支持 \\\\、\\\"、\\n、\\t 等字符串转义，\\0 因无法通过命令行传递而拒绝。八种代码后端的 RESULT.md 会在命令行与 API 示例中使用它；没写时显示 <符合文法的语言>",
+        summary: "生成文档所用的示例输入；最多一次，支持 \\\\、\\\"、\\n、\\t 等字符串转义，\\0 因无法通过命令行传递而拒绝。四种代码后端的 RESULT.md 会在命令行与 API 示例中使用它；没写时显示 <符合文法的语言>",
         summary_en: "The example input used when generating documentation; at most once; supports string escapes such as \\\\, \\\", \\n, \\t, while \\0 is rejected because it cannot be passed through the command line. The RESULT.md of the eight code backends uses it in the command-line and API examples; when undeclared, it displays <符合文法的语言>",
     },
     ManualEntry {
@@ -366,12 +339,6 @@ pub static ENTRIES: &[ManualEntry] = &[
         summary_en: "Conditional compilation: decides by --define which lines enter the artifacts, see Conditional Compilation",
     },
     ManualEntry {
-        name: "%import",
-        usage: "%import NAME",
-        summary: "C# 的 using NAME; / Rust 的 use NAME; / Go 的 import ( … )（:: 归一成 /，与标准库重复的包跳过）；可重复，末段可以是 （如 System.Collections.）；只对 csharp / rust / go 有效，别的目标语言下提示一句并忽略",
-        summary_en: "C#: using NAME; / Rust: use NAME; / Go: import ( … ) (:: normalized to /, packages that duplicate the standard library are skipped); repeatable, and the last segment may be (e.g. System.Collections.); valid only for csharp / rust / go, and under other target languages it notes and ignores it",
-    },
-    ManualEntry {
         name: "%include",
         usage: "%include \"路径\"",
         summary: "文件级包含：把被引文法文件的内容内联进来（也接受 %include='路径' 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；%code / %class_body / %epilogue / %main 段内不展开。内联后报错行号指向拼接后的文本（含被引文件内容）",
@@ -379,9 +346,9 @@ pub static ENTRIES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "%lang",
-        usage: "%lang c | cpp17 | python | csharp | rust | go | gram",
-        summary: "产物语言；与命令行 --lang 不一致时以命令行为准，都缺省时取 cpp17。gram 不生成代码：只导出文法原文件 + 分析报告，见 13-languages-and-products.md",
-        summary_en: "The artifact language; when it disagrees with the command-line --lang, the command line wins, and when both are absent cpp17 is used. gram generates no code: it only exports the original grammar file + the analysis report, see 13-languages-and-products.md",
+        usage: "%lang c | cpp17 | python | rust | report",
+        summary: "产物语言；命令行 --lang 优先，缺省 cpp17；cpp 是 cpp17 的简写；report 只导出分析报告",
+        summary_en: "",
     },
     ManualEntry {
         name: "%left",
@@ -392,7 +359,7 @@ pub static ENTRIES: &[ManualEntry] = &[
     ManualEntry {
         name: "%lexer",
         usage: "%lexer std|dfa|vm",
-        summary: "统一词法引擎（推荐）。std 使用目标语言的标准正则库；dfa 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Go），其余正则整份回退；vm 仅 C++17 支持，Rust / Go 写 vm 时静默忽略。不支持该指令的目标语言声明 DFA 也不受影响。",
+        summary: "唯一的词法引擎指令（命令行 --lexer 可覆盖）。std 使用目标语言的标准正则库；dfa 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Python），其余正则整份回退；vm 仅 C++17 支持，Rust / Python 写 vm 时静默回退 std。报告档与 C99 不使用该指令。",
         summary_en: "",
     },
     ManualEntry {
@@ -426,12 +393,6 @@ pub static ENTRIES: &[ManualEntry] = &[
         summary_en: "Generates the Mermaid state machine diagrams; equivalent to the command-line --mermaid (--no-mermaid overrides it in the opposite direction); default off; independent of %teach",
     },
     ManualEntry {
-        name: "%mode",
-        usage: "%mode ll1 | ll0 | llk | lr0 | slr | slrk | lalr | lalrk | lr1 | lrk | ielr | glr | earley | cyk | dd | lex",
-        summary: "生成模式；与命令行 --mode 不一致时以命令行为准，缺省 ielr。earley / cyk 支持 C++17、Python、C#、Rust 产物；各模式说明见生成模式与运行时",
-        summary_en: "The generation mode; when it disagrees with the command-line --mode, the command line wins, and the default is ielr. earley / cyk support C++17, Python, C# and Rust artifacts; for a description of each mode see Generation Modes and Runtimes",
-    },
-    ManualEntry {
         name: "%namespace",
         usage: "%namespace NAME",
         summary: "C++17 产物的命名空间名与文件名前缀（等价于 --namespace，命令行优先；缺省不传 = 命名空间 Parser、文件名不带前缀）；NAME 取 [A-Za-z_][A-Za-z0-9_]*、不能是 C++ 关键字；只对 --lang cpp17 有效，配 --lang c 会报错",
@@ -442,12 +403,6 @@ pub static ENTRIES: &[ManualEntry] = &[
         usage: "%naming_style legacy|snake_case",
         summary: "选择 C99 / C++17 产物的命名风格，默认 legacy，命令行 --naming-style 优先，只能声明一次。",
         summary_en: "Selects the naming style for C99 and C++17 artifacts. Defaults to legacy. Declare it once. An explicit --naming-style takes precedence.",
-    },
-    ManualEntry {
-        name: "%package",
-        usage: "%package NAME",
-        summary: "C# 的 namespace NAME; / Rust 的 crate 名（Cargo.toml 的 package.name）/ Go 的 module path（go.mod 的 module，:: 归一成 /）；NAME 取分段标识符（. 或 :: 连接，例如 MyApp.Compiler）；只对 --lang csharp / --lang rust / --lang go 有效，别的目标语言下提示一句并忽略",
-        summary_en: "C#: namespace NAME; / Rust: the crate name (package.name of Cargo.toml) / Go: the module path (the module of go.mod, :: normalized to /); NAME is a segmented identifier (joined by . or ::, e.g. MyApp.Compiler); valid only for --lang csharp / --lang rust / --lang go, and under other target languages it notes and ignores it",
     },
     ManualEntry {
         name: "%postlex",
@@ -644,52 +599,22 @@ pub static LANGUAGES: &[ManualEntry] = &[
         summary_en: "Supports 16 of the 16 modes",
     },
     ManualEntry {
-        name: "python",
-        usage: "Python",
-        summary: "支持 16 种模式中的 16 种",
-        summary_en: "Supports 16 of the 16 modes",
-    },
-    ManualEntry {
-        name: "csharp",
-        usage: "C#",
-        summary: "支持 16 种模式中的 16 种",
-        summary_en: "Supports 16 of the 16 modes",
-    },
-    ManualEntry {
         name: "rust",
         usage: "Rust",
         summary: "支持 16 种模式中的 16 种",
         summary_en: "Supports 16 of the 16 modes",
     },
     ManualEntry {
-        name: "go",
-        usage: "Go",
+        name: "python",
+        usage: "Python",
         summary: "支持 16 种模式中的 16 种",
         summary_en: "Supports 16 of the 16 modes",
     },
     ManualEntry {
-        name: "java",
-        usage: "Java",
-        summary: "支持 16 种模式中的 3 种",
-        summary_en: "Supports 3 of the 16 modes",
-    },
-    ManualEntry {
-        name: "js",
-        usage: "JS/TS",
-        summary: "支持 16 种模式中的 3 种",
-        summary_en: "Supports 3 of the 16 modes",
-    },
-    ManualEntry {
-        name: "lepus",
-        usage: "Lepus",
-        summary: "支持 16 种模式中的 16 种",
-        summary_en: "Supports 16 of the 16 modes",
-    },
-    ManualEntry {
-        name: "gram",
+        name: "report",
         usage: "",
-        summary: "文法导出档：只写文法原文与 RESULT.md，不生成解析器",
-        summary_en: "Grammar export: writes the grammar text and RESULT.md only; no parser",
+        summary: "支持 16 种模式中的 16 种",
+        summary_en: "Supports 16 of the 16 modes",
     },
 ];
 
@@ -697,7 +622,7 @@ pub static LANGUAGES: &[ManualEntry] = &[
 pub static EXAMPLES: &[ManualEntry] = &[
     ManualEntry {
         name: "language-subsets/c89_subset",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "int f(void) { return 1; }",
         summary_en: "",
     },
@@ -733,20 +658,14 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "lexer/commit_demo",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "/* c1 */ 1+2 0x1F @tag #tag // c2",
         summary_en: "",
     },
     ManualEntry {
         name: "lexer/alias_demo",
-        usage: "c,cpp17,python,csharp,rust,go",
-        summary: "",
-        summary_en: "",
-    },
-    ManualEntry {
-        name: "directives/custom_tree",
-        usage: "c,cpp17,python",
-        summary: "a + b * c",
+        usage: "c,cpp17,python,rustdirectives/custom_tree",
+        summary: "c,cpp17,python",
         summary_en: "",
     },
     ManualEntry {
@@ -757,32 +676,26 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "modes/dd_expr",
-        usage: "c,cpp17,python,csharp,rust,go,java,js",
+        usage: "c,cpp17,python,rust",
         summary: "1 + 2",
         summary_en: "",
     },
     ManualEntry {
         name: "english/english-clauses",
-        usage: "cpp17,python,csharp,rust,go",
+        usage: "cpp17,python,rust",
         summary: "the man saw the girl with the telescope",
         summary_en: "",
     },
     ManualEntry {
         name: "english/english-syntax",
-        usage: "cpp17,python,csharp,rust",
+        usage: "cpp17,python,rust",
         summary: "the teacher made the student happy",
         summary_en: "",
     },
     ManualEntry {
         name: "chart/chart_nullable",
-        usage: "cpp17,python,csharp,rust,go,java,js",
+        usage: "cpp17,python,rust",
         summary: "a b c b b",
-        summary_en: "",
-    },
-    ManualEntry {
-        name: "chart/chart_value_csharp",
-        usage: "csharp",
-        summary: "2 + 3 * 4",
         summary_en: "",
     },
     ManualEntry {
@@ -823,13 +736,13 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "data-formats/ini",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "[server] host = localhost port = 8080",
         summary_en: "",
     },
     ManualEntry {
         name: "glr/glr_dangling_else",
-        usage: "cpp17,python,csharp,rust,go",
+        usage: "cpp17,python,rust",
         summary: "if cond then if cond then other else other",
         summary_en: "",
     },
@@ -847,7 +760,7 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "data-formats/json",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "{\"a\": [1,2]}",
         summary_en: "",
     },
@@ -871,13 +784,13 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "modes/ll0_demo",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "a b",
         summary_en: "",
     },
     ManualEntry {
         name: "modes/llk_demo",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "a b c",
         summary_en: "",
     },
@@ -901,7 +814,7 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "modes/lrk_demo",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "a b c d",
         summary_en: "",
     },
@@ -913,7 +826,7 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "mini-lang/mini_lang",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "let a = 1 + 2 * 3; print a;",
         summary_en: "",
     },
@@ -931,13 +844,13 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "pl0/pl0",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "x := 1 + 2 * 3 .",
         summary_en: "",
     },
     ManualEntry {
         name: "pl0/pl0_ll1",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "x := 1 + 2 * 3 .",
         summary_en: "",
     },
@@ -949,7 +862,7 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "lexer/space_demo",
-        usage: "c,cpp17,python,csharp,rust,go",
+        usage: "c,cpp17,python,rust",
         summary: "a b",
         summary_en: "",
     },
@@ -973,13 +886,7 @@ pub static EXAMPLES: &[ManualEntry] = &[
     },
     ManualEntry {
         name: "regex/regex_budget",
-        usage: "cpp17",
-        summary: "",
-        summary_en: "",
-    },
-    ManualEntry {
-        name: "language-subsets/cpp11_subset",
-        usage: "cpp17",
+        usage: "language-subsets/cpp11_subset",
         summary: "",
         summary_en: "",
     },
@@ -1031,7 +938,6 @@ pub fn page_body(file: &str, english: bool) -> &'static str {
             "20-regex-compatibility.md" => include_str!("../doc/20-regex-compatibility.md"),
             "21-incremental-generation.md" => include_str!("../doc/21-incremental-generation.md"),
             "22-vscode-workflow.md" => include_str!("../doc/22-vscode-workflow.md"),
-            "23-lepus-backend.md" => include_str!("../doc/23-lepus-backend.md"),
             _ => "",
         }
     }

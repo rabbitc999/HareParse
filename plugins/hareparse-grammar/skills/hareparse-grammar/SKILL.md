@@ -1,6 +1,6 @@
 ---
 name: hareparse-grammar
-description: 用 HareParse 编写、检查、生成并试跑完整的 .gram 文法：覆盖词法、优先级、语义动作、错误恢复、十六种生成模式和全部目标语言（C99/C++17/Python/C#/Rust/Go/Java/JS/Lepus/gram 导出）；适合配置、协议、脚本、编程语言、表达式、数据格式、模板、日志与嵌套文档。
+description: 用 HareParse 编写、检查、生成并试跑完整的 .gram 文法：覆盖词法、优先级、语义动作、错误恢复、十六种生成模式和四种目标语言（C99/C++17/Rust/Python）与 report 分析报告档；适合配置、协议、脚本、编程语言、表达式、数据格式、模板、日志与嵌套文档。
 ---
 
 # HareParse 文法与代码生成
@@ -15,7 +15,7 @@ HareParse 是 yacc 风格的解析器生成器：文法文件 是这门语言的
 | `hareparse_check` | 只做内存校验（冲突、缺动作、正则兼容性），不写任何产物。 |
 | `hareparse_generate` | 生成目标语言产物；模式、语言、命名空间、前缀、类名、教学模式、Mermaid、构建文件、条件编译、增量缓存、完整报告都可指定。 |
 | `hareparse_parse_text` | 用已生成的 Python 解析器跑**整段文本**，返回状态、错误行列、语义值、语法树和 `%commit` 片段。 |
-| `hareparse_run` | 构建并运行生成目录里的演示程序：C / C++17 / Python / C# / Rust / Go / Java / JS。 |
+| `hareparse_run` | 构建并运行生成目录里的演示程序：C / C++17 / Python / Rust。 |
 | `hareparse_man` | 查构建期内嵌手册：文档页、文法指令、生成模式、目标语言、示例文法、关键词搜索。 |
 | `hareparse_dump` | 调试视图：LR 自动机、SLR/LALR 表、Mermaid 状态机、`%epilogue`/`%main` 段、`%if` 预处理文本。 |
 | `hareparse_clear` | 按 `.hareparse-manifest` 清单清理生成目录。 |
@@ -28,7 +28,7 @@ HareParse 是 yacc 风格的解析器生成器：文法文件 是这门语言的
 2. `hareparse_write_grammar` 写入完整文法，默认 `--check` 立即报冲突与缺动作。
 3. `hareparse_generate` 生成 **Python** 先跑通结构（免编译，迭代最快）。
 4. `hareparse_parse_text` 喂代表性样本，核对错误行列、状态、语法树与语义值。
-5. 结构稳定后再加语义动作，再换交付语言（C99 / C++17 / C# / Rust / Go / Lepus），最后用 `hareparse_run` 验证真实编译和运行。
+5. 结构稳定后再加语义动作，再换交付语言（C99 / C++17 / Rust / Python），最后用 `hareparse_run` 验证真实编译和运行。
 
 ## 先判断值不值得用
 
@@ -101,12 +101,11 @@ value := NUMBER | VARIABLE;
 - 语义值模型按目标语言：
   - **C99 / C++17**：用 `%value_type 类型` 或 `%union` + `%type` 声明；成员绑定与 `%token <成员>` 见 `hareparse_man ['%union']`。
   - **Python**：语义值是任意对象，不需要也不接受 `%value_type` / `%union`。
-  - **C# / Rust / Go**：用目标语言类型；Rust 语义值要求 `Copy + Default + Debug`。
-  - **Java / JS**：窄后端，只支持 `%tree` 与结构判定，不执行语义动作。
-- 用户代码：`%code … %endcode`（C / C++17 贴进 `parser_user.h`，Python 插在 import 之后）写辅助函数；`%epilogue` 贴到解析器实现末尾；`%main` 替换演示入口的正文；`%class_body … %endbody` 用于 C# / Rust / Go 的类或实现内部。
-- 命名：`%class` 改 Python 类名，`%namespace` 改 C++17 命名空间与文件名前缀，`%prefix` 改 C99 公开符号前缀，`%package` 改 C# namespace / Rust crate / Go module，`%import` 追加 using / use / import。
+  - **Rust**：用 Rust 类型，语义值要求 `Copy + Default + Debug`。
+- 用户代码：`%code … %endcode`（C / C++17 贴进 `parser_user.h`，Python 插在 import 之后）写辅助函数；`%epilogue` 贴到解析器实现末尾；`%main` 替换演示入口的正文；`%class_body … %endbody` 用于 Rust 的 `impl` 内部。
+- 命名：`%class` 改 Python 类名，`%namespace` 改 C++17 命名空间与文件名前缀，`%prefix` 改 C99 公开符号前缀，`%package` 改 Rust crate 名，`%import` 追加 `use`。
 - 文件组织：`%include "其它.gram"` 内联另一个文法；`%copy file 路径` / `%copy dir 路径` 把库文件或目录拷进产物目录；`%if` / `%elif` / `%else` / `%endif` 配合 `--define NAME[=VALUE]` 做条件编译。
-- 其余指令（`%example`、`%error_context`、`%error_recovery_tokens`、`%max_errors`、`%max_stack_depth`、`%destructor`、`%cpp_only`、`%cpp_lexer`、`%mermaid`、`%build_files` …）以 `hareparse_man ['directives']` 与对应单页为准。
+- 其余指令（`%example`、`%error_context`、`%error_recovery_tokens`、`%max_errors`、`%max_stack_depth`、`%destructor`、`%cpp_only`、`%lexer`、`%mermaid`、`%build_files` …）以 `hareparse_man ['directives']` 与对应单页为准。
 
 ## 错误恢复
 
@@ -124,34 +123,29 @@ value := NUMBER | VARIABLE;
 
 - **LL 家族**：要求已消除左递归；`llk` / `ll0` 配 `%lookahead`（0..INT_MAX，缺省 2）。
 - **LR 家族**：`lrk` / `lalrk` / `slrk` 用 `%lookahead k` 或 `--lookahead k`（1..3），`k=1` 时分别等于 `lr1` / `lalr` / `slr`。
-- **GLR**：GSS 多路径，能容忍二义文法；支持 C++17 / Python / C# / Rust / Go / Lepus。
-- **Earley / CYK**：图表算法，适合二义、可空、左递归文法；支持 C++17 / Python / C# / Rust / Go / Java / JS / Lepus。
+- **GLR**：GSS 多路径，能容忍二义文法；支持 C++17 / Python / Rust。
+- **Earley / CYK**：图表算法，适合二义、可空、左递归文法；支持 C++17 / Python / Rust。
 - **DD**：带回溯的递归下降，按声明顺序返回第一条成功路径；**禁止直接和间接左递归**。
 - **lex**：只生成词法器。
 
-目标语言共 10 个（`--lang` / `%lang`）：
+目标档位共 5 个（`--lang` / `%lang`，`cpp` 是 `cpp17` 的简写）：
 
 | 目标 | 支持情况 | 产物要点 |
 | --- | --- | --- |
 | `c` | 16 种模式中的 13 种（无 GLR / Earley / CYK） | `parser.c/h`、`parser_token.c/h`、`parser_table.c`、`main.c`、Makefile、CMakeLists.txt |
 | `cpp17` | 全部 16 种 | `parser.cpp/hpp`、`main.cpp`、Makefile、CMakeLists.txt |
 | `python` | 全部 16 种 | `parser.py`、`main.py`，免编译 |
-| `csharp` | 全部 16 种 | `Parser.cs`、`Token.cs`、`Program.cs`、`parser.csproj` |
 | `rust` | 全部 16 种 | Cargo 工程：`src/parser.rs`、`src/token.rs`、`src/main.rs` |
-| `go` | 全部 16 种 | Go 模块：`parser.go`、`token.go`、`main.go`、`go.mod` |
-| `java` | 仅 `dd` / `earley` / `cyk` | 自包含 `Parser.java`，不支持动作 / 类型 / 用户代码 |
-| `js` | 仅 `dd` / `earley` / `cyk` | 带可擦除类型标注的 `parser.ts`（Node.js 22+ 可直接运行） |
-| `lepus` | 全部 16 种 | 自包含 `parser.lep`，需 Lepus 工具链编译 |
-| `gram` | 全部 16 种（只导出） | 文法原文 + `<名字>.analysis.md` + `RESULT.md`，不生成解析器 |
+| `report` | 全部 16 种（只导出） | 只写 `report.txt` 与 `RESULT.md`，不生成代码 |
 
-默认目标 `cpp17`。Java / JS 是窄后端：没有语义动作、`%union` / `%value_type`、`%sync` / `%commit` / `%copy` 与用户代码段。完整矩阵见 `hareparse_man ['15-language-mode-support']` 与 `['14-languages-and-products']`。
+默认目标 `cpp17`；`cpp` 是 `cpp17` 的简写。完整矩阵见 `hareparse_man ['15-language-mode-support']` 与 `['14-languages-and-products']`。
 
 ## 生成、运行与产物
 
-- `hareparse_generate` 的关键参数：`path`、`outDir`（必填）、`lang`、`mode`、`lookahead`、`namespace`、`className`、`prefix`、`cppLexer`（`std` / `dfa` / `vm`）、`defines`（`["DEBUG=1"]`）、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`、`timeoutMs`。
+- `hareparse_generate` 的关键参数：`path`、`outDir`（必填）、`lang`、`mode`、`lookahead`、`namespace`、`className`、`prefix`、`lexer`（`std` / `dfa` / `vm`）、`defines`（`["DEBUG=1"]`）、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`、`timeoutMs`。
 - 不传 `lang` / `mode` 时尊重文法里的 `%lang` / `%mode`；都没写才用 CLI 缺省（`cpp17` / `ielr`）。
 - `RESULT.md` 记录生成信息、产物清单、冲突消解与运行方法；`--full-report` 附上 FIRST/FOLLOW、ACTION/GOTO 完整报告；`--report 文件` 单独导出分析报告。
-- 运行：C / C++17 用生成目录的 `make`（产物 `parser_demo`），Python `python main.py`，C# `dotnet run`，Rust `cargo run --quiet`，Go `go run .`，Java `javac -encoding UTF-8 Parser.java` + `java Parser`，JS `node parser.ts`（Node 22+）。演示程序默认从标准输入读**一行**；`%main` 可以换成自己的入口。Rust 产物声明了 `regex` crate，首次构建需要联网或配置镜像。
+- 运行：C / C++17 用生成目录的 `make`（产物 `parser_demo`），Python `python main.py`，Rust `cargo run --quiet`。演示程序默认从标准输入读**一行**；`%main` 可以换成自己的入口。Rust 产物声明了 `regex` crate，首次构建需要联网或配置镜像。
 - `hareparse_parse_text` 用 Python 产物的 `run_text` 解析**整段文本**，比演示入口更适合多行日志 / 文件；返回 `status`、`errors`、`result`、`tree`、`commits`。
 - 增量解析只在 C++17 与 Rust 提供（`runTextIncremental` / `run_text_incremental`），与 Make/Cargo 的增量构建无关。
 - `--no-build-files` 只留目标语言源码；`--syntax-only` 强制语法树并忽略动作，用于 Token / 语法树可视化。
@@ -161,7 +155,7 @@ value := NUMBER | VARIABLE;
 - 生成失败先看 `--check` 的 `stderr`：行列号、缺失语义动作、模式与语言不匹配、正则错误都会直接指出。
 - 冲突：优先用 `%left` / `%right` / `%nonassoc` / `%prec`；确实要保留未消解冲突时用 `%expect N`；`%teach` 会给出教学对照，不中止生成。
 - 看不清状态机时用 `hareparse_dump`：`lr-automaton`（项集与转移）、`slr-tables`（ACTION/GOTO）、`mermaid`（图）、`sections`（`%epilogue` / `%main` / `%code` 段与动作行号）、`preprocess`（`%if` 处理后的文本与行号映射）。
-- 常见错误：LL / DD 文法写了左递归；缺少语义动作也没开 `%tree`；Python 里写了 `%value_type` / `%union`；Java / JS 用了动作或 `%commit`；Rust 语义值不满足 `Copy + Default + Debug`；正则匹配空串或重复上限超过 32。
+- 常见错误：LL / DD 文法写了左递归；缺少语义动作也没开 `%tree`；Python 里写了 `%value_type` / `%union`；Rust 语义值不满足 `Copy + Default + Debug`；正则匹配空串或重复上限超过 32。
 - 语法通过只说明文本形状正确，不代表命令语义、协议状态或数值来源正确。
 
 ## 分析日志 / DSL 的专门套路

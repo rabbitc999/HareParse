@@ -4,12 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const engine = require('./hareParse');
 const MODES = ['ll1', 'lr0', 'slr', 'lalr', 'lr1', 'ielr', 'lrk', 'lalrk', 'slrk', 'llk', 'll0', 'glr', 'earley', 'cyk', 'dd', 'lex'];
-const LANGUAGES = ['c', 'cpp17', 'python', 'csharp', 'rust', 'go', 'java', 'js', 'lepus', 'gram'];
+const LANGUAGES = ['c', 'cpp17', 'cpp', 'python', 'rust', 'report'];
 
 /** @brief 按目标支持矩阵筛选模式。@param {string} lang 目标。@returns {string[]} 可用模式。 */
 function allowedModes(lang) {
-  if (lang === 'lepus') return ['ll1', 'slr', 'lalr', 'lr1', 'ielr'];
-  if (['java', 'js'].includes(lang)) return ['dd', 'earley', 'cyk'];
   return lang === 'c' ? MODES.filter(mode => !['glr', 'earley', 'cyk'].includes(mode)) : [...MODES];
 }
 
@@ -20,17 +18,13 @@ function allowedModes(lang) {
 function resolveProfile(profile, grammarFile, root) {
   const mode = profile.mode || 'ielr', lang = profile.lang || 'cpp17';
   if (!MODES.includes(mode) || !LANGUAGES.includes(lang)) throw new Error('生成模式或目标语言无效');
-  if (['java', 'js'].includes(lang) && !['dd', 'earley', 'cyk'].includes(mode))
-    throw new Error(`${lang} 只支持 dd、earley、cyk`);
   if (lang === 'c' && ['glr', 'earley', 'cyk'].includes(mode))
     throw new Error('C 目标不支持 glr、earley、cyk');
-  if (lang === 'lepus' && !allowedModes(lang).includes(mode))
-    throw new Error('Lepus 只支持 ll1、slr、lalr、lr1、ielr');
   const base = root || path.dirname(grammarFile);
   const result = { ...profile, grammarFile, mode, lang,
     outputDir: path.resolve(base, profile.outputDir || engine.defaultOutputDir(grammarFile, lang)) };
   if (profile.cacheDir) result.cacheDir = path.resolve(base, profile.cacheDir);
-  if (profile.cppLexer && !['std', 'dfa', 'vm'].includes(profile.cppLexer)) throw new Error('C++ 词法引擎无效');
+  if (profile.lexer && !['std', 'dfa', 'vm'].includes(profile.lexer)) throw new Error('词法引擎无效');
   return result;
 }
 

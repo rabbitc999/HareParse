@@ -574,10 +574,10 @@ const DIRECTIVE_DOCS: &[(&str, &str)] = &[
     ("%teach", "打开教学模式（等价命令行 --teach）"),
     ("%mermaid", "生成 Mermaid 状态机图（等价命令行 --mermaid）"),
     ("%glr_max_results", "GLR 一次解析最多缓存几个结果（1..4096，缺省 16；只对 %mode glr 有意义）"),
-    ("%lang", "产物语言：c / cpp17 / python / csharp / rust / go / java / js / lepus / gram，缺省 cpp17"),
+    ("%lang", "产物语言：c / cpp17 / cpp / python / rust / report，缺省 cpp17（cpp 是 cpp17 简写）"),
     ("%class", "Python 产物的解析器类名（只对 --lang python 有效）"),
-    ("%package", "C# namespace / Rust crate 名 / Go module path（只对 --lang csharp / rust / go 有效）"),
-    ("%import", "C# using / Rust use / Go import（只对 --lang csharp / rust / go 有效，可重复）"),
+    ("%package", "Rust 模块路径（只对 --lang rust 有效）"),
+    ("%import", "Rust use 声明（只对 --lang rust 有效，可重复）"),
     ("%class_body", "段标记：正文原样插进解析器类内部（用 %endbody 收尾）"),
     ("%endbody", "结束 %class_body 段（单独成行，正文不解析）"),
     ("%namespace", "C++17 产物的命名空间名与文件名前缀"),
@@ -616,10 +616,7 @@ const DIRECTIVE_DOCS: &[(&str, &str)] = &[
     ("%copy", "把文法目录下的文件/目录拷进产物：%copy [file|dir] 路径"),
     ("%build_files", "是否导出工程构建文件（Makefile / CMakeLists.txt）：%build_files on / off，只能声明一次"),
     ("%naming_style", "C/C++ 产物的命名风格：legacy（默认）或 snake_case，命令行 --naming-style 优先。"),
-    ("%cpp_lexer", "C++17 产物的词法引擎（旧指令）：std / dfa / vm；新文法推荐用 %lexer 统一指定"),
-    ("%lexer", "统一词法引擎：%lexer std|dfa|vm。C++17 支持三档；Rust / Go 支持 std / dfa，写 vm 时静默忽略。不支持该指令的目标语言不受影响"),
-    ("%rust_lexer", "Rust 产物的词法引擎（旧指令）：std / dfa；新文法推荐用 %lexer 统一指定"),
-    ("%go_lexer", "Go 产物的词法引擎（旧指令）：std / dfa；新文法推荐用 %lexer 统一指定"),
+    ("%lexer", "唯一的词法引擎指令：%lexer std|dfa|vm。C++17 支持三档；Rust / Python 支持 std / dfa，写 vm 时静默回退 std；命令行 --lexer 优先"),
     ("%include", "文件级包含：把被引 .gram 的内容内联进来，`%include \"路径\"`（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；%code / %class_body / %epilogue / %main 段内不展开。内联后报错行号指向拼接后的文本"),
     ("%cpp_only", "声明这份文法只能生成 C++17 产物"),
 ];
@@ -632,7 +629,7 @@ const MODE_NAMES: &[&str] = &[
 
 /// 全部 `--lang` 目标语言名（补全用），顺序固定。
 const LANGUAGE_NAMES: &[&str] = &[
-    "c", "cpp17", "python", "csharp", "rust", "go", "java", "js", "lepus", "gram",
+    "c", "cpp17", "cpp", "python", "rust", "report",
 ];
 
 /// 查一条指令的说明；不认识的指令返回空串。
@@ -1697,7 +1694,7 @@ impl GrammarDocument {
             });
             return items;
         }
-        if matches!(line_directive.as_str(), "%cpp_lexer" | "%rust_lexer" | "%go_lexer" | "%lexer") {
+        if line_directive.as_str() == "%lexer" {
             items.push(CompletionItem {
                 label: "std".to_string(),
                 kind: "enum".to_string(),
@@ -1710,7 +1707,7 @@ impl GrammarDocument {
                 detail: "等价 ASCII 子集生成期编译成 DFA 表，产物不依赖正则库".to_string(),
                 insert_text: "dfa".to_string(),
             });
-            if matches!(line_directive.as_str(), "%cpp_lexer" | "%lexer") {
+            {
                 items.push(CompletionItem {
                     label: "vm".to_string(),
                     kind: "enum".to_string(),

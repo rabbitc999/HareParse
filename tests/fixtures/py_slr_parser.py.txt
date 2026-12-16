@@ -519,6 +519,26 @@ def _lex_regex_match(pattern, text, start):
     """
     if pattern is None:
         return 0
+    if isinstance(pattern, tuple) and len(pattern) == 2:
+        # --lexer dfa：pattern 是 (转移表, 接受表)，按字节走表。
+        trans, accept = pattern
+        width = len(_LEX_CLASS_MAP)
+        state = 0
+        best = 0
+        pos = start
+        while pos < len(text):
+            code = ord(text[pos])
+            cls = _LEX_CLASS_MAP[code if code < 256 else 255]
+            row = state * width + cls
+            if row >= len(trans):
+                break
+            state = trans[row]
+            if state == 0:
+                break
+            pos += 1
+            if state < len(accept) and accept[state]:
+                best = pos - start
+        return best
     match = pattern.match(text, start)
     if match is None:
         return 0

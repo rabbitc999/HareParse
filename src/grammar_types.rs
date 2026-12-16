@@ -247,8 +247,8 @@ pub struct GrammarConfig {
     pub lang_declared: bool,
     /// `%build_files on|off`：是否导出工程构建文件。
     ///
-    /// 打开（缺省）时照旧写 CMakeLists.txt / Makefile / Cargo.toml / *.csproj /
-    /// pom.xml / package.json / go.mod 等；关闭时只写目标语言源码与 RESULT.md，
+    /// 打开（缺省）时照旧写 CMakeLists.txt / Makefile / Cargo.toml 等；关闭时
+    /// 只写目标语言源码与 RESULT.md，
     /// 构建工程由用户自己维护。命令行 `--build-files` / `--no-build-files` 优先。
     pub build_files: bool,
     /// 是否写了 %build_files
@@ -265,43 +265,25 @@ pub struct GrammarConfig {
     pub c_prefix: String,
     /// 是否写了 %prefix
     pub c_prefix_explicit: bool,
-    /// `%lexer std | dfa | vm`：统一词法引擎声明（对所有支持词法引擎的目标语言生效）。
+    /// `%lexer std | dfa | vm`：唯一的词法引擎声明（`--lexer` 可覆盖）。
     ///
-    /// 这个字段只记录「写过统一指令」。具体值映射到 `cpp_lexer` / `rust_lexer` /
-    /// `go_lexer`；不支持该引擎的目标语言会静默忽略，不报错也不提示。
+    /// C++17 支持 std / dfa / vm（分别是标准库正则、等价 ASCII 子集的
+    /// 生成期 DFA、支持预算的有序运行时）；Rust / Python 支持 std / dfa，
+    /// 对它们写 `vm` 会静默回退到 std。
+    pub lexer: String,
+    /// 是否写了 %lexer
     pub lexer_declared: bool,
-    /// `%cpp_lexer dfa | std | vm`：C++17 产物的词法引擎（`--cpp-lexer`）。
-    ///
-    /// `std`（缺省）使用标准库字节正则；`dfa` 只优化等价 ASCII 子集，其余回退；
-    /// `vm` 使用支持预算的有序运行时。显式 Unicode 规则始终使用共享运行时。
-    pub cpp_lexer: String,
-    /// `%rust_lexer std | dfa`：Rust 产物的词法引擎（`--rust-lexer`）。
-    ///
-    /// `std`（缺省）使用官方 `regex` crate；`dfa` 仅优化等价 ASCII 子集，
-    /// 编译成独立 DFA 表（产物不再依赖 `regex` crate），其余回退 `regex`。
-    pub rust_lexer: String,
-    /// 是否写了 %rust_lexer
-    pub rust_lexer_declared: bool,
-    /// `%go_lexer std | dfa`：Go 产物的词法引擎（`%go_lexer`）。
-    ///
-    /// `std`（缺省）使用 Go 标准库 `regexp`；`dfa` 把已证明等价的 ASCII
-    /// 子集编译成生成期 DFA 表，产物不再依赖 `regexp`。
-    pub go_lexer: String,
-    /// 是否写了 %go_lexer
-    pub go_lexer_declared: bool,
     /// %naming_style 指定下划线风格
     pub snake_case: bool,
-    /// 是否写了 %cpp_lexer
-    pub cpp_lexer_declared: bool,
     /// Python 产物的解析器类名（`%class` / `--class`）。
     ///
     /// 空字符串 = 用缺省类名 `Parser`；只对 `--lang python` 有意义。
     pub python_class: String,
     /// 是否写了 %class
     pub python_class_explicit: bool,
-    /// `%package NAME`：C# 的 `namespace NAME`。
+    /// `%package NAME`：Rust 产物的模块路径。
     ///
-    /// 空字符串表示没写。只对 `--lang csharp` 有意义，其它
+    /// 空字符串表示没写。只对 `--lang rust` 有意义，其它
     /// 目标语言下生成期给一句提示并忽略（与 `%namespace` / `%class` 的
     /// 「指令不适用」处理保持一致）。
     pub package_name: String,
@@ -309,9 +291,9 @@ pub struct GrammarConfig {
     pub package_declared: bool,
     /// %package 的原文件行号
     pub package_line: usize,
-    /// `%import NAME`（可重复）：C# 的 `using NAME;`。
+    /// `%import NAME`（可重复）：Rust 产物的 `use NAME;`。
     ///
-    /// 按出现顺序保存；只对 `--lang csharp` 有意义，生成 `using NAME;`。
+    /// 按出现顺序保存；只对 `--lang rust` 有意义。
     pub imports: Vec<String>,
     /// 每个 %import 的原文件行号
     pub import_lines: Vec<usize>,
@@ -319,7 +301,7 @@ pub struct GrammarConfig {
     ///
     /// 与 `%code` … `%endcode` 一样「两个标记各自单独成行、正文原样收集」，
     /// 但落点是**解析器类内部**（放辅助方法 / 字段 / 内部类）。只对
-    /// `--lang csharp` 有意义。`class_body_line` 是 `%class_body` 标记所在行，
+    /// `--lang rust` 有意义。`class_body_line` 是 `%class_body` 标记所在行，
     /// 正文从它的下一行开始。
     pub has_class_body: bool,
     /// %class_body 正文（原样）

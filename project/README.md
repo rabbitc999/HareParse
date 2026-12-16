@@ -1,11 +1,8 @@
-# `project/`：九个完整工程示例
+# `project/`：八个完整工程示例
 
 `doc/` 讲的是生成器**自己**怎么实现；这里放的是**用生成器做出来的工程**——每份都是
 「一份 文法文件 + 一个驱动 + 一批样例 + 期望输出」，能用 `make` 构建、
 用 `make check` 自验，生成器本身一行都不用改。
-
-Lepus 语言已经提升为仓库根目录的独立工程，见 [`../lepus/`](../lepus/README.md)；
-它不再属于 `project/` 示例集合。
 
 ## C++17 后端与虚拟机
 
@@ -14,7 +11,6 @@ Lepus 语言已经提升为仓库根目录的独立工程，见 [`../lepus/`](..
 | [`pl0-ir/`](pl0-ir/README.md) | 完整 PL/0 前端 → **三元式 / 四元式** | LALR + 语义动作直接产中间代码、作用域与符号表、`%trivia` 注释、`#line` 定位 |
 | [`mini-basic/`](mini-basic/README.md) | Mini-BASIC → **栈式字节码 + 虚拟机** | `%left` / `%right` / `%prec` 消解表达式二义、mid-rule action 记循环起点、`$line` 报错定位 |
 | [`pl0-super/`](pl0-super/README.md) | PL/0 超集 → **简化代码直接出目标机汇编** + 自带栈式目标机 | 不建 IR 的取舍；LALR(1) 与手写递归下降两套前端，含[技术报告](pl0-super/技术报告.md) |
-| [`bigint-calc/`](bigint-calc/README.md) | **大整数计算器**：`2^10000`、`5000!`（16326 位）、4000 位字面量 | 语义值直接是 `library/big_number` 的 `BigInt`；`%token regex` 覆盖内建 NUMBER 绕开 int32 / double 限制；优先级声明 + `%prec` 解表达式二义 |
 
 ## Python 脚本与最小工程
 
@@ -38,12 +34,12 @@ Lepus 语言已经提升为仓库根目录的独立工程，见 [`../lepus/`](..
 
 ## 文档维护工具
 
-[document/](document/README.md) 提供 Python 文档生成器、Markdown 模板和统一口径配置，维护公共说明及新技术文档。它不依赖解析器生成器，也不属于上述九个文法示例。
+[document/](document/README.md) 提供 Python 文档生成器、Markdown 模板和统一口径配置，维护公共说明及新技术文档。它不依赖解析器生成器，也不属于上述八个文法示例。
 
 ## 怎么跑
 
 ```sh
-# 0) 先在仓库根目录构建生成器（九个示例工程都只用它，不改它）
+# 0) 先在仓库根目录构建生成器（八个示例工程都只用它，不改它）
 make
 
 # 1) 任选一个：生成（+ 编译）+ 自验
@@ -53,12 +49,9 @@ make -C project/mini-basic  check     # Mini-BASIC → 字节码，跑虚拟机
 make -C project/log-ir      check     # 日志 → JSON（不需要编译）
 make -C project/todo-scan   check     # 扫 TODO，出 Markdown 报告
 make -C project/pl0-super   check     # PL/0 超集 → 目标机汇编并执行
-make -C project/bigint-calc check     # 大整数计算器（2^10000 / 5000!）
 make -C project/protocol-dsl check    # 二进制协议 → 四档编解码器与文档
 # lab_report_axhu 不使用统一 Makefile，按 lab_report_axhu/README.md 的三条生成/编译命令运行
 # lab_report_nju 用 PowerShell 运行 lab_report_nju/run-evidence.ps1
-# 根目录 lepus 与 project/bigint-calc 各有自己的挂载点（local.mk），按各自 README 运行
-make -C lepus check
 
 # 2) 想看单个产物的用法，各工程的 README 里有逐条命令
 ```

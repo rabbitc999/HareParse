@@ -23,8 +23,6 @@
       HareParse man --search 展望符      # 全文搜关键词（页正文 / 指令 / 模式 / 语言）
   21-incremental-generation.md21 二进制增量生成
       恢复 FIRST/FOLLOW、项集、ACTION/GOTO、展望符集合、冲突诊断及分析报告，跳过重复建表。
-  23-lepus-backend.md       23 Lepus 目标语言
-      - LL(k)、LR(k)、SLR(k) 和 LALR(k) 使用 `%lookahead K` 或 `--lookahead K` 配置窗口，默认是 2；上限取决于该文法的终…
 
 文法指令
   %lookahead          展望符长度 k，取 0..INT_MAX、缺省 2；

@@ -48,7 +48,6 @@ cargo build --release
 ```
 
 `build.sh` 只做两件事：`cargo build`、把可执行文件复制到 `build/bin/`——VS Code
-扩展（`vscode/tools/embed-compiler.js`）和发布脚本都从那里取二进制。debug 构建用
 `sh build.sh debug`，额外参数按 `sh build.sh release -- <cargo 参数>` 透传。
 
 ### 发布模式
@@ -68,8 +67,8 @@ release 就是 `cargo build --release`：`Cargo.toml` 里 `[profile.release]` �
 
 ## 3. 模板内联
 
-产物模板在 `templates/*.tmpl`（当前 412 份，C / C++17 / Python / C# / Rust / Go
-六套以及构建脚本、报告片段），构建期由 `tools/embed_templates.py` 生成为
+产物模板在 `templates/*.tmpl`（当前 412 份，C / C++17 / Python / Rust
+四套以及构建脚本、报告片段），构建期由 `tools/embed_templates.py` 生成为
 `src/templates_data.rs`：
 
 ```sh
@@ -100,10 +99,8 @@ SCRIPT_ENGINE_TEMPLATES=templates ./build/bin/HareParse --grammar-file example/c
 
 [`example/manifest.tsv`](../example/manifest.tsv) 是这张「哪份文法、哪几档语言、喂什么
 输入」的清单，每行 `name<TAB>langs<TAB>input`：`langs` 是这份文法**实测支持**的语言档
-（`c` / `cpp17` / `python` / `csharp` / `rust` / `go`，逗号分隔），`input` 是喂给演示
 程序的固定输入（单行，`printf '%b'` 解 `\n` 之类的转义；留空表示只做「生成 + 编译」）。
 比对基线是 `example/<主题>/<名字>.expected`（需要按语言分开时用
-`<名字>.<lang>.expected`），两侧都做 CRLF → LF 归一化（C# 在 Windows 上是平台行尾）。
 `example/` 下每个 文法文件 都必须在清单里有行。
 
 > Windows 上跑 `cargo test` 如果报一堆「写文件失败 / 拒绝访问」，先看 `TEMP`、`TMP`
@@ -129,9 +126,7 @@ printf 'x := 1 + 2 * 3 .' | /tmp/pl0_out/build/parser_demo
 ```
 
 改了模型 / 模板后建议按同样的方式手工过一遍受影响的示例：`example/` 下 48 份
-文法在清单里分别覆盖 C 37、C++17 45、Python 20、C# 18、Rust 17、Go 16、Java 2、JS 2 份
-（GLR / Earley / CYK 支持 C++17 / Python / C# / Rust / Go；其他限制见
-`example/manifest.tsv` 表头），六个完整后端加 Java / JS 窄后端一共 **157** 个（文法, 语言）组合，
+（GLR / Earley / CYK 支持 C++17 / Python / Rust；其他限制见
 覆盖 LL(0) / LL(1) / LL(k) / LR(0) / SLR / LALR / LR(1) /
 IELR / LR(k) / GLR / Earley / CYK / `dd`、`%value_type` / `%union` / `%destructor` / `%tree` /
 `%copy` / 正则 Token / 条件编译 / `%epilogue` / `%main` / `%space`（空白当 Token）/ `%mode lex`（只出词法器）/ `%commit` / `%trivia`，
@@ -140,7 +135,6 @@ IELR / LR(k) / GLR / Earley / CYK / `dd`、`%value_type` / `%union` / `%destruct
 `example/directives/namespace_demo.gram` 只出 C++17（`%namespace` 是 C++17 专用）、
 `example/directives/prefix_demo.gram` 只出 C99（`%prefix` 只对 C99 产物有意义）、
 `example/directives/python_demo.gram`（`%class` + Python 动作）只出 `--lang python` 产物，
-用下面这条链路验收（Go 档同理：`--lang go` 之后 `go build` + `go run .`）：
 
 ```sh
 ./build/bin/HareParse --grammar-file example/directives/python_demo.gram \
@@ -170,7 +164,7 @@ python3 -m py_compile /tmp/pydemo_out/parser.py /tmp/pydemo_out/main.py
 的公开层 `switch (status)` 会报几条 `-Wswitch`（枚举里那几个细分错误码不需要单独
 分支）。
 同一份文法在 C / C++17 / Python 三档生成的产物**语义**一致（同一输入下的输出与
-错误消息逐字相同），C# / Rust / Go 三档与 Python 的语义对齐（`$$` / `$n` 的
+错误消息逐字相同），Rust 三档与 Python 的语义对齐（`$$` / `$n` 的
 展开方式相同），可以这样回归：
 
 ```sh
@@ -185,24 +179,6 @@ done        # 两边都应当是「解析成功 / 解析结果: 7」
     --out-dir /tmp/calc_py --lang python
 printf '1+2*3' | python3 /tmp/calc_py/main.py
 
-# C# 产物（用只有 %tree 的示例文法）
-./build/bin/HareParse --grammar-file example/pl0/pl0.gram \
-    --out-dir /tmp/pl0_cs --lang csharp && (cd /tmp/pl0_cs && dotnet build)
-printf 'x := 1 + 2 * 3 .' | (cd /tmp/pl0_cs && dotnet run --no-build)
-```
-
-只做重构（不改变行为）时把同一份文法生成两次（同一个 `--lang`），产物与
-输出逐字一致），也可以手工用同一份文法 + 同一个 `--lang` 生成到两个目录、
-喂同一批输入对比输出。另外建议对 C++17 产物跑一遍
-`g++ -std=c++17 -fsanitize=address,undefined` 再喂几组输入（含报错输入），
-`unique_ptr` / 容器可以保证没有泄漏，这一步主要挡越界访问。
-
-### LR(k) / LALR(k) 的小测
-
-用 `example/modes/lrk_demo.gram`（`S -> A X C | A Y D | B Y C | B X D; X -> E; Y -> E`，
-输入是 `a e c` / `a e d` / `b e c` / `b e d` 四个串）核对几件事：
-
-```sh
 # 1) 冲突数随模式/ k 的变化：lr0 = 9、slr / lalr = 2、lr1 / ielr / lrk = 0、
 #    lalrk 对任何 k 都是 2（LALR(k) 严格弱于 LR(k)）
 ./build/bin/HareParse --grammar-file example/modes/lrk_demo.gram --mode lrk \
@@ -263,12 +239,11 @@ done
     --lookahead 0 --out-dir /tmp/ll0_k0     # 与上面等价
 ```
 
-六档后端（`--lang c` / `cpp17` / `python` / `csharp` / `rust` / `go`）都要各跑一遍上面
 第 2、3 步：LL(k) 的列是 k 元组，各档后端的查表方式不同（C 用 `#if` 分档、其余
 几档用运行时常量），
 只测一种后端容易漏。
 
-另外用 `--lang gram`（[文法导出档](13-languages-and-products.md#文法导出--lang-gram)）
+另外用 `--lang report`（[文法导出档](13-languages-and-products.md#文法导出--lang-gram)）
 把同一批文法的原文件 + 分析报告导一遍：它不该生成任何代码（产物只有
 `<原文件名>.gram` / `<文法名>.analysis.md` / `RESULT.md`），且导出的 文法文件
 应当与输入**逐字节相同**（`cmp 原文件 产物目录/<原文件名>.gram`）、
@@ -309,7 +284,6 @@ done
 `--define NAME` 等价 `NAME=1`；`=0` / `=false` / `=no` / `=off`（大小写不敏感）与
 空值为假，其余非空值为真；可重复，同名后传覆盖先传。
 
-
 ## 5. 调试生成过程
 
 默认行为：生成完成后控制台只打印一行
@@ -337,8 +311,6 @@ done
   （见 [`06-analysis.md`](06-analysis.md)）
 - 想看产物怎么拼：`src/project.rs` + `src/code_gen_c99.rs`（C99）/
   `src/code_gen_cpp17.rs`（C++17）/ `src/code_gen_python.rs`（Python）/
-  `src/code_gen_csharp.rs`（C#）、`src/code_gen_rust.rs`（Rust）、
-  `src/code_gen_go.rs`（Go）
   + `templates/`（见 [`07-codegen.md`](07-codegen.md) §12）
 - 想看动作怎么翻译：`src/action_translator.rs`
 - 想看正则怎么编译：`src/regex_dfa.rs`

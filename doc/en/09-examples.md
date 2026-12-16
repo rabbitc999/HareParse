@@ -6,17 +6,13 @@ The target language of an example is determined by the manifest and the grammar 
 
 There are 52 grammars under `example/`, organized into themed subdirectories (`calculator/`, `data-formats/`,
 `language-subsets/`, `pl0/`, `mini-lang/`, `english/`, `glr/`, `chart/`, `recovery/`, `modes/`, `lexer/`,
-`directives/`, `regex/`, `lepus/`, each with a README.md listing its files and how to run them), and generating + compiling each one is enough to catch most regressions — go through [`example/manifest.tsv`](../../example/manifest.tsv) row by row: generate, compile
 with that language slot, feed the fixed input, and compare against `example/<topic>/<name>.expected` (both
 sides normalised CRLF → LF). That loop is done by hand today; see
 [`04-build-and-test.md`](../04-build-and-test.md) §4. The generator side of things (front ends, analysis,
 emission) is covered by `cargo test`.
 They are also a "living document" of grammar style:
 most examples use the rule `|` branch form. According to `manifest.tsv` coverage there are: C **37**,
-C++17 **45**, Python **20**, C# **18**, Rust **17**, Go **16**,
-**153** (grammar, language) combinations across the six complete backends; after adding the Java / JS DD, Earley, CYK
-samples, the whole table has **157** combinations. GLR examples list C++17 / Python / C# / Rust / Go,
-and Earley / CYK also cover Go; the remaining language restrictions and fixed inputs follow the manifest.
+samples, the whole table has **157** combinations. GLR examples list C++17 / Python / Rust,
 
 ## 1. Expressions, Branches and LR Basics
 
@@ -55,7 +51,7 @@ and Earley / CYK also cover Go; the remaining language restrictions and fixed in
 | Grammar | Mode | Semantic value type | Key features |
 | --- | --- | --- | --- |
 | `lex_demo.gram` | LALR | `%value_type double` | `%token regex`, `%identifier`, keywords, a user variable table |
-| `lexer_only.gram` | `%mode lex` | none (lexer only) | it can be generated with no production at all; supported by all six targets |
+| `lexer_only.gram` | `%mode lex` | none (lexer only) | it can be generated with no production at all; supported by all four targets |
 | `commit_demo.gram` | SLR | fallback `int` (`%tree`) | the five forms of `%commit` / `%trivia`: block comment / line comment / default type / `skip` |
 | `alias_demo.gram` | `%mode lex` | none (lexer only) | examples of aliases for tokens, regex tokens, `%identifier`, `%commit` and `%trivia` |
 | `token_dict_demo.gram` | (no `%mode`) | `%union` (`%tree`) | `%token NAME include "csv"`: literal aliases go into a CSV, only appending and never creating; the example includes an `<ival>` member, unmatched rows that are not imported and noise in columns 3/4 |
@@ -81,14 +77,9 @@ and Earley / CYK also cover Go; the remaining language restrictions and fixed in
 
 | Grammar | Mode | Semantic value type | Key features |
 | --- | --- | --- | --- |
-| `glr_dangling_else.gram` | GLR | `%tree` | the classic dangling-else ambiguity: GSS lists both interpretations (cpp17 / python / csharp / rust / go, five targets) |
-| `english-clauses.gram` | GLR | `%tree` | prepositional-phrase attachment and subordinate clauses in English syntax; `the man saw the girl with the telescope` yields two trees (cpp17 / python / csharp / rust / go, five targets) |
-| `english-syntax.gram` | Earley / CYK | `%tree` | subject-verb-object, attributives, adverbials, object complements, imperatives, subjunctive conditionals and wish, relative/object/adverbial clauses; defaults to Earley, switch with `--mode cyk`; prepositional-phrase attachment keeps two trees (cpp17 / python / csharp / rust) |
 | `glr_expr.gram` | GLR | fallback `int` | an ambiguous expression: multiple results from a single parse |
 | `glr_recovery.gram` | GLR | fallback `int` | GLR dead-end recovery (swallowing tokens) |
-| `chart_nullable.gram` | Earley / CYK | `%tree` | nullable prefixes, the empty sentence, unit rules, long right-hand sides and left recursion; defaults to Earley, switch with `--mode cyk` (cpp17 / python / csharp / rust) |
-| `chart_value_csharp.gram` | Earley / CYK | `%value_type int` | C# semantic actions yield 14 and 20 on the two ambiguous paths |
-| `dd_expr.gram` | recursive descent `dd` | `%tree` | right-recursive, no table construction: it tries each production in declaration order, rewinds the input position on failure, and keeps only the first matching path (**supported by all six targets**) |
+| `dd_expr.gram` | recursive descent `dd` | `%tree` | right-recursive, no table construction: it tries each production in declaration order, rewinds the input position on failure, and keeps only the first matching path (**supported by all four targets**) |
 
 `english-syntax.gram` is a controlled English fragment; it does not check subject-verb agreement, tense collocation or semantic selection.
 Running `python tests/english_syntax.py --langs python,cpp17,rust` verifies affirmative/negative sentence forms,
@@ -114,8 +105,7 @@ For usage and limitations see "recursive descent (`%mode dd`)" in [`12-modes.md`
 | `python_demo.gram` | LALR | any Python object | `%class PyCalc` + Python actions, producing Python artifacts only |
 
 To generate any one of them (C++17 artifacts by default; add `--lang c` to switch back to C99, add `--lang python`
-for compile-free Python artifacts, add `--lang csharp` for C# artifacts that compile directly with
-`dotnet build`, add `--lang rust` for a Cargo project built with `cargo build`, and add `--lang gram`
+`dotnet build`, add `--lang rust` for a Cargo project built with `cargo build`, and add `--lang report`
 to get only the grammar and analysis report):
 
 ```sh

@@ -10,8 +10,7 @@ only to the GLR family.
 
 ## 1. Product File List
 
-C99 artifacts (`--lang c`) default to 10 files (for the C++17 artifact list see §1.1, Python artifacts see
-§10, C# artifacts see §12, Rust artifacts see §14, Go artifacts see §15):
+C99 artifacts (`--lang c`) default to 10 files (for the C++17 / Python / Rust artifact lists see §1.1):
 
 | File | Contents |
 | --- | --- |
@@ -33,10 +32,8 @@ Where the two sections land in the artifacts:
 
 | Section | Landing point | Notes |
 | --- | --- | --- |
-| `%epilogue` | End of `parser.c` (for C++17 the end of `parser.cpp`, outside the namespace, with a `using namespace` line added before the body; for Python the end of `parser.py`; for Rust the end of `src/parser.rs`; for Go the end of `parser.go`) | No new file; declarations from `parser_user.h` are directly usable, and functions produced by the generator can be called by their C99 names (C++17 relies on the compatibility layer, see §1.2; Python shares the module with the parser class) |
-| `%main` | The body of `main.c` (for C++17 `main.cpp`; for Python the demo body of `main.py`; for C# a member of the entry class in `Program.cs`; for Rust the demo body of `src/main.rs`; for Go the demo body of `main.go`) | The shell (`stdio` / `string` / `parser.h`; for Python a header comment + `import parser` + class-name alias; for C# a file header comment + `namespace` + entry class declaration) remains a template; the product file list is unchanged |
 
-### 1.1 Target Languages: C++17 (default) / C99 / Python / C# / Rust / Go
+### 1.1 Target Languages: C++17 (default) / C99 / Python / Rust
 
 The default target is C++17, whose artifacts are produced by a **separate backend**
 (`src/code_gen_cpp17.rs` + `templates/cpp17_*`) rather than by rewriting the C artifacts as text:
@@ -70,7 +67,6 @@ document. When a grammar depends on C++17-only things you can write `%cpp_only` 
 `%value_type` / `%union` / `%namespace` are **not supported** (writing them reports an error at generation time), and
 the class name is changed with `%class` / `--class`.
 
-`--lang csharp` is the fourth one: `src/code_gen_csharp.rs` + `templates/csharp_*` generate
 `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` — see §12 for the API. For this target the
 semantic value is a three-way choice: "`%value_type` copied as-is / `%union` → a `ParserValue` class with member
 fields / neither → `object`"; the three directives `%package` / `%import` / `%class_body`
@@ -84,14 +80,11 @@ the product file list, and the hard constraint that "the semantic value must sat
 and **`%destructor` is not supported** (ownership takes care of reclamation; writing it reports an error at
 generation time); the lexical regexes use Rust's
 **official `regex` crate** (one `regex = "1"` entry in `Cargo.toml`, `use regex::Regex;` at the top of
-`src/parser.rs`), and there is no DFA table in the artifacts — see §14.4.
+`src/parser.rs`), and there is no DFA table in the artifacts — see §12.4.
 
-`--lang go` is the sixth one: `src/code_gen_go.rs` + `templates/go_*` generate a
-Go module (`go.mod` + `parser.go` / `token.go` / `main.go`) — for the API, the product file list, and
 the convention that "`%union` members are written like C declarations" see §15.
 `%package` (module path) / `%import` (import block) / `%class_body` (a set of
 `func (p *Parser) …` methods) likewise take effect, and **`%destructor` is not supported** (the GC reclaims; writing
-it reports an error at generation time); the lexical regexes use Go's **standard-library `regexp`** (no third-party
 dependency), and there is no DFA table in the artifacts — see §15.5.
 
 ### 1.2 C++17 Public API (Qt style)
@@ -202,17 +195,16 @@ follows the enclosing block, and `python -m py_compile parser.py` passes as usua
 
 The line and column numbers in error messages are now also **structured data**: the parser exposes the location of
 the current lookahead, and syntax tree nodes carry the start of the text they cover, so IDEs / ASTs / error reports no
-longer have to parse the message text. All six targets (C99 / C++17 / Python / C# / Rust / Go) support this:
+longer have to parse the message text. All four targets (C99 / C++17 / Python / Rust) support this:
 
 | Target language | Location type | Parser API | Token fields | Tree node fields |
 | --- | --- | --- | --- | --- |
 | C99 | `ParserLocation { int line; int column; int offset; }` | `Parser_CurrentLocation()` | `ParserToken_T::line / column / offset` | `Parser_TreeGetLocation(node)` |
 | C++17 | `ParserLocation { int line; int column; int offset; }` | `Engine::currentLocation()` | `Token::line / column / offset` | `Tree::location()` |
 | Python | `ParserLocation` (namedtuple: `line` / `column` / `offset`) | `engine.current_location()` | `token.line / column / offset` | `Tree.location` |
-| C# | `Parser.Location` (`readonly struct`) | `engine.CurrentLocation` | `Token.line / column / offset` | `Tree.Location` |
 | Rust | `ParserLocation { line / column / offset }` (`u32`) | `engine.current_location()` | `Token.line / column / offset` | `Tree::location()` |
 
-Conventions (uniform across the six targets):
+Conventions (uniform across the four targets):
 
 - **Line and column are both 1-based**; `offset` is a **UTF-8 byte offset** counted from the start of the input
   (0-based). For non-ASCII input, whether "column" is a character count (Python) or a byte count (C++17) follows each
@@ -263,11 +255,11 @@ counterexample that fails at **the same location**; the line and column in the e
 `currentLocation()` / `current_location()`. `example/data-formats/json.gram` is a ready-made `%tree` example (generate it with
 `--lang cpp17` / `--lang python` and read node locations with the snippets above).
 
-### 1.6 Error Message Format (uniform across the six targets)
+### 1.6 Error Message Format (uniform across the four targets)
 
 The description of a syntax error is no longer just a vague statement such as "the parse table has no matching
-entry": **it says what is expected here and what was actually found**. All six targets
-(C99 / C++17 / Python / C# / Rust / Go) are covered, and for the same grammar + same input,
+entry": **it says what is expected here and what was actually found**. All four targets
+(C99 / C++17 / Python / Rust) are covered, and for the same grammar + same input,
 **the `message`, error code, line and column of the six artifacts are identical word for word**:
 
 | Situation | `message` | Example |
@@ -287,8 +279,7 @@ Rules and sources:
   `PARSER_MAX_EXPECTED` / `_MAX_EXPECTED` / `MAX_EXPECTED` (8) entries plus the `expectedTotal` count, for the caller to
   lay out itself.
 - When the expected set is empty, it falls back to "no usable production / action in this state" (written into an
-  artifact constant per mode at generation time: C `PARSER_EXPECTED_FALLBACK`, C++17 `kExpectedFallback`, Python / C# /
-  Rust / Go `_EXPECTED_FALLBACK` / `sParserExpectedFallback`).
+  artifact constant per mode at generation time: C `PARSER_EXPECTED_FALLBACK`, C++17 `kExpectedFallback`, Python /
 - The **error code** keeps using the fine-grained codes: when the expected set is non-empty, EOF reports
   `PARSER_ERR_UNEXPECTED_EOF` / `Status::ErrUnexpectedEof` / `STATUS_ERR_UNEXPECTED_EOF` (-27) and everything else is
   `..._ERR_EXPECTED` / `ErrExpected` / `STATUS_ERR_EXPECTED` (-26); when the expected set is empty it falls back to the
@@ -307,7 +298,7 @@ Rules and sources:
   truncated to the field capacity; the strings of the other five targets are not truncated. Typical messages (with 4
   expected tokens) are never truncated at the default value.
 
-A live comparison (`example/pl0/pl0.gram`, `%mode lalr` + `%tree`, the same wording across the six targets):
+A live comparison (`example/pl0/pl0.gram`, `%mode lalr` + `%tree`, the same wording across the four targets):
 
 ```text
 $ printf 'x := (1 + 2 .' | ./parser_demo
@@ -358,10 +349,9 @@ HareParse example/calculator/calc.gram --out-dir out --report calc-report.txt   
 
 The report content follows `--mode` (generating again with another mode produces a different analysis:
 productions / FIRST / FOLLOW / automata / conflicts all differ). Of the six code backends, the
-`RESULT.md` of C99 / C++17 / Python comes from the template and that of C# / Rust / Go from a separate
+`RESULT.md` of C99 / C++17 / Python comes from the template and that of Rust from a separate
 implementation, yet `--full-report` appends this section in all six. The `<grammar>.analysis.md`
-exported by `--lang gram` **is itself the report** (see §13) and is unaffected by this switch; the two
-narrow backends `java` / `js` write no `RESULT.md` at all.
+exported by `--lang report` **is itself the report** (see §13) and is unaffected by this switch; the two
 
 ## 2. Parse Entry Points (C99 output artifacts)
 
@@ -544,7 +534,6 @@ A declaration may end with `alias "display name"`, for example:
 
 The alias is used only in name tables and diagnostics; it does not change token values, grammar symbols, or the
 original `type`/`kind` in commit elements. C99/C++17 generate two-column static tables (original name, alias), while
-Python / C# / Rust / Go generate a mapping from name to alias (for Go it is `TOKEN_ALIASES`, and when `TokenName`
 hits it displays `NAME(alias)`); diagnostics such as `token_name` display `STRING(字符串)` when an alias exists, and
 only `STRING` when there is none. `%define NAME "..." alias "..."`
 follows the same rule as `%token`.
@@ -569,7 +558,6 @@ follows the same rule as `%token`.
 message}`; the demo program prints it as
 `解析失败: code=-21 line=1 column=5 message=...`.
 
-Error codes do not change with the target language: on the C# side these are same-named constants
 `STATUS_ERR_EXPECTED` / `STATUS_ERR_UNEXPECTED_EOF` / `STATUS_ERR_LEX_UNTERMINATED` /
 `STATUS_ERR_LEX_CHAR`, and Python uses
 `STATUS_ERR_*` — the values correspond one-to-one with the table above, see §1.6.
@@ -1005,16 +993,12 @@ See `example/directives/python_demo.gram` for an example (the action calls `py_v
 | C++17 | `lexer.hpp` / `lexer.cpp` | The same public surface: `TokenType` / `Token` / `Error` / `Engine::tokenize` |
 | C++17 | `main.cpp` | The same CLI (`liblexer.a` + `lexer_demo`) |
 | Python | `parser.py` / `main.py` | A lexer class + `tokenize(text)` (returning `(status code, token list)`) / the same CLI |
-| C# | `Parser.cs` / `Token.cs` / `Program.cs` | As at left (`List<Token>`) |
 | Rust | `src/parser.rs` / `src/token.rs` / `src/main.rs` | Lexer + `engine.tokenize(text)` → `ParseResult<Vec<Token>>` / the same CLI |
-| Six targets | `Makefile` / `CMakeLists.txt` / `parser.csproj` / `Cargo.toml` | C / C++17 use Makefile / CMake (`liblexer.a` + `lexer_demo`), C# uses `dotnet build`, Rust uses `cargo build` (with the official `regex` dependency), Python needs none |
-| Six targets | `RESULT.md` | Product file list + token table |
+| Four targets | `RESULT.md` | Product file list + token table |
 | C / C++17 | `parser_user.h` | Generated only when there is `%code ... %endcode` / `%union` |
 
 **No parser is generated**: C has no `parser.h` / `parser.c` / `parser_table.c` (hence no
 `Parser_Run` / `Parser_RunText`), C++17 has no `parser.hpp` / `parser.cpp`,
-Python's `parser.py` has no parse tables / parse stack / `run_text`, C#'s
-`Parser.cs` has no parse tables / parse stack / `runText`, and the Rust / Go `parser` module has
 only the lexer and `tokenize` / `Tokenize`.
 
 Public API (`lexer.h`):
@@ -1084,143 +1068,7 @@ for token in tokens:
 The module has no `Tree` / `parse_tree` / `run_text`; errors live in `lexer.errors` (a list of `ParserError`) and
 `last_error`, with fine-grained codes consistent with C / C++17.
 
-## 12. C# Output Artifacts (`--lang csharp`)
-
-Artifacts: `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` / `RESULT.md`.
-Lexical mode uses the same files, except that `Parser.cs` contains only the lexer and `tokenize`.
-
-### 12.1 Public API
-
-In the public API, type names start with a capital letter and method names match C++17 / Python:
-
-```sh
-dotnet build
-printf '1+2*3' | dotnet run
-```
-
-```csharp
-Parser engine = new Parser();
-int status = engine.runText("1+2*3");
-if (status == Parser.STATUS_OK) {
-    System.Console.WriteLine(engine.result());
-} else {
-    System.Console.WriteLine(engine.lastError());
-}
-
-Parser.Tree tree = engine.parseTree("1+2*3");     // %tree 时
-int glrStatus = engine.runGlrTree("2+3*4");       // glr / earley / cyk + %tree
-for (int i = 0; i < engine.glrResultCount(); i++)
-    engine.glrTree(i).print();
-List<Token> tokens = new List<Token>();
-engine.tokenize("a + 12", tokens);                // %mode lex 时
-```
-
-- Type names: `Parser` / `Token` / `Parser.Tree` / `Parser.ParserError`; the entry class is called
-  `Program` following C# convention (C# does not allow a member name to equal the class name, so the name `Main.cs` is
-  not viable);
-- `Parser.ParserError`: `code` / `line` / `column` / `message` (`ToString()` yields
-  "第 N 行第 M 列：…") / `tokenType` / `tokenText` / `state` / `expected`;
-- `Parser.Tree`: fields `name` / `text` / `children`, methods `childCount()` /
-  `child(i)` / `addChild(node)` / `print()`;
-- `Token`: `type` / `text` / `value` / `line` / `column` / `offset`, plus the static
-  `Token.tokenName(type)` / `Token.tokenText(token)`;
-- In semantic actions, `yyerrok` / `yyclearin` are translated to `yyErrOk()` / `yyClearIn()`, and
-  `$line` / `$column` / `$token` / `$code` / `$message` are translated to
-  `currentLine()` / `currentColumn()` / `currentTokenText()` /
-  `lastErrorCode()` / `lastErrorMessage()`;
-- `%package NAME` generates a file-level `namespace NAME;`, and `%import NAME` generates
-  `using NAME;` (`using` is always placed before the namespace, which C# syntax requires);
-- The target framework is `net8.0` (the generated `parser.csproj` can be edited directly; the template-side value is
-  written in `templates/csharp_csproj.xml.tmpl`, and the template is purely static with no placeholders), using
-  only the standard library.
-- `glr` uses `Dictionary<int, int>` to index the graph-structured stack by input position and state; `earley` / `cyk`
-  first decide whether the original grammar / its CNF can accept, then rebuild all semantic results or syntax trees of
-  the original productions.
-  `runGlr` / `runGlrTree` return a status code, and `glrResultCount` with `glrResult(i)` / `glrTree(i)`
-  read the individual paths; `error` productions and `%destructor` are not supported, and the chart modes do not
-  support `%sync` either.
-
-### 12.2 Lexical: Fixed Literals + .NET Regexes
-
-The lexer of C# artifacts **does not use the generator's built-in DFA**; instead the regexes go as they are to .NET's
-`System.Text.RegularExpressions.Regex` — each is constructed once in a static field of `Parser.cs`
-(`using System.Text.RegularExpressions;` is added automatically by the generator whenever "the artifacts contain a
-lexer"):
-
-| Declaration in the grammar | Table in `Parser.cs` |
-| --- | --- |
-| `%token regex NAME "正则"` | `_REGEX_RE_LIST` (together with `_REGEX_TYPES` / `_REGEX_ORDERS`) |
-| `%identifier "正则"` | `_IDENTIFIER_RE` (`null` when absent, falling back to the built-in identifier rule) |
-| `%commit` / `%trivia "模式"` | `_COMMIT_RE_LIST` (together with `_COMMIT_TYPES` / `_COMMIT_SKIPS` / `_COMMIT_ORDERS`) |
-
-The match order is the same as the other targets: built-in strings → fixed literals and the regexes above together,
-**taking the longest**; on equal length, literals win, then declaration order; fragments matched by `%commit` do not
-enter the grammar level.
-
-Two implementation details:
-
-- `Regex.Match(text, start)` **searches forward from start** and is not anchored at start, so `_lexRegexMatch()` also
-  requires `Match.Index == start` for the semantics to match the original DFA;
-- Longest matching relies on `Regex`'s greedy semantics (the same convention as Python artifacts), so the two points
-  in §10.4 — "`\b` means different things" and "regexes with branches of different lengths take the match in branch
-  order" — apply to C# as well (Rust is the same, see §14.4). The DFA construction pitfall recorded in
-  `05-grammar.md` — "`(A|B)*` plus a negated class never matches" — **does not exist in C# artifacts either**.
-
-Generation-time validation follows the same convention as the Python target (see the last paragraph of §10.4): when the
-grammar is loaded it is checked with `src/regex_dfa.rs`, and **only C99 treats a failure as a hard error**; C#
-artifacts hand the regex as-is to .NET's `Regex`, so when the built-in compiler rejects it only a warning is printed
-and generation proceeds as usual. The DFA produced by validation is no longer written into C# artifacts.
-
-### 12.3 Line Markers in C# Artifacts
-
-C# has no portable `#line` (`#line` can only change line numbers, not point at another file), so a comment line is
-inserted before and after each "code segment coming from the 文法文件":
-
-```csharp
-            // 在 example/calculator/calc文法文件的第 10 行
-            result.value = values[0] + values[2];
-            // 继续 Parser.cs 的正文
-```
-
-| Content | Landing point | Forward comment points at | Versus the C `#line` |
-| --- | --- | --- | --- |
-| Semantic action | The action branch of `Parser.cs` | The line of the action's `{` | Line numbers identical |
-| `%code ... %endcode` | The file-level user code area | The first line of the body | Identical |
-| `%class_body` body | Inside the parser class | The line after `%class_body` | Identical |
-| `%epilogue` body | The end of the artifact file | The line after `%epilogue` | Identical |
-| `%main` body | `Program.cs` | The line after `%main` | Identical |
-
-The backward comment is `// 继续 <artifact file> 的正文`; the comment line still ends with a newline and its indentation
-follows the enclosing block, so it does not affect compilation. It is navigation for humans only: C# compile errors
-still report the artifact's own line numbers.
-
-## 13. Grammar Export (`--lang gram`)
-
-This target generates no code and has no callable API: the output directory contains only the original grammar file,
-its analysis report, and `RESULT.md`.
-
-| File | Contents |
-| --- | --- |
-| `<original file name>.gram` | The 文法文件 that was the input, exported **byte for byte** (`%if` not expanded, comments and blank lines all present); when no file is given it is the built-in `default_grammar.gram`, exported as `grammar.gram` |
-| `<grammar name>.analysis.md` | Analysis report: source grammar / exported file / generation mode + conflict resolution + unresolved conflicts + the full text of the `--report` report (`pl0.gram` → `pl0.analysis.md`) |
-| `RESULT.md` | Generation info (source grammar / exported file / analysis report name / generation mode) + product file list + "how to use" |
-| Files from `%copy` | Copied into the output directory as before (none if there are none) |
-
-In one line:
-
-```sh
-HareParse example/pl0/pl0.gram --out-dir out --lang gram     # 只要文法 + 报告
-ls out                       # pl0.gram  pl0.analysis.md  RESULT.md
-```
-
-The body of `<grammar name>.analysis.md` is the same as what `--report FILE` writes out (conflicts /
-unresolved conflicts / grammar analysis report), so there is **no need** to store a separate `--report`; changing
-`--mode` to `lalr` / `ll1` / `lex` gives another analysis (under `lex` there are no parse tables, and the report has a
-lexical section + token table). `%namespace` / `%class` / `%package` / `%import` / `%class_body` /
-`%destructor` / `%cpp_only` are all merely noted and ignored for this target — no code is generated, so they have no
-landing point. See [`07-codegen.md`](../07-codegen.md) §13 for details.
-
-## 14. Rust Output Artifacts (`--lang rust`)
+## 12. Rust Output Artifacts (`--lang rust`)
 
 The artifacts are a **Cargo project**: `Cargo.toml` + `src/parser.rs` (lexer + parse tables + runtime
 + public API) + `src/token.rs` (token type constants + lexical unit) + `src/main.rs` (demo entry point)
@@ -1243,7 +1091,7 @@ match engine.run_text("1+2*3")
 **Parse tables and semantic-value computation use only the standard library**: parse tables
 are written as array constants such as `static _ACTION: &[&[i32]]`, and the runtime only does table lookups.
 
-### 14.1 Semantic Values: Copy by Value
+### 12.1 Semantic Values: Copy by Value
 
 Rust semantic values are **copied by value** on the parse stack, so the semantic value type must satisfy
 `Copy + Default + Debug` at the same time:
@@ -1259,14 +1107,14 @@ so C grammars such as `example/directives/union_demo.gram` cannot produce Rust a
 smoke-test checklist. **Non-`Copy`** types such as `String` / `Vec<T>` / `Box<T>` are not applicable (compilation
 reports `the trait bound ... Copy ... is not satisfied`).
 
-### 14.2 Semantic Actions and Dialect
+### 12.2 Semantic Actions and Dialect
 
 Actions are translated as Rust expressions (`ActionTranslator`'s `rustStyle`):
 
 | How it is written | Expands to |
 | --- | --- |
 | `$$` | `result.value` (`result.value.<member>` when `%union` is written) |
-| `$1` | `values[0]` for LR reductions, `values[1]` for LL expansion (same as Python / C#) |
+| `$1` | `values[0]` for LR reductions, `values[1]` for LL expansion (same as Python) |
 | `yyerrok` / `yyclearin` | `self.yy_err_ok();` / `self.yy_clearin();` |
 | `$line` / `$column` / `$token` / `$code` / `$message` | `self.current_line()` / `self.current_column()` / `self.current_token_text()` / `self.last_error_code()` / `self.last_error_message()` |
 | Type constructors such as `int32(x)` | `((x) as i32)` (Rust has no C-style cast) |
@@ -1275,7 +1123,7 @@ Statements end with a semicolon, and the action code is written inside `impl Par
 inserted as an `impl Parser { … }` block, `%package` becomes the crate name in `Cargo.toml`, and `%import` becomes
 `use`).
 
-### 14.3 Boundaries
+### 12.3 Boundaries
 
 - **`%destructor` is not supported**: semantic values are copied by value and reclaimed automatically by ownership
   when discarded; there is no "call cleanup code when discarding" layer. Writing it in the grammar reports an error
@@ -1285,7 +1133,7 @@ inserted as an `impl Parser { … }` block, `%package` becomes the crate name in
   from, and `// 继续 parser.rs 的正文` says that the artifact's own body resumes.
 - Nested `%union` is not done, and no complex cross-language type mapping is done.
 
-### 14.4 Lexical: Fixed Literals + the Official `regex`
+### 12.4 Lexical: Fixed Literals + the Official `regex`
 
 The lexer of Rust artifacts **does not use the generator's built-in DFA**; instead the regexes go as they are to Rust's
 official [`regex`](https://docs.rs/regex) crate (`regex = "1"` in `Cargo.toml`, and
@@ -1309,7 +1157,7 @@ Two implementation details:
 - `Regex::find_at(text, start)` **searches forward from start** and is not anchored at start, so
   `lex_regex_match()` also requires `m.start() == start`, and what it returns is a **character count** (`regex`
   locates by byte, while the lexical tables are indexed by `Vec<char>`) — only then do the semantics match the original
-  DFA. Longest matching relies on `regex`'s greedy semantics (the same convention as C++17 / Python / C#), so the two
+  DFA. Longest matching relies on `regex`'s greedy semantics (the same convention as C++17 / Python), so the two
   points in §10.4 — "`\b` means different things" and "regexes with branches of different lengths take the match in
   branch order" — apply to Rust as well, and the DFA construction pitfall recorded in
   `05-grammar.md` **does not exist in Rust artifacts either**.
@@ -1325,7 +1173,7 @@ Fragments collected by `%commit` and their location info go through `ParserCommi
 > Rust 1.70+ is required (the stable version of `std::sync::OnceLock`), and `regex` is the **only
 > third-party dependency** — the first `cargo build` needs network access; afterwards `cargo build --offline` works.
 
-### 14.5 One Hard Rule for the Generator Implementation
+### 12.5 One Hard Rule for the Generator Implementation
 
 `src/code_gen_rust.rs` is the **exemplar of "all artifact text goes into templates"**: there is not a single
 `replaceAll` in it, and not one `out += "…"` that assembles artifacts; the C++ side only does "compute tables /
@@ -1333,163 +1181,9 @@ compute flag bits / escape string literals";
 all wording and layout (including the separators and indentation of tables, and the indentation of multi-line bodies)
 are decided by 46 `templates/rust_*.tmpl` files.
 
-## 15. Go Output Artifacts (`--lang go`)
-
-The artifacts are a **Go module**: `go.mod` + `parser.go` (lexer + parse tables + runtime + public API)
-+ `token.go` (token type constants + lexical unit) + `main.go` (demo entry point) + `RESULT.md`.
-All three `.go` files are `package main` (one package, using each other's symbols directly); lexical mode uses the
-same files, except that `parser.go` contains only the lexer and `Tokenize`.
-
-```sh
-go build
-printf '1+2*3' | go run .     # 演示程序从标准输入读一行
-```
-
-```go
-engine := NewParser()
-status := engine.RunText("1+2*3")
-if status == StatusOK {
-	fmt.Println(engine.Result())
-} else {
-	fmt.Println(engine.LastError())
-}
-```
-
-**Only the standard library is used, with no third-party dependency**: parse tables are written as package-level
-arrays such as `var sParserAction = [][]int32{…}`, and the runtime only does table lookups; internal helper symbols
-uniformly carry the `sParser` prefix, and the public API uses exported Go spelling
-(`Parser` / `Token` / `NewParser` / `RunText` / `Result`).
-
-| File | Contents |
-| --- | --- |
-| `go.mod` | `module <path>` + `go 1.21`; the module path comes from `%package` (`parserdemo` by default) |
-| `parser.go` | Status codes, capacity constants, token table, parse tables, `Parser` and all its methods, lexer, with `%epilogue` appended at the end of `parser.go` |
-| `token.go` | `TOKEN_<name>` constants, `TOKEN_NAMES`, `TOKEN_ALIASES`, `Token` and its constructor / `TokenName` / `TokenText` |
-| `main.go` | Entry point: the built-in demo main (reads one line from standard input) or the `%main` body (the body supplies its own `import`) |
-| `RESULT.md` | Generation info, product file list, location info and the `%commit` table, build instructions |
-
-### 15.1 Public API
-
-| Content | Spelling |
-| --- | --- |
-| Status codes | `StatusOK`(0) / `StatusErrStack`(-20) / `StatusErrSyntax`(-21) / `StatusErrLexer`(-22) / `StatusErrExpected`(-26) / `StatusErrUnexpectedEOF`(-27) / `StatusErrLexUnterminated`(-28) / `StatusErrLexChar`(-29)… (values consistent with the other targets); get the name with `StatusName(status)` |
-| Construction and entry points | `NewParser()`; `RunText(text string) int32`, `Run(tokens []Token) int32`, `ParseTree(text string) *Tree` (builds the tree only, without running actions) |
-| Results and errors | `Result()`, `Errors() []*ParserError`, `LastError() *ParserError` (`ParserError` implements the `error` interface, and its text is "第 N 行第 M 列：…") |
-| Location and `%commit` | `CurrentLocation() ParserLocation`, `Commits() []ParserCommit` |
-| Token | `Token{Type int32; Text string; Value <semantic value type>; Line, Column, Offset int32}`, `TokenName(kind)`, `TokenText(item)` |
-| Lexical mode | `Tokenize(text string) (int32, []Token)` (consistent with the other targets, with a trailing `TOKEN_END`) |
-
-The same `Parser` instance can parse several times in a row: every `RunText` / `Run` / `ParseTree` first clears the
-previous error table and result.
-
-### 15.2 Semantic Values: Copy by Value
-
-| How it is written | Type in the artifacts |
-| --- | --- |
-| Neither written | `int64` (numeric tokens give an integer, other tokens give the zero value) |
-| `%value_type T` | `T` (copied into the artifacts as-is; it must support zero-value initialization and assignment) |
-| `%union { int64 ival; }` | `type ParserValue struct { ival int64 }` |
-
-**Members are written as C declarations** (`int64 ival;`), and the generator assembles them into Go field spelling
-(`ival int64`) — this is consistent with C / C#, and it is the Rust target that uses the `ival: i32` style. Semantic
-values are copied by value on the parse stack, and scalars such as `int64`, structs such as `ParserValue`, and
-reference types such as slices / maps all work (copying a reference type copies the reference, so in actions watch out
-for several slots sharing the same underlying data).
-
-The conversion from lexeme to semantic value is concentrated in two generated functions: `valueFromText(kind, text)`
-and `valueFromNumber(number float64, isFloat bool)`.
-
-### 15.3 Semantic Actions and Dialect
-
-Actions are translated as Go expressions (`ActionTranslator`'s `goStyle`):
-
-| How it is written | Expands to |
-| --- | --- |
-| `$$` | `result.value` (`result.value.<member>` when `%union` is written) |
-| `$1` | `values[0]` for LR reductions, `values[1]` for LL expansion (same as Python / C# / Rust) |
-| `yyerrok` / `yyclearin` | `p.YyErrOk()` / `p.YyClearIn()` (the action code is written in a method on `*Parser`, with the receiver always named `p`) |
-| `$line` / `$column` / `$token` / `$code` / `$message` | `p.CurrentLine()` / `p.CurrentColumn()` / `p.CurrentTokenText()` / `p.LastErrorCode()` / `p.LastErrorMessage()` |
-| Type constructors such as `int32(x)` | `int32((x))` (Go's conversions are written in function style) |
-
-Statements end with a semicolon; `%package` becomes the module path in `go.mod`, `%import` goes into the import block,
-and the body of `%class_body` is pasted as a set of `func (p *Parser) …` methods (Go has no class layer).
-
-### 15.4 Boundaries
-
-- **`%destructor` is not supported**: semantic values are reclaimed by the GC, and there is no "call cleanup code when
-  discarding" layer; writing it in the grammar reports an error directly at generation time (`%lang go` or
-  `--lang go`).
-- **There is no portable `#line`**: errors only give `parser.go`'s own line numbers, so a comment line is inserted
-  before and after each "code segment coming from the .gram" — `// 在 <grammar file> 的第 <N> 行` says where it came
-  from, and `// 继续 parser.go 的正文` says that the artifact's own body resumes (the same approach as the Rust
-  target).
-- The body of `%code ... %endcode` is inserted after the import block, so **do not write another `import` in the
-  body** (use `%import` to add packages); the `%main` body must supply its own `import` and `func main()`
-  (the shell only provides the file header comment and `package main`).
-- In `%import` names, `::` may be used as a path separator (normalized to `/`), and packages duplicated with the
-  standard library are skipped (importing the same package twice in Go is a compile error); nested `%union` is not
-  done, and no complex cross-language type mapping is done.
-
-### 15.5 Lexical: Fixed Literals + Standard-Library `regexp`
-
-The lexer of Go artifacts **does not use the generator's built-in DFA**; instead the regexes go as they are to Go's
-standard-library [`regexp`](https://pkg.go.dev/regexp) (the RE2 implementation, with each `regexp.MustCompile`
-compiled once at package-level variable initialization):
-
-| Declaration in the grammar | Table in `parser.go` |
-| --- | --- |
-| `%token regex NAME "正则"` | `sParserRegexRes` (`[]*regexp.Regexp`, together with `sParserRegexTypes` / `sParserRegexOrders`) |
-| `%identifier "正则"` | `sParserIdentifierRe` (not generated when absent, falling back to the built-in identifier rule) |
-| `%commit` / `%trivia "模式"` | `sParserCommitRes`, together with `sParserCommitTypes` / `sParserCommitSkips` / `sParserCommitOrders` |
-
-The match order is the same as the other targets: built-in strings → fixed literals and the regexes above together,
-**taking the longest**; on equal length, literals win, then declaration order; fragments matched by `%commit` do not
-enter the grammar level (`skip` / `%trivia` hits are dropped immediately, and the rest enter `Commits()` in order of
-appearance).
-
-Two implementation details:
-
-- `regexp`'s `FindStringIndex` **searches forward from the start point** and is not anchored, so
-  `sParserLexRegexMatch()` also requires the match to really begin at the start point; what it returns is a
-  **character count** (`regexp` locates by byte, while the lexical tables are indexed by `[]rune`) — only then do the
-  semantics match the original DFA. Longest matching relies on `regexp`'s greedy semantics, so the two points in §10.4
-  — "`\b` means different things" and "regexes with branches of different lengths take the match in branch order" —
-  apply to Go as well.
-- `regexp` is imported only when there are regexes (Go treats "imported and not used" as a hard error), so artifacts
-  with "no regex written at all" contain neither the regex tables nor the `regexp` line.
-
-Generation-time validation follows the same convention as the Python / Rust targets (see the last paragraph of §10.4):
-when the grammar is loaded it is checked with `src/regex_dfa.rs`, and **only C99 treats a failure as a hard
-error**; Go artifacts hand the regex as-is to `regexp`, so when the built-in compiler rejects it only a warning is
-printed and generation proceeds as usual.
-
-### 15.6 Generator Implementation
-
-`src/code_gen_go.rs` follows the same approach as the Rust target: there is not a single `replaceAll` and no
-`out += "…"` that assembles artifacts; artifact fragments always go through template rendering (the generator only
-does "compute tables / compute flag bits / escape string literals"); all wording and layout are decided by 53
-`templates/go_*.tmpl` files.
-
 ### C++17 LR Reduction Line Hook
 
 Define `PARSER_USER_REDUCTION_LINE(line)` in the user header, and the C++17 LR driver will compile a symbol start-line
 stack on demand and call the macro before each semantic action. Non-empty productions use the start line of the first
 right-hand-side symbol; empty productions use the current token line. When the macro is undefined, no position-stack
-overhead is added. Lepus uses it to record post-preprocessing line numbers on syntax nodes and then restores the
-original file and line through the preprocessing source map. This hook is for ordinary LR text analysis; source
-persistence for LL/GLR and incremental checkpoints is outside the scope of this interface.
-
-## Generated Lepus API
-
-Run the emitted `parser.lep` with `lepus run parser.lep` or compile it with `lepus build parser.lep --out parser`. Use `%main` to supply your own entry point. Public aggregate types use PascalCase. Functions, methods, and fields use camelCase.
-
-| Entry point | Contract |
-| --- | --- |
-| `Parser::tokenize(String)` | Returns `ParserLexResult` with `ok`, `tokens`, `comments`, `message`, and `offset`. A successful token sequence ends in END. Available in lexer-only mode |
-| `Parser::runText(String)` | Tokenizes and parses text, returning `ParserResult`. An enabled `%posttokens` block runs after successful tokenization and before parsing |
-| `Parser::runTokens(List<ParserToken>)` | Parses caller-supplied tokens. The caller supplies semantic values and exactly one trailing END |
-| `Parser::tokenKind(String)` / `Parser::tokenName(int64)` | Look up token IDs and names. An unknown name returns `-1`. An invalid ID returns an empty string |
-
-Token, comment, and diagnostic offsets are zero-based UTF-8 byte offsets. GLR, Earley, and CYK expose successful derivations in `ParserResult.alternatives`. The `value` and `tree` fields reflect the first alternative. `truncated` signals a path exceeded the stack-depth limit.
-
-See the [Lepus backend reference](../23-lepus-backend.md).
+overhead is added. This hook is for ordinary LR text analysis; source

@@ -28,15 +28,10 @@
 | `--lang` | 产物要点 |
 | --- | --- |
 | `c` | C99 词法器、解析器、分析表、Makefile / CMakeLists |
-| `cpp17` | C++17 单头风格工程，默认目标 |
+| `cpp17` / `cpp` | C++17 工程，默认目标 |
 | `python` | `parser.py` + `main.py`，无构建步骤 |
-| `csharp` | C# 项目，语义动作按 C# 翻译 |
-| `rust` | `Cargo.toml` + `src/`，可设 `--rust-lexer std|dfa` |
-| `go` | Go module 风格产物 |
-| `java` | 窄后端：无语义动作、`%union`、`%sync`、`%commit`、`%copy` |
-| `js` | 窄后端：限制同 Java |
-| `lepus` | Lepus 目标，配合 Lepus 编译器 |
-| `gram` | 导出档：输入文法、分析报告、`RESULT.md` |
+| `rust` | `Cargo.toml` + `src/`，可设 `--lexer std|dfa` |
+| `report` | 只导出分析报告与 `RESULT.md`，不生成代码 |
 
 `--lang` 与 `--ui-lang` 独立：前者决定生成什么代码，后者决定诊断和报告用什么语言显示。
 

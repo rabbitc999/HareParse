@@ -75,7 +75,7 @@ fn main() {
     request.user_code = config.user_code.clone();
     request.cpp_namespace = config.cpp_namespace.clone();
     request.value_type = config.value_type.as_deref();
-    request.rust_lexer = config.rust_lexer.clone();
+    request.lexer = config.lexer.clone();
     request.package_name = config.package_name.clone();
     request.imports = Some(&config.imports);
     if config.has_class_body {

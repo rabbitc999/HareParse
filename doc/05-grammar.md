@@ -33,17 +33,13 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | --- | --- |
 | `%start NAME` | 起始非终结符（缺省取第一条规则的左部） |
 | `%example "文本"` | 为本文法声明一条示例输入，生成的 `RESULT.md` 会把它用于命令行、API 与绘图示例；最多声明一次。支持普通字符串转义（如 `\\`、`\"`、`\n`、`\t`），但拒绝无法通过命令行传递的 `\0`；未声明时显示 `<符合文法的语言>` |
+| `%lang c \| cpp17 \| python \| rust \| report` | 产物语言；与命令行 `--lang` 不一致时以命令行为准，都缺省时取 `cpp17`。`cpp` 是 `cpp17` 的简写；`report` 只导出分析报告，不生成代码 |
 | `%mode ll0 \| ll1 \| llk \| lr0 \| slr \| slrk \| lalr \| lalrk \| lr1 \| lrk \| ielr \| lex` | 生成模式；与命令行 `--mode` 不一致时以命令行为准。**都不写时缺省 `ielr`（IELR(1)，能覆盖全部 LR(1) 文法）**。`lr0` / `lr1` 是规范 LR(0) / LR(1) 自动机模式，**不需要任何开关**就能用，只是从不因未消解冲突中止。带 k 的四种（`lrk` / `lalrk` / `slrk` / `llk`）配 `%lookahead N`，也可以把 k 直接写进模式名（`LL(2)`），见下面「k 写在哪儿」一节。`lex` 只导出词法器（可以一条产生式都不写，产物里没有解析器），见 §6 |
 | `%lookahead N`（等价命令行 `--lookahead N`） | 展望符长度 k：N 取 **0..INT_MAX**、缺省 **2**——**没有策略上限，大 k 代价自负**（见下面「k 的取值」），只对 `ll0` / `llk` / `lrk` / `lalrk` / `slrk` 有意义（N = 0 只有 LL 家族有意义，就是 LL(0)），写成别的模式直接报错。N = 1 时这几种分别等价于 `ll1` / `ll1` / `lr1` / `lalr` / `slr` |
 | `%teach`（等价命令行 `--teach` / `--no-teach`） | 打开教学模式：`slr` / `lalr` / `ielr` 的未消解冲突只报不中止，报告多出 `[教学提示]` / `[教学对照]`；缺省**关闭**，`--no-teach` 可覆盖文法里的 `%teach`；`ll1` 下被忽略并提示一句。与 `%mermaid` 相互独立。见 [`06-analysis.md`](06-analysis.md) §5 |
-| `%mermaid`（等价命令行 `--mermaid` / `--no-mermaid`） | 生成 [Mermaid 状态机图](https://mermaid.js.org/)：产物里多出 `mermaid/` 目录（文法 LR 自动机 + 词法 DFA）；缺省**关闭**，`--no-mermaid` 可覆盖文法里的 `%mermaid`；与教学模式无关。见 [`07-codegen.md`](07-codegen.md) |
-| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | 产物语言；与命令行 `--lang` 不一致时以命令行为准，都缺省时取 `cpp17`。`python` 出免编译的 `parser.py` / `main.py`（见下面的 `%class` 一节），`csharp` 出 `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj`，`rust` 出 Cargo 工程 `Cargo.toml` + `src/parser.rs` / `src/token.rs` / `src/main.rs`，`go` 出 Go 模块 `go.mod` + `parser.go` / `token.go` / `main.go`（三者都见下面的 `%package` / `%import` / `%class_body` 一节）；`gram` 是**文法导出档**：不生成任何代码，只把 文法文件 原文件与分析报告 `RESULT.md` 导出到 `--out-dir`（见 [`13-languages-and-products.md`](13-languages-and-products.md#文法导出--lang-gram)） |
 | `%namespace NAME` | C++17 产物的命名空间名与文件名前缀（命令行 `--namespace` 优先）。NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 C++ 关键字、不支持 `::`；不写时用默认 `Parser` + 不带前缀的文件名 |
 | `%prefix NAME` | C99 公开符号前缀（命令行 `--prefix` 优先）；不能以 `Parser` / `PARSER` 开头；只对 `--lang c` 生效，其它语言提示并忽略 |
 | `%class NAME` | Python 产物的解析器类名（命令行 `--class` 优先；不写是 `Parser`）。NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 Python 关键字；只对 `--lang python` 有效，配 C / C++17 直接报错 |
-| `%package NAME` | C# 产物：生成文件级 `namespace NAME;`；Rust 产物：`Cargo.toml` 的 crate 名（`.` 换 `_`）；Go 产物：`go.mod` 的 module path（`::` 归一成 `/`）。NAME 取分段标识符（`[A-Za-z_][A-Za-z0-9_]*` 用 `.` 或 `::` 连接，例如 `MyApp.Compiler`）、最多写一次；只对 `--lang csharp` / `rust` / `go` 有效，别的目标语言下提示一句并忽略。见下面「`%package` / `%import` / `%class_body`」一节 |
-| `%import NAME` | C# 产物：生成 `using NAME;`（一律排在 `namespace` 之前）；Rust 产物：`use NAME;`；Go 产物：进 `import ( … )` 块（`::` 当归一成 `/` 的路径分隔符，与标准库重复的包会被跳过；带引号的写法原样贴）。可重复；NAME 取分段标识符（`.` 或 `::` 连接）、末段可以是 `*`（如 `System.Collections.*`）；只对 csharp / rust / go 有效，别处提示并忽略。见下面「`%package` / `%import` / `%class_body`」一节 |
-| `%class_body` … `%endbody` | 段标记：两个标记各自单独成行，之间的正文**原样**插进解析器类内部（C# 放辅助方法 / 字段 / 内部类）、`impl Parser { … }`（Rust）或解析器代码之后的一组 `func (p *Parser) …` 方法（Go）。只对 csharp / rust / go 有效；别处提示并忽略。见下面「`%package` / `%import` / `%class_body`」一节 |
 
 ### 语义值、Token 与词法
 
@@ -77,10 +73,9 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%error_context`（等价命令行 `-DPARSER_ERROR_CONTEXT`） | 让错误记录里多一段「出错那一行原文 + `^` 指示」（`ParserError_T::context`，长度 `PARSER_ERROR_CONTEXT_LENGTH`，缺省 120）。**缺省关闭**——这是纯内存开销，而且只有文本模式（`Parser_RunText`）能拿到源文。见 [`08-generated-code.md`](08-generated-code.md) |
 | `%epilogue` | 段标记：之后的正文原样贴到生成的 `parser.c`（C++17 是 `parser.cpp`，Python 是 `parser.py`）末尾 |
 | `%main` | 段标记：之后的正文替换产物 `main.c`（C++17 是 `main.cpp`，Python 是 `main.py` 的演示体）里的内建 demo main |
-| `%cpp_only` | 声明「这份文法只能生成 C++17 产物」：命令行再写 `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` 会直接报错（`%lang` 里写那几个也一样）。文法依赖 C++17 产物才有的东西（`Engine`、`std::string_view`、兼容层）时用它提前拦住误用 |
 | `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%lexer std\|dfa\|vm` | 统一词法引擎（推荐）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Go），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Go 写 `vm` 时静默忽略。不支持该指令的目标语言声明 DFA 也不受影响。 |
-| `%cpp_lexer std\|dfa\|vm` / `%rust_lexer std\|dfa` / `%go_lexer std\|dfa` | 旧的目标专属写法，仅为兼容保留；命令行 `--cpp-lexer` / `--rust-lexer` 优先。新文法统一写 `%lexer` 即可。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
+| `%lexer std\|dfa\|vm` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Python），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Python 写 `vm` 时静默回退 `std`。报告档与 C99 不使用该指令。 |
+| `--lexer std\|dfa\|vm` | 命令行覆盖 `%lexer`，是唯一的词法引擎入口；`vm` 只对 C++17 有效，Rust / Python 回退 `std`。 |
 | `%tree` | 生成 CST 接口，纯 `%tree` 文法可以不写语义动作 |
 | `%left` / `%right` / `%nonassoc` | 声明 Token 结合性与优先级，行越靠下优先级越高 |
 | `%prec TOKEN` | 写在分支右部末尾，覆盖该产生式的优先级来源 |
@@ -189,9 +184,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
   C++17 产物同样）。写 `$1` / `$line` 这类需要右部符号的写法在生成期报错。
 - `%destructor` 需要先写 `%union`；`<成员>` 必须是 `%union` 里声明过的成员；
   同一个成员只能写一条。三条违反都在生成期报错并指回原文件行号。
-- `%lang python` / `rust` / `go` 下写 `%destructor` 直接报错：Python 的语义值靠引用
-  计数回收、Rust 靠所有权、Go 靠 GC，都没有「丢弃时调清理代码」这一层。LL(0) /
-  LL(1) / LL(k) 与 LR 家族都支持。
+- `%lang rust` 下写 `%destructor` 直接报错：Rust 的语义值靠所有权回收，没有「丢弃时调清理代码」这一层。LL(1) / LL(k) 与 LR 家族都支持。
 - 没写 `%destructor` 的成员保持原样：C 产物仍然对每个被丢掉的值调
   `PARSER_USER_DISCARD_VALUE` 钩子（老写法不受影响），C++17 产物没有这个钩子。
 
@@ -393,17 +386,12 @@ Python 产物**不支持**这些 C 专属写法，写了在生成期直接报错
 `%right` / `%nonassoc` / `%prec`、`%teach`、`%mermaid`、`%copy`、`%if`、
 `%main` / `%epilogue`、`%lookahead`。示例：`example/directives/python_demo.gram`。
 
-### `%package` / `%import` / `%class_body`：C#、Rust 与 Go 产物专属
+### `%package` / `%import` / `%class_body`：Rust 产物专属
 
-这三个指令只对 `--lang csharp` / `--lang rust` / `--lang go` 生效（C# 落成
 `namespace NAME;` / `using NAME;` / 类内部成员，Rust 落成 crate 名 / `use NAME;` /
-`impl` 里的东西，Go 落成 module path / import 块 / 一组 `func (p *Parser) …` 方法）；
-别的目标语言下生成期给一句「只对 --lang csharp / rust / go 有意义，已忽略」的提示，
 然后照常生成（不会中止，也不静默变脸）。
 
 ```text
-%package MyApp.Compiler          /* C#: namespace MyApp.Compiler; */
-%import System.Collections       /* C#: using System.Collections; */
 %import System.Collections.*     /* 末段可以是 * */
 
 %class_body                      /* 正文原样插进解析器类内部 */
@@ -419,7 +407,6 @@ Python 产物**不支持**这些 C 专属写法，写了在生成期直接报错
 | 指令 | 规则 |
 | --- | --- |
 | `%package NAME` | NAME 是分段标识符（`a`、`a.b.c`、`a::b`），空 / 非法直接报错；同一个文法只能写一次。产物里是**文件级** `namespace NAME;`（写在 `using` 之后） |
-| `%import NAME` | 可重复，按出现顺序生成 `using NAME;`；NAME 是分段标识符（`.` 或 `::` 连接），末段允许是 `*`。`using` 一律排在 `namespace` 声明之前（C# 的语法要求） |
 | `%class_body` … `%endbody` | 与 `%code` … `%endcode` 同一套写法：两个标记**各自单独成行**，之间的正文不解析、不转义、不配平花括号，原样插到解析器类内部（放辅助方法 / 字段 / 内部类）；只允许一个 `%class_body`，缺 `%endbody` 或多余的 `%endbody` 都在生成期报错 |
 
 ### `%lookahead` 与 k：LR(k) / LALR(k) / SLR(k) / LL(k) / LL(0)
@@ -705,12 +692,7 @@ start := MARKER;
 | C99 | `token->type`，例如 `token->type = TOKEN_MARKER;` |
 | C++17 | `token.type`，使用 `TokenType::TOKEN_MARKER` |
 | Python | `token.type`，使用 `TOKEN_MARKER`。顶层语句从正文首列写起，嵌套语句按 Python 缩进 |
-| C# | `token.type`，使用 `Token.TOKEN_MARKER` |
-| Go | `token.Type`，使用 `TOKEN_MARKER` |
 | Rust | `token.kind`，使用 `TOKEN_MARKER` |
-| Java | 为局部变量 `type` 和 `text` 赋值。用 `java.util.Arrays.asList(TOKEN_NAMES).indexOf("MARKER")` 查询编号 |
-| JavaScript / TypeScript | `token.type`，用 `TOKEN_NAMES.indexOf("MARKER")` 查询编号 |
-| Lepus | `token.kind`，用 `Parser::tokenKind("MARKER")` 查询编号 |
 
 同一文法生成多种目标时，可将各目标的整段代码包在 `%if … %endif` 里，生成时用 `--define` 选择。后处理针对当前 Token，可以改写字段。
 
@@ -742,11 +724,7 @@ if len(tokens) == 2:
 | C99 | `ParserPostTokens *`，通过 `items`、`count` 查看或修改，通过 `Parser_PostTokensInsert(tokens, index, token)` 插入。插入后重新读取 `items`，它可能已重新分配 |
 | C++17 | `ParserMemory::Vector<Token> &` |
 | Python | `list[Token]` |
-| C# / Java | `List<Token>` |
-| Go | `[]Token`，改变长度后给 `tokens` 重新赋值，例如 `tokens = append(tokens, token)` |
 | Rust | `&mut Vec<Token>` |
-| JavaScript / TypeScript | `Token[]` |
-| Lepus | `List<ParserToken>`，可用 `push`、`pop` 等方法修改 |
 
 启用该指令时，文本解析会暂存全部 Token。C++17 和 Rust 的增量文本入口会执行一次完整解析，使每次调用都能重新运行代码块。
 
@@ -759,11 +737,7 @@ if len(tokens) == 2:
 %trivia keep "/\*([^*]|\*+[^*/])*\*+/"
 ```
 
-词法器按匹配规则保留整段原文，包含规则匹配到的定界符、空白和换行。记录按原始输入顺序排列。每条记录的 `offset` 是从输入开头算起、从 0 开始的 UTF-8 字节偏移。要计算结束偏移，可把原文的 UTF-8 字节长度加到起始偏移上。除 Lepus 外，记录还包含从 1 开始的行号和列号，列号采用目标词法器的计数方式。
-
 - C99 通过 `Parser_GetCommits()` 读取，词法模式用 `Parser_LexGetCommits()`。
-- C++17 和 Rust 用 `commits()`，Python 用 `commits`，C# 和 Go 用 `Commits` 属性或 `Commits()` 方法。这六个后端中的注释类型名为 `comment`。
-- Java 和 JavaScript / TypeScript 通过 `comments()` 读取。Lepus 通过 `Parser::runText(text)` 返回值的 `comments` 字段读取。
 
 注释仍按 trivia 跳过，语法产生式与 `%postlex` 接收普通 Token。`%trivia "模式"` 保持丢弃行为。支持纯词法模式的目标可以通过纯词法入口扫描整段输入。解析提前因错误终止时，流式后端只能报告已经扫描到的注释。
 
@@ -857,7 +831,7 @@ CSV 内的错误用**相对 文法文件 目录的路径**；`%token … include
 - 展开发生在 `%if` 条件编译**之后**、`grammar_loader` 正式解析之前——被
   `%if` 假分支包住的 `%token … include` **不读 CSV、不报缺文件**。
 - 展开出来的别名声明位于该条指令的**原始位置**，按 CSV 行顺序排列。
-- `--lang gram` 的导出行为**不变**：它导出的仍是输入的 文法文件 原文件，展开只
+- `--lang report` 的导出行为**不变**：它导出的仍是输入的 文法文件 原文件，展开只
   发生在内存里。
 - **不实现**：`%commit include` / `%trivia include` / `%identifier include`、
   整个 Token 表的 CSV 外置、CSV 里的正则列、别名「新建 Token」语义。
@@ -898,9 +872,7 @@ CSV 内的错误用**相对 文法文件 目录的路径**；`%token … include
   （语法层的位置 API 见 [`08-generated-code.md`](08-generated-code.md)）。
 - `%commit` 是词法层的东西，不改变文法（`analysis_*` 完全看不到它）；
   `%tree`、LL / LR / `%mode lex` 都能用。
-- 语言边界：六档都支持（C99 `Parser_GetCommits()`、C++17 `Engine::commits()`、
-  Python `engine.commits`、C# `Commits`、Rust `engine.commits()`、
-  Go `engine.Commits()`）。容器的字段与
+- 语言边界：四档都支持（C99 `Parser_GetCommits()`、C++17 `Engine::commits()`、
   所有权细节见
   [`13-languages-and-products.md`](13-languages-and-products.md)。
 
@@ -1061,7 +1033,6 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
 **LL(0) 例外**：只有 ε 一列，没有「当前 Token 属于谁」的信息，FOLLOW 恢复无从
 判起，仍是「一错即停」（这是自顶向下的定义决定的）。
 
-
 约束：
 
 - `%sync` 里的 Token 必须是已声明的 Token（`%define` / `%token` / `%token regex`）；
@@ -1134,11 +1105,9 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
   条件编译之后同时生效的 `%main` 超过一个就报错。
 - `%union` 最多一次、成员名不能重复；`%type` / `%token <成员>` 引用的成员必须
   在 `%union` 里，同一个符号不能绑两个成员，顶层逗号与提取不出成员名都报错。
-- 目标语言相关：`%lang` 只接受 `c` / `cpp17` / `python` / `csharp` / `rust` / `go` /
   `gram`；`%class` 只对
   `--lang python` 有效（配 C / C++17 报错），名字按标识符规则 + Python 关键字表
   校验；`%namespace` 只对 C++17 有效（配 C / Python 报错）；`%cpp_only` 配
-  `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` 报错；Python 产物
   另外拒绝 `%value_type` /
   `%union` / `%type <成员>` / `%token <成员>`（见上文 `%class` 一节）；Rust 产物
   拒绝 `%destructor`（靠所有权回收）。
@@ -1151,10 +1120,10 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
 - `%type <成员>` / `%token <成员>` 绑的符号必须真的存在（已声明的 Token 或某条
   规则的左部）：名字打错时在生成期报 `符号 X 没有定义`（带指令行号），而不是
   静默把它当成「一个没用的绑定」。
-- 正则不能匹配空串（六档一律报错：哪个语言的 Lexer 都没法前进）；`{m,n}` 的重复
+- 正则不能匹配空串（四档一律报错：哪个语言的 Lexer 都没法前进）；`{m,n}` 的重复
   上限是 1000（`{m}` / `{m,}` / `{m,n}` 都按这条算，超过报错并提示改成 `*` / `+`
   或拆成两段）；C99 与 C++17 的 `dfa` 词法器用的是本仓库自带的正则编译器，其余
-  各档交给目标语言的正则库，同一套写法在六档里都能用（见
+  各档交给目标语言的正则库，同一套写法在四档里都能用（见
   [`07-codegen.md`](07-codegen.md) §13）。
 - LL(1) 直接左递归会自动消除，检测到间接左递归报错；SLR/LALR/IELR 的未消解冲突
   按 `%expect` 规则处理（IELR 会先尝试拆分冲突状态，拆不掉才报错）；
@@ -1185,17 +1154,14 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
   - Python（`--lang python`）：`parser.py`（词法器 + `tokenize`）/ `main.py`，
     模块里没有分析表 / 分析栈 / `run_text`；入口是 `Parser().tokenize(text)`，
     返回 `(状态码, Token 列表)`。
-  - C#（`--lang csharp`）：`Parser.cs` / `Token.cs` / `Program.cs` /
     `parser.csproj`，入口是 `new Parser().tokenize(text, tokens)`（`List<Token>`）。
   - Rust（`--lang rust`）：`Cargo.toml` + `src/parser.rs` / `src/token.rs` /
     `src/main.rs`，模块里没有分析表 / 分析栈；入口是
     `Parser::new().tokenize(text)` → `(i32, Vec<Token>)`，错误用
     `engine.errors()` / `engine.last_error()`。
-  六档都带 `RESULT.md`；C / C++17 另有 `Makefile` / `CMakeLists.txt`，
-  C# 用 `dotnet build` 直接编译，
+  四档都带 `RESULT.md`；C / C++17 另有 `Makefile` / `CMakeLists.txt`，
   Rust 用 `cargo build`（计算只用标准库，词法正则用官方的 `regex`），
   Python 不需要编译。
-- CLI（C 的 `main.c` / C++17 的 `main.cpp` / Python 的 `main.py` / C# 的
   `Program.cs`）
   都是「输入 Token
   判断是什么类型」：把标准
@@ -1203,7 +1169,7 @@ LL 家族**不写任何恢复指令也有恢复**——运行时会自动按下�
   最后一行是总数；词法错误打印一行说明并以退出码 1 结束（`-29` 认不出来的字符、
   `-28` 字符串没有闭合）。
 - C / C++17 交出去的 Token 词素指向内部复用缓冲，只在下一次取 Token 之前有效；
-  Python / C# 侧是普通字符串（不用管）。
+  Python 侧是普通字符串（不用管）。
 
 示例：`example/lexer/lexer_only.gram`（只有词法声明，没有产生式）。
 

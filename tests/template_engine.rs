@@ -1,6 +1,6 @@
-//! library/template 的 Rust 移植自检：变量、条件、循环、注释、空白规则、报错。
+//! 原 C++ 模板引擎（已删除）的 Rust 移植自检：变量、条件、循环、注释、空白规则、报错。
 //!
-//! 用例逐条对照 C++ 的 `library/template/test_template.cpp`；模型一律编码成
+//! 用例逐条对照 C++ 的 `原 C++ 模板引擎（已删除）`；模型一律编码成
 //! `Value` 对象树，经 `ValueModel` 渲染（Rust 版不再需要 `TEMPLATE_MODEL`
 //! 编译期绑定，字段语义与 C++ 的 `encode(root)` 完全一致）。
 

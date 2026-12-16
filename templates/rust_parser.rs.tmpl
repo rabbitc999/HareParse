@@ -33,7 +33,7 @@
 #![allow(unused_imports, unused_assignments, unused_parens)]
 #![allow(non_upper_case_globals)]
 
-{% if dfa %}// `%rust_lexer dfa`：词法用生成期 DFA 表，产物不依赖 `regex` crate。
+{% if dfa %}// `%lexer dfa`：词法用生成期 DFA 表，产物不依赖 `regex` crate。
 {% else %}// 词法正则交给 Rust 官方的 `regex`（`%token regex` / `%identifier` / `%commit`）；
 // 正则表是 `OnceLock`，第一次取 Token 时编译一次，之后复用。
 use regex::Regex;

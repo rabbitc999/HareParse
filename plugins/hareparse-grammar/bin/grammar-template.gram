@@ -21,7 +21,7 @@
  *   %if / %elif / %else / %endif         配合 --define 做条件编译
  * ============================================================ */
 
-%lang python          /* 快速验证用 Python；交付时可换 c / cpp17 / csharp / rust / go … */
+%lang python          /* 快速验证用 Python；交付时可换 c / cpp17 / rust … */
 %mode ielr            /* 默认 IELR(1)；LL 文法写 ll1，明确要回溯写 dd */
 %start file
 

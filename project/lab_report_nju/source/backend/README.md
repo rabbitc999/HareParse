@@ -20,7 +20,7 @@ transfer 模拟输出、三地址解释输出和文件里的 `# 期望:` 三者�
 
 | 路径 | 内容 |
 | --- | --- |
-| `core-rust/` | 从 `library/transfer-rust` 拷入的四元式 core：优化、MIPS / 8086 / ARM 生成、模拟 |
+| `core-rust/` | 从 `library/transfer` 拷入的四元式 core：优化、MIPS / 8086 / ARM 生成、模拟 |
 | `src/ir.rs` | 全模块共用的带类型三地址 IR（TT3）与四元式降级 |
 | `src/dataflow.rs` | 活跃变量 / 到达定值 / 可用表达式 / 常量传播，双求解器对照 |
 | `src/ssa.rs` | 支配树 / φ 插入 / SCCP / GVN / φ 消除 / 解释执行 |

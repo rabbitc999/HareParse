@@ -30,15 +30,10 @@ An action may be written as `{ ... }`, or written at the end of the line without
 | `%space "whitespace"` | Which whitespace to skip before taking a token (default `"\b"` = all whitespace; `%space ""` = skip none). `\b` written in `%token` is a wildcard for "one whitespace character", while written in `%space` it stands for all whitespace |
 | `%start name` | The start non-terminal (defaulting to the left-hand side of the first rule) |
 | `%example "text"` | The example input used when generating documentation; at most once; supports string escapes such as `\\`, `\"`, `\n`, `\t`, while `\0` is rejected because it cannot be passed through the command line. The `RESULT.md` of the eight code backends uses it in the command-line and API examples; when undeclared, it displays `<符合文法的语言>` |
-| `%mode ll1 \| ll0 \| llk \| lr0 \| slr \| slrk \| lalr \| lalrk \| lr1 \| lrk \| ielr \| glr \| earley \| cyk \| dd \| lex` | The generation mode; when it disagrees with the command-line `--mode`, the command line wins, and the default is `ielr`. `earley` / `cyk` support C++17, Python, C# and Rust artifacts; for a description of each mode see [Generation Modes and Runtimes](../12-modes.md) |
 | `%lookahead N` (or written into the mode name `LL(2)`; command line `--lookahead N`) | The lookahead length k, 0..INT_MAX, default 2; it is meaningful only for `lrk` / `lalrk` / `slrk` / `llk` / `ll0` (writing it with any other mode is a direct error). For N = 1 these are equivalent to `lr1` / `lalr` / `slr` / `ll1` respectively. **There is no policy limit**, but a large k makes `FIRST_k` / `FOLLOW_k` and the number of columns grow exponentially (when the column encoding does not fit in 64 bits, generation reports an error and gives the bound for this grammar) |
 | `%teach` | Turns on [teaching mode](../12-modes.md#教学模式教学提示与教学对照); equivalent to the command-line `--teach` (`--no-teach` overrides it in the opposite direction); default **off** |
 | `%mermaid` | Generates the [Mermaid state machine diagrams](../12-modes.md#状态机图示mermaid); equivalent to the command-line `--mermaid` (`--no-mermaid` overrides it in the opposite direction); default **off**; independent of `%teach` |
-| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | The artifact language; when it disagrees with the command-line `--lang`, the command line wins, and when both are absent `cpp17` is used. `gram` generates no code: it only exports the original grammar file + the analysis report, see [`13-languages-and-products.md`](../13-languages-and-products.md#文法导出--lang-gram) |
 | `%class NAME` | The parser class name of the Python artifacts (equivalent to `--class`, the command line takes precedence; default `Parser`); NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a Python keyword; valid only for `--lang python`, and pairing it with C / C++17 is an error |
-| `%package NAME` | C#: `namespace NAME;` / Rust: the crate name (`package.name` of `Cargo.toml`) / Go: the module path (the `module` of `go.mod`, `::` normalized to `/`); NAME is a segmented identifier (joined by `.` or `::`, e.g. `MyApp.Compiler`); valid only for `--lang csharp` / `--lang rust` / `--lang go`, and under other target languages it notes and ignores it |
-| `%import NAME` | C#: `using NAME;` / Rust: `use NAME;` / Go: `import ( … )` (`::` normalized to `/`, packages that duplicate the standard library are skipped); repeatable, and the last segment may be `*` (e.g. `System.Collections.*`); valid only for csharp / rust / go, and under other target languages it notes and ignores it |
-| `%class_body` … `%endbody` | A section marker: each of the two markers occupies its own line, and the body between them is inserted **verbatim** into the parser class / implementation (C#: auxiliary methods / fields / inner classes; Rust: things inside `impl Parser { … }`; Go: pasted as a set of `func (p *Parser) …` methods); valid only for csharp / rust / go |
 | `%naming_style legacy\|snake_case` | Selects the naming style for C99 and C++17 artifacts. Defaults to `legacy`. Declare it once. An explicit `--naming-style` takes precedence. |
 | `%namespace NAME` | The namespace name and file-name prefix of the C++17 artifacts (equivalent to `--namespace`, the command line takes precedence; when absent = namespace `Parser` and unprefixed file names); NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a C++ keyword; valid only for `--lang cpp17`, and pairing it with `--lang c` is an error |
 
@@ -77,11 +72,10 @@ An action may be written as `{ ... }`, or written at the end of the line without
 | `%expect N` | Allows N unresolved shift/reduce conflicts to be kept |
 | `%token regex NAME "regex"` | Defines a token with a regex (C uses DFA or the shared ordered runtime; C++ selects `std` / `dfa` / `vm`, with shared execution for Unicode; other targets use native libraries. See the [compatibility report](../20-regex-compatibility.md)) |
 | `%identifier "regex"` | Declares the identifier regex and generates the identifier-recognition and keyword-lookup interface |
-| `%commit [type] "pattern"` / `%commit skip "pattern"` | Collects text that is "recognized but does not enter the grammar layer" into a container (elements `{line, type, text}`); when the type is omitted it is `default`, and `skip` means discard on match. Patterns are compiled as regexes and share the same longest-match order as `%token` (equal lengths by declaration order); see [`%commit`](#commit-collecting-text-that-is-recognized-but-does-not-enter-the-grammar-layer). **All six profiles support it** (C99 / C++17 / Python / C# / Rust / Go); for each profile's container type and ownership see [`08-generated-code.md`](../08-generated-code.md) |
+| `%commit [type] "pattern"` / `%commit skip "pattern"` | Collects text that is "recognized but does not enter the grammar layer" into a container (elements `{line, type, text}`); when the type is omitted it is `default`, and `skip` means discard on match. Patterns are compiled as regexes and share the same longest-match order as `%token` (equal lengths by declaration order); see [`%commit`](#commit-collecting-text-that-is-recognized-but-does-not-enter-the-grammar-layer). **All six profiles support it** (C99 / C++17 / Python / Rust); for each profile's container type and ownership see [`08-generated-code.md`](../08-generated-code.md) |
 | `%trivia keep "pattern"` | Retains the matched comment text and source position while skipping it for parsing |
 | `%trivia "pattern"` | Discard on match: it enters neither the container nor the grammar layer. Completely equivalent to `%commit skip "pattern"` (the two spellings generate byte-for-byte identical lexical tables); using `%trivia` to express trivia is recommended; ordering and conflict rules are the same as `%commit` |
 | `%copy [file\|dir] path` | Copies the library files / directories under the grammar directory into the artifact directory; default `file`, and the copied `.c`/`.h` enter `Makefile` / `CMakeLists.txt` |
-| `%cpp_only` | Declares "this grammar can only generate C++17 artifacts": pairing it with `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go` (or writing those in `%lang`) is a direct error; see [Grammars That Can Only Produce C++17](../13-languages-and-products.md#只能出-c17-的文法cpp_only) |
 
 ### Maintaining a Literal Alias Table with CSV
 
@@ -165,8 +159,7 @@ line number where the fragment starts, and `text` is the original text (includin
 shares the same longest-match order with `%token` / the built-in comment rules: **longest match first, equal lengths by declaration
 order**; the same pattern cannot be both a token and a `%commit` / `%trivia`.
 
-How each language's artifact obtains the container (**all six profiles support this**: C99 / C++17 / Python / C# / Rust / Go;
-here are C++17 and Python as two examples; Rust is `engine.commits()`, Go is `engine.Commits()`; for each profile's container and ownership details see
+How each language's artifact obtains the container (**all six profiles support this**: C99 / C++17 / Python / Rust;
 [`07-codegen.md`](../07-codegen.md) §13, and for the position-info API see
 [`08-generated-code.md`](../08-generated-code.md) §1.5):
 
@@ -183,7 +176,6 @@ for entry in engine.commits:      # ParserCommit(line, type, text)
 ```
 
 `example/lexer/commit_demo.gram` puts the four forms together; the outputs generated by the six profiles (C / C++17 / Python /
-C# / Rust / Go) are byte-identical (C# and Rust use
 CRLF line endings on Windows).
 
 **For "discard on match" use `%trivia`**: `%commit skip "<pattern>"` and
@@ -249,9 +241,6 @@ refer to a struct defined in the user code):
 `%value_type` and `%union` cannot be written at the same time (both define `ParserValue_T`, a generation-time error);
 when `%value_type` is written, the user code must not define `ParserValue_T` again.
 
-For a comparison of the semantic value types of each profile's artifacts (C# must use the target language's own type name) see
-[`13-languages-and-products.md`](../13-languages-and-products.md): for C#, when nothing is written it
-is `object`; `%union` generates a class with member fields in C#
 (members are written in each language's field syntax, and sections are still separated by `;`).
 
 ### `%code ... %endcode` Code Blocks
@@ -744,15 +733,3 @@ A few conventions:
 `example/lexer/token_dict_kw.csv.csv` / `example/lexer/token_dict_num.csv.csv` and are appended with a single directive.
 It is a `%tree` grammar (columns `c,cpp17`); for details see [Maintaining a Literal Alias Table with CSV](#maintaining-a-literal-alias-table-with-csv) above.
 
-## Writing a grammar for Lepus
-
-Specify `%lang lepus` in the grammar or pass `--lang lepus` on the command line.
-
-```sh
-HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir out/lepus
-lepus run out/lepus/parser.lep
-```
-
-Write semantic actions and user code sections in Lepus. Use `$$` for the result and `$n` for a one-based right-hand-side value. The default semantic type is `float64`. Use `%value_type` to choose another Lepus type. `%trivia keep` preserves comment text and offsets. Use `%postlex` to process individual tokens or `%posttokens include "token_filter.lep"` to transform the whole sequence before parsing.
-
-See the [mode matrix](14-language-mode-support.md), the [generated API](08-generated-code.md#generated-lepus-api), and the [Lepus backend reference](../23-lepus-backend.md).

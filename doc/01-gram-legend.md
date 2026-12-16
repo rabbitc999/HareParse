@@ -27,7 +27,7 @@
 >
 > 全书二十六章：先讲这东西在干嘛，再讲为什么做，然后讲哪里失败、怎么减负、怎么协作、最后学到什么；后半部分继续记录增量解析、严格 C-- 五次实验、Java/JS 窄后端、图表模式收口，以及 Lepus 的 C++ 胶水、正文宏、事件中断与 Qt GUI 迁移；第二十二章把 MetroLang、RustView 挂上地图，第二十三章续写 Lepus 的非空引用、后置泛型与整库迁移，第二十四章收口 Lepus 1.0 的名字、引用与迭代流水线，第二十五章记录 1.1 的多数据库和外置库三后端验收。
 >
-> **口径说明**：当前是六个完整后端 + Java / JS 两个窄后端、十六种模式；第二～十一章及部分后续章节保留开发当时的数字和尝试。生成目标、模板数与样例数以当前源码和支持矩阵为准。
+> **口径说明**：当前是 C99 / C++17 / Rust / Python 四个代码生成目标加 report 报告档、十六种模式；第二～十一章及部分后续章节保留开发当时的数字和尝试。生成目标、模板数与样例数以当前源码和支持矩阵为准。
 > Lepus 的源码语法已有独立的[EBNF 语法参考](https://github.com/rabbitc999/Lepus/blob/master/doc/14-grammar-ebnf.md)；故事中出现的旧 API 与试验方案均按当时阶段阅读。
 
 > 各语言并非都支持十六种模式；当前支持矩阵、导出限制与增量 API 边界见 [14](14-language-mode-support.md)。
@@ -168,7 +168,7 @@ Star 数：3。其中两个是他自己点的。
 > **说人话旁白：**  
 > 中间表示就是“先把程序翻译成一种通用便签”。四元式像一条条 `x = y + z` 的便签。SSA 是“每个变量只赋值一次”的形式。寄存器分配是“把变量塞进 CPU 的小格子”。这些听起来很高级，但不一定划算。
 
-于是仓库里多了一个 `library/transfer`：五块合成一个库（`irbridge` / `core` / `dataflow` / `ssa` / `regalloc`），一个命令行 `t1t`，一条端到端流水线。后来又长出 `typebuild`（类型树、泛型、接口、运算符重载）与 `astbuild`（AST 标注 + 降级）——**这两个子库后来也删了**：四元式优化引擎留着用，扁平化那条路不要。
+于是仓库里多了一个 `原 C++ 四元式库（已删除）`：五块合成一个库（`irbridge` / `core` / `dataflow` / `ssa` / `regalloc`），一个命令行 `t1t`，一条端到端流水线。后来又长出 `typebuild`（类型树、泛型、接口、运算符重载）与 `astbuild`（AST 标注 + 降级）——**这两个子库后来也删了**：四元式优化引擎留着用，扁平化那条路不要。
 
 那一夜，他是这么过的：
 
@@ -194,7 +194,7 @@ t1t transfer: Read of uninitialized variable: t10
 
 于是他做了两件事。
 
-第一件，把这条线**收住**：`library/transfer` 保留当研究、教学与实验用，不再是主线；复盘就是上面这段经历。
+第一件，把这条线**收住**：`原 C++ 四元式库（已删除）` 保留当研究、教学与实验用，不再是主线；复盘就是上面这段经历。
 
 第二件，**换路线**：新开一个 `project/pl0-super`——**不建中间表示**。文法归约时就把“简化代码”建进池子，只做四趟能一句话说清、能量出次数的化简（常量折叠 / 代数化简 / 死分支 / 窥孔），然后直接发栈式目标机汇编，用自带的解释器跑出结果：
 
@@ -574,9 +574,9 @@ $O(n\log n)$，并且不占用递归调用栈。
 
 最后一件是糖糖一直想做、也一直没敢做的：**让产物自己带虚拟机**。
 
-他一直记得第一章那个说法——「产物自包含」。但那是“不依赖生成器”，产物仍然要 `stackvm` 那个进程去跑 `.quad`。于是他拿 `library/template` 写了个生成器（现在是 `lepus/lepus-emit`）：
+他一直记得第一章那个说法——「产物自包含」。但那是“不依赖生成器”，产物仍然要 `stackvm` 那个进程去跑 `.quad`。于是他拿 `原 C++ 模板引擎（已删除）` 写了个生成器（现在是 `lepus/lepus-emit`）：
 
-> 用模板把四元式、数据区字节、布局表**模板化成 C++ 常量**，再把 `library/stackvm` 与 `library/big_number` 的**源码整段内嵌**进同一个文件。`g++ -std=c++17 -O2` 一编——出来就是一个**独立可执行文件**：没有 `.quad`、没有 `.data`、不依赖本仓库、只 `#include` 标准库。
+> 用模板把四元式、数据区字节、布局表**模板化成 C++ 常量**，再把 `原 C++ 栈机（已删除）` 与 `原 C++ 大数库（已删除）` 的**源码整段内嵌**进同一个文件。`g++ -std=c++17 -O2` 一编——出来就是一个**独立可执行文件**：没有 `.quad`、没有 `.data`、不依赖本仓库、只 `#include` 标准库。
 
 一条命令走完：
 
@@ -876,13 +876,13 @@ Rust 后端稳定之后，糖糖开始把 `library/` 下的几个 C++ 库往 Rus
 
 | C++ 版 | Rust 版 | 说明 |
 | --- | --- | --- |
-| `library/transfer` | `library/transfer-rust` | 四元式后端：两版共同覆盖 MIPS / 8086 / ARM → 模拟执行；Rust 版是独立零依赖 crate `quad_transfer`；26 份 Rust 示例 23 通过 / 0 失败 / 3 跳过 |
-| `library/preprocess` | `library/preprocess-rust` | 通用预处理器：`#` / `%` 指令、条件编译、include / import；独立 crate `preprocess`，零依赖；56 组 CLI 参数的产物 / stdout / stderr / 退出码与 C++ 版逐字节一致 |
-| `library/json` | `library/json-rust` | JSON 库：解析 / 序列化 / 路径查询 / 模型投射；独立 crate `json`，只用标准库、零依赖；91 条语料 + 25 条命令，与 C++ 版实质差异 0 |
+| `原 C++ 四元式库（已删除）` | `library/transfer` | 四元式后端：两版共同覆盖 MIPS / 8086 / ARM → 模拟执行；Rust 版是独立零依赖 crate `quad_transfer`；26 份 Rust 示例 23 通过 / 0 失败 / 3 跳过 |
+| `原 C++ 预处理器（已删除）` | `library/preprocess` | 通用预处理器：`#` / `%` 指令、条件编译、include / import；独立 crate `preprocess`，零依赖；56 组 CLI 参数的产物 / stdout / stderr / 退出码与 C++ 版逐字节一致 |
+| `原 C++ JSON 库（已删除）` | `library/json` | JSON 库：解析 / 序列化 / 路径查询 / 模型投射；独立 crate `json`，只用标准库、零依赖；91 条语料 + 25 条命令，与 C++ 版实质差异 0 |
 
 搬的过程不是「把 C++ 逐行翻译成 Rust」，而是「**用 Rust 的库函数重新实现一遍**」。
 
-比如 `preprocess-rust` 里的字节下标。C++ 版用 `std::string_view`，下标是 `size_t`；Rust 版用 `&[u8]`，下标是 `usize`。看起来一样，但 C++ 的 `string_view` 可以指向任意内存，Rust 的 `&[u8]` 有生命周期。于是糖糖在 Rust 版里加了一层「按字节工作的下标约定」，写进了技术报告：
+比如 `preprocess` 里的字节下标。C++ 版用 `std::string_view`，下标是 `size_t`；Rust 版用 `&[u8]`，下标是 `usize`。看起来一样，但 C++ 的 `string_view` 可以指向任意内存，Rust 的 `&[u8]` 有生命周期。于是糖糖在 Rust 版里加了一层「按字节工作的下标约定」，写进了技术报告：
 
 ```rust
 // C++ 版：string_view 可以直接切
@@ -892,7 +892,7 @@ std::string_view token = text.substr(pos, len);
 let token = &text[pos..pos + len];
 ```
 
-又比如 `json-rust` 里的模型投射。C++ 版用模板特化，Rust 版用 trait：
+又比如 `json` 里的模型投射。C++ 版用模板特化，Rust 版用 trait：
 
 ```rust
 // C++ 版：模板特化
@@ -904,7 +904,7 @@ impl JsonModel for MyStruct { /* ... */ }
 
 「你为什么不直接用 `serde`？」屏幕另一头问。
 
-「因为 `serde` 是第三方依赖。」他敲了一行，「这个库的定位是『只用标准库、零依赖』，和 `json-rust` 的 README 写的一样。」
+「因为 `serde` 是第三方依赖。」他敲了一行，「这个库的定位是『只用标准库、零依赖』，和 `json` 的 README 写的一样。」
 
 「那 Rust 后端为什么用 `regex` crate？」
 
@@ -941,7 +941,7 @@ C++ 异常 → Rust panic       生成器不开异常，Rust 版也不 panic，�
 - 词法用 `regex` crate，不再背 DFA 表；
 - 错误处理用 `Result<T, E>`，不再用 `bool` + 出参；
 - 语义值按值拷贝，`%destructor` 被生成期拒绝，生命周期交给 `Drop`；
-- 三个库（`transfer-rust` / `preprocess-rust` / `json-rust`）全部零依赖，只用标准库。
+- 三个库（`transfer` / `preprocess` / `json`）全部零依赖，只用标准库。
 
 后续开发继续沿用同一条验收原则：先生成，再用目标工具链编译，最后运行并比较期望输出。
 
@@ -1642,7 +1642,7 @@ Lepus 后来又长了两段：一是 `std::event` 的**事件回调 / 中断 / �
 事件源，GUI 与小车模拟器都接到这条线上；二是窗口层支持 **WinAPI / Qt** 两种后端，
 `libmcguiqt.so` 只传定宽整数和 UTF-8 字符串，`gui::bindEvents(EventHandle)` 把 Qt 事件
 登记成中断源，小车模拟器 `car_sim` 用同一份仿真逻辑配 WinAPI / Qt 两个后端（`USE_GUI_QT`）。
-交付方式也收口了：`lepus/stackvm` 与 `library/stackvm` 正式分叉、各自迭代，Lepus 侧版本写进
+交付方式也收口了：`lepus/stackvm` 与 `原 C++ 栈机（已删除）` 正式分叉、各自迭代，Lepus 侧版本写进
 `lepus/VERSION`（当前版本 `1.2.0`，语言兼容基线 `1.0.0`），破坏性变更记 `lepus/CHANGELOG.md`，
 关键字、`match` / `Result` / `?` / `loop` 的拼写、接口名、生命周期与 `.svmb` v4 布局都算
 冻结契约；通用验收入口为 `sh ci/run.sh`；逐库三后端和 Windows 桌面验证另有专项脚本。
@@ -1676,13 +1676,13 @@ diff -r tmp/base tmp/after                             # 改口径前后：该�
 - **再说一次：真的比编的多。** 命令、指令、生成模式、产物名和验证结果都能在仓库里复查；这套代码没有经过外部评审。编的只有叙事外壳与对话，主人公「糖糖」是叙事设定，与作者笔名同名。
 - **作者糖糖是业余写作，没有指导老师。** 这篇只是写着玩，和任何导师、老师、课题组、课程、机构都没有关系。
 - **业余时间写代码。** 看到南京大学编译原理课程的 C— 实验文档时，心里很欣慰——原来地图外面不止一个人。
-- 文中命令按各档支持范围可用：`--lang {c,cpp17,python,csharp,rust,go,java,js,gram}`、`--mode {ll0,ll1,llk,lr0,slr,lalr,lr1,ielr,lrk,lalrk,slrk,glr,earley,cyk,dd,lex}`；Java / JS 当前只接 DD、Earley 与 CYK。
+- 文中命令按各档支持范围可用：`--lang {c,cpp17,cpp,python,rust,report}`、`--mode {ll0,ll1,llk,lr0,slr,lalr,lr1,ielr,lrk,lalrk,slrk,glr,earley,cyk,dd,lex}`；历史段落中的其他语言后端已移除。
 - 六个完整后端、两个 DD/Earley/CYK 窄后端和一个导出档的细节，见 [代码生成](07-codegen.md)、[产物 API](08-generated-code.md) 与 [支持矩阵](14-language-mode-support.md)。
 - 开发与交接经验现在只维护在根目录 `AGENTS.md`；独立会话记忆目录已经删除，避免旧快照重新污染当前口径。
 - Lepus 自己那半张地图有一套统一验收：仓库根目录跑 `sh ci/run.sh`（或 `--skip-vm-tests` 跑快档），
   事件 / 中断 / 定时器看 `lepus/example/samples/interrupt*.mgl`，Qt GUI 看
   `python lepus/gui/test_qt.py`、`python lepus/car_sim/test_car_qt.py`。
-- 想照着第一章的剧情自己爽一遍：`example/pl0/pl0.gram` + `--lang gram`，两分钟。
+- 想照着第一章的剧情自己爽一遍：`example/pl0/pl0.gram` + `--lang report`，两分钟。
 - 想照着第八章的剧情自己挖矿一遍：`sh lepus/lepus-emit/build-target.sh lepus/example/samples/containers.mgl`，然后祈祷不要遇到苦力怕。
 - 想照着第十二章的剧情自己换库函数一遍：`HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_rs --lang rust`，然后打开 `src/parser.rs`，看看里面的 `Result` 和 `regex`——那才是 Rust 该有的样子。
 - 想看看南大的 C— 实验长什么样：翻到附录 A，从 Tokens 读到 Expressions。你会发现，那张地图上，不止你一个人。

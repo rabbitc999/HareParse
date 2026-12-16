@@ -1,6 +1,6 @@
 # 示例
 
-> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `t1t check` 读取；下面的历史命令仅说明原实验格式。
+> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `check` 子命令读取。
 
 
 | 文件 | 用途 |
@@ -13,14 +13,9 @@
 
 ## 跑一遍
 
-```text
-make -C library/transfer/regalloc                 # 构建 build/regalloc/regalloc
-build/regalloc/regalloc --regs=4 library/transfer/regalloc/examples/pressure.ra
-build/regalloc/regalloc --regs=2 library/transfer/regalloc/examples/pressure.ra
-build/regalloc/regalloc --algorithm=linear --regs=3 library/transfer/regalloc/examples/loop.ra
-build/regalloc/regalloc --regs=2 library/transfer/regalloc/examples/copy.ra
-build/regalloc/regalloc --regs=3 library/transfer/regalloc/examples/redef.ra
-build/regalloc/regalloc --regs=4 library/transfer/regalloc/examples/call.ra
+```sh
+cargo test --manifest-path project/lab_report_nju/source/backend/Cargo.toml
+cargo run --quiet --manifest-path project/lab_report_nju/source/backend/Cargo.toml -- check
 ```
 
 输出分三段：分配结果（虚拟 → 物理 / 溢出）、重写后的程序、指标

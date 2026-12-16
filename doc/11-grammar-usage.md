@@ -32,16 +32,12 @@ initializer := assignment_expression        { $$ = $1; }
 | `%token NAME "a\|b"` | 固定字符串 Token；字符串里只有 `\|` 有特殊含义（分隔候选，`\\\|` 为普通竖线） |
 | `%space "空白字符集"` | 取 Token 前跳过哪些空白（缺省 `"\b"` = 全部空白；`%space ""` = 一个都不跳过）。`\b` 写在 `%token` 里是「一个空白字符」的通配，写在 `%space` 里代表全部空白 |
 | `%start name` | 起始非终结符（缺省取第一条规则的左部） |
-| `%example "文本"` | 生成文档所用的示例输入；最多一次，支持 `\\`、`\"`、`\n`、`\t` 等字符串转义，`\0` 因无法通过命令行传递而拒绝。八种代码后端的 `RESULT.md` 会在命令行与 API 示例中使用它；没写时显示 `<符合文法的语言>` |
-| `%mode ll1 \| ll0 \| llk \| lr0 \| slr \| slrk \| lalr \| lalrk \| lr1 \| lrk \| ielr \| glr \| earley \| cyk \| dd \| lex` | 生成模式；与命令行 `--mode` 不一致时以命令行为准，缺省 `ielr`。`earley` / `cyk` 支持 C++17、Python、C#、Rust 产物；各模式说明见[生成模式与运行时](12-modes.md) |
+| `%example "文本"` | 生成文档所用的示例输入；最多一次，支持 `\\`、`\"`、`\n`、`\t` 等字符串转义，`\0` 因无法通过命令行传递而拒绝。四种代码后端的 `RESULT.md` 会在命令行与 API 示例中使用它；没写时显示 `<符合文法的语言>` |
+| `%lang c \| cpp17 \| python \| rust \| report` | 产物语言；命令行 `--lang` 优先，缺省 `cpp17`；`cpp` 是 `cpp17` 的简写；`report` 只导出分析报告 |
 | `%lookahead N`（或写进模式名 `LL(2)`；命令行 `--lookahead N`） | 展望符长度 k，取 0..INT_MAX、缺省 2；只对 `lrk` / `lalrk` / `slrk` / `llk` / `ll0` 有意义（别的模式写了直接报错）。N = 1 时分别等价于 `lr1` / `lalr` / `slr` / `ll1`。**没有策略上限**，但 k 一大 `FIRST_k` / `FOLLOW_k` 与列数就指数级膨胀（列编码放不进 64 位时生成期会报错并给出本文法上限） |
 | `%teach` | 打开[教学模式](12-modes.md#教学模式教学提示与教学对照)；等价于命令行 `--teach`（`--no-teach` 可反向覆盖），缺省**关闭** |
 | `%mermaid` | 生成 [Mermaid 状态机图](12-modes.md#状态机图示mermaid)；等价于命令行 `--mermaid`（`--no-mermaid` 可反向覆盖），缺省**关闭**；与 `%teach` 相互独立 |
-| `%lang c \| cpp17 \| python \| csharp \| rust \| go \| gram` | 产物语言；与命令行 `--lang` 不一致时以命令行为准，都缺省时取 `cpp17`。`gram` 不生成代码：只导出文法原文件 + 分析报告，见 [`13-languages-and-products.md`](13-languages-and-products.md#文法导出--lang-gram) |
 | `%class NAME` | Python 产物的解析器类名（等价于 `--class`，命令行优先；缺省 `Parser`）；NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 Python 关键字；只对 `--lang python` 有效，配 C / C++17 会报错 |
-| `%package NAME` | C# 的 `namespace NAME;` / Rust 的 crate 名（`Cargo.toml` 的 `package.name`）/ Go 的 module path（`go.mod` 的 `module`，`::` 归一成 `/`）；NAME 取分段标识符（`.` 或 `::` 连接，例如 `MyApp.Compiler`）；只对 `--lang csharp` / `--lang rust` / `--lang go` 有效，别的目标语言下提示一句并忽略 |
-| `%import NAME` | C# 的 `using NAME;` / Rust 的 `use NAME;` / Go 的 `import ( … )`（`::` 归一成 `/`，与标准库重复的包跳过）；可重复，末段可以是 `*`（如 `System.Collections.*`）；只对 csharp / rust / go 有效，别的目标语言下提示一句并忽略 |
-| `%class_body` … `%endbody` | 段标记：两个标记各自单独成行，之间的正文**原样**插进解析器类 / 实现内部（C# 放辅助方法 / 字段 / 内部类，Rust 放 `impl Parser { … }` 里的东西，Go 贴成一组 `func (p *Parser) …` 方法）；只对 csharp / rust / go 有效 |
 | `%namespace NAME` | C++17 产物的命名空间名与文件名前缀（等价于 `--namespace`，命令行优先；缺省不传 = 命名空间 `Parser`、文件名不带前缀）；NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 C++ 关键字；只对 `--lang cpp17` 有效，配 `--lang c` 会报错 |
 
 ### 语义值、类型绑定与清理
@@ -79,16 +75,15 @@ initializer := assignment_expression        { $$ = $1; }
 | `%expect N` | 允许保留 N 个未消解的移进/归约冲突 |
 | `%token regex NAME "正则"` | 用正则定义 Token（C 使用 DFA 或共享有序运行时；C++ 支持 `std` / `dfa` / `vm`，Unicode 规则使用共享运行时；其他目标使用原生库。逐规则选择见 [兼容性报告](20-regex-compatibility.md)） |
 | `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%lexer std\|dfa\|vm` | 统一词法引擎（推荐）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Go），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Go 写 `vm` 时静默忽略。不支持该指令的目标语言声明 DFA 也不受影响。 |
-| `%cpp_lexer std\|dfa\|vm` / `%rust_lexer std\|dfa` / `%go_lexer std\|dfa` | 旧的目标专属写法，仅为兼容保留；命令行 `--cpp-lexer` / `--rust-lexer` 优先。新文法统一写 `%lexer` 即可。详见 [正则资源预算](19-regex-runtime-budgets.md)。 |
+| `%lexer std\|dfa\|vm` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Python），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Python 写 `vm` 时静默回退 `std`。报告档与 C99 不使用该指令。 |
+| `--lexer std\|dfa\|vm` | 命令行覆盖 `%lexer`，是唯一的词法引擎入口；`vm` 只对 C++17 有效，Rust / Python 回退 `std`。 |
 | `%identifier "正则"` | 声明标识符正则，生成标识符识别与关键字查表接口 |
-| `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**六档都支持**（C99 / C++17 / Python / C# / Rust / Go），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |
+| `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**四档都支持**（C99 / C++17 / Python / Rust），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |
 | `%trivia keep "模式"` | 保留注释匹配的完整原文和输入位置，语法分析仍跳过它 |
 | `%trivia "模式"` | 匹配即丢：不进容器、不进语法层。与 `%commit skip "模式"` 完全等价（两种写法生成的词法表逐字相同），推荐用 `%trivia` 表达 trivia；排序与冲突规则同 `%commit` |
 | `%copy [file\|dir] 路径` | 把文法目录下的库文件 / 目录拷进产物目录；缺省 `file`，拷进来的 `.c`/`.h` 会进 `Makefile` / `CMakeLists.txt` |
 | `%include "路径"` | 文件级包含：把被引文法文件的内容**内联**进来（也接受 `%include='路径'` 与单引号，必须单独成行）。相对路径按包含它的文件所在目录解析，支持递归与循环检测；`%code` / `%class_body` / `%epilogue` / `%main` 段内不展开。内联后报错行号指向拼接后的文本（含被引文件内容） |
 | `%build_files on\|off` | 是否导出工程构建文件（`Makefile` / `CMakeLists.txt`），等价命令行 `--build-files` / `--no-build-files`（命令行优先），只能声明一次 |
-| `%cpp_only` | 声明「这份文法只能生成 C++17 产物」：配 `--lang c` / `--lang python` / `--lang csharp` / `--lang rust` / `--lang go`（或 `%lang` 里写那几个）直接报错，见[只能出 C++17 的文法](13-languages-and-products.md#只能出-c17-的文法cpp_only) |
 
 ### 用 CSV 维护字面量别名表
 
@@ -174,8 +169,7 @@ program := NUMBER "+" NUMBER;
 `%token` / 内建注释规则共用同一份最长匹配顺序：**最长匹配优先，同长度按声明
 先后**；同一个模式不能既当 Token 又当 `%commit` / `%trivia`。
 
-各语言产物怎么取容器（**六档都支持**：C99 / C++17 / Python / C# / Rust / Go，
-这里给 C++17 与 Python 两个例子；Rust 是 `engine.commits()`、Go 是 `engine.Commits()`，各档的容器与所有权细节见
+各语言产物怎么取容器（**四档都支持**：C99 / C++17 / Python / Rust，
 [`07-codegen.md`](07-codegen.md) §13，位置信息 API 见
 [`08-generated-code.md`](08-generated-code.md) §1.5）：
 
@@ -191,8 +185,7 @@ for entry in engine.commits:      # ParserCommit(line, type, text)
     print(entry.line, entry.type, entry.text)
 ```
 
-`example/lexer/commit_demo.gram` 把四种写法放在一起，六档（C / C++17 / Python /
-C# / Rust / Go）生成的输出逐字一致（C# 与 Rust 在 Windows 上是
+`example/lexer/commit_demo.gram` 把四种写法放在一起，四档（C / C++17 / Python /
 CRLF 行尾）。
 
 **「匹配即丢」推荐写 `%trivia`**：`%commit skip "<模式>"` 与
@@ -257,9 +250,6 @@ CRLF 行尾）。
 `%value_type` 与 `%union` 不能同时写（都在定义 `ParserValue_T`，生成期报错）；
 写了 `%value_type` 时用户代码里也不能再定义 `ParserValue_T`。
 
-各档产物的语义值类型对照（C# 要写目标语言自己的类型名）见
-[`13-languages-and-products.md`](13-languages-and-products.md)：C# 都没写时
-是 `object`；`%union` 在 C# 生成带成员字段的类
 （成员按各语言的字段写法写，段与段之间照旧用 `;` 分隔）。
 
 ### `%code ... %endcode` 代码块
@@ -753,15 +743,3 @@ example/calculator/calc.gram:10:28: error: 'NoSuchGlobal' undeclared (first use 
 `example/lexer/token_dict_kw.csv.csv` / `example/lexer/token_dict_num.csv.csv` 里，一条指令追加进来。
 它是 `%tree` 文法（列 `c,cpp17`），细节见上文[用 CSV 维护字面量别名表](#用-csv-维护字面量别名表)。
 
-## 为 Lepus 编写文法
-
-在文法里写 `%lang lepus`，或在生成命令上指定 `--lang lepus`。例如：
-
-```sh
-HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir out/lepus
-lepus run out/lepus/parser.lep
-```
-
-语义动作以及 `%code`、`%main`、`%epilogue` 使用 Lepus 语法。`$$` 表示结果，`$n` 表示从 1 起的右部语义值。默认语义值类型为 `float64`，可用 `%value_type` 指定 Lepus 类型。`%trivia keep` 保留注释原文和位置。`%postlex` 逐 Token 处理，`%posttokens include "token_filter.lep"` 在语法分析前处理整批 Token。纯词法模式可通过 `Parser::tokenize` 读取 Token。
-
-参见[模式支持矩阵](14-language-mode-support.md)、[生成 API](08-generated-code.md#lepus-生成产物与-api)和[Lepus 后端手册](23-lepus-backend.md)。

@@ -106,7 +106,7 @@ s := NUM ;
 
 const G_DFA: &str = "\
 %mode slr
-%cpp_lexer dfa
+%lexer dfa
 %token NUM \"1\"
 %token regex NAME \"[A-Za-z_][A-Za-z0-9_]*\"
 %identifier \"[A-Za-z][A-Za-z0-9]*\"
@@ -202,7 +202,7 @@ impl CppCase {
         request.lex_spec = Some(&self.lex_spec);
         request.user_code = config.user_code.clone();
         request.cpp_namespace = config.cpp_namespace.clone();
-        request.cpp_lexer = config.cpp_lexer.clone();
+        request.lexer = config.lexer.clone();
         request.snake_case = config.snake_case;
         request.value_type = config.value_type.as_deref();
         if config.has_union {

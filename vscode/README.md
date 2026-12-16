@@ -8,13 +8,10 @@
 **语言服务器内嵌在编译器里**：插件不再单独去找一个 `lsp-server`，而是用
 `HareParse lsp --stdio` 起服务、`HareParse lsp --check FILE` 做校验；发布包
 自带 `bin/HareParse[.exe]`（打包时由 `tools/embed-compiler.js` 拷进来），
-装上就能用，不需要仓库、也不需要另装编译器。**Lepus（`.lep`）与 MetroLang
-（`.metro` / `.m`）的支持都已经搬走**，见
-[Lepus 插件](https://github.com/rabbitc999/Lepus/tree/master/vscode)（那边的语言服务器
-同样是编译器本体 `lepus lsp`）；本插件只声明 HareParse 文法文件一种后缀。
+装上就能用，不需要仓库、也不需要另装编译器。本插件只声明 HareParse 文法文件一种后缀。
 
 生成菜单与 `hareparse.defaultMode` 支持全部 16 种模式，包括 `earley` / `cyk`；
-两种图表模式支持 C++17、Python、C#、Rust、Go、Java、JavaScript 目标产物。
+两种图表模式支持 C++17（`cpp17` / `cpp`）、Python 与 Rust 目标产物。
 菜单列出模式不代表每个语言都支持；完整组合与增量 API 见 [14 支持矩阵](https://github.com/rabbitc999/HareParse/blob/master/doc/14-language-mode-support.md)。
 
 **零依赖**：不需要 `npm install`（`package.json` 没有 `dependencies` / `devDependencies`），
@@ -22,8 +19,8 @@
 `npm run package` 只需要 Node 18+；只有 `npm run package:vsce` 会在缺少 `vsce` 时
 经 `npx` 现拉一份（要联网）。
 
-插件图标 `icon.png` 由 `python tools/make_icon.py` 生成（同一张图也导出成各尺寸 PNG
-与 Windows `.ico` 供仓库文档使用），改图标改那个脚本即可。
+插件图标 `icon.png` 与仓库文档用的各尺寸 PNG、Windows `.ico` 均为已提交资产，
+不再由生成脚本维护；替换图标时直接更新这些文件即可。
 
 ## 大文法与增量生成
 
@@ -70,8 +67,6 @@
 
 HareParse 文法文件没有独立的 `FoldingRangeProvider`：折叠标记全部写在
 `language-configuration.json` 里（`// #region` 一类），插件不再注册折叠能力。
-`.lep` 的宏块折叠在
-[Lepus 插件](https://github.com/rabbitc999/Lepus/tree/master/vscode) 里。
 
 想确认注册是否完整，跑一句自检（打包前也会自动跑）：
 
@@ -153,7 +148,7 @@ node vscode/test/p0.js
 
 ## 自动打包（.vsix）
 
-入口统一走 npm（与 Lepus 仓库一致），在 `vscode/` 里跑：
+入口统一走 npm，在 `vscode/` 里跑：
 
 ```text
 npm run package                    # 全套：内嵌编译器 → 清单自检 → 冒烟测试 → 打包
@@ -252,7 +247,7 @@ vscode/
 | `publisher` | `rabbitc999` | 发布者**标识**：必须是 ASCII，且与 marketplace 上的 publisher 账号一致。插件全名是 `<发布者>.<名字>`（本插件即 `rabbitc999.hareparse`）——换标识等于换身份，装过旧标识的要卸掉重装。 |
 | `author` | 小兔糖糖OvO `<rabbitc999@outlook.com>` | 详情页里显示的**作者**（人类可读名）。`publisher` 不收中文（vsce 会报 *Expected the identifier of a publisher, not its human-friendly name*），所以名字写在这里。 |
 | `license` | `MIT` | 许可见 插件自身的 `license` 字段。 |
-| `icon` | `icon.png` | 插件图标（魔术棒 + `C` + `Value`，由项目根的 `tools/make_icon.py` 生成）。 |
+| `icon` | `icon.png` | 插件图标（仓库内已提交的兔子图标）。 |
 
 发布：先在 marketplace 建好 `rabbitc999` 这个 publisher 并配好 PAT，然后 `npx @vscode/vsce publish`。
 

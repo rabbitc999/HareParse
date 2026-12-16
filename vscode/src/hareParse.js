@@ -180,7 +180,7 @@ function buildGenerateArgs(options) {
   if (options.cacheDir) args.push('--cache-dir', options.cacheDir);
   if (options.incremental === false) args.push('--no-incremental');
   if (options.rebuild) args.push('--rebuild');
-  if (options.cppLexer) args.push('--cpp-lexer', options.cppLexer);
+  if (options.lexer) args.push('--lexer', options.lexer);
   if (options.strictRegex) args.push('--strict-regex');
 
   // 2. 命名空间 / 前缀 / 类名。

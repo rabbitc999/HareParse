@@ -4,14 +4,12 @@
 
 HareParse generates a lexer, a parser and a buildable project from a single **grammar definition file** (文法文件), together
 with an analysis report. It targets language front ends, configuration formats and teaching examples:
-**nine target languages** and **sixteen analysis modes**, with incremental APIs for C++17 and Rust.
+**four target languages** (C99, C++17, Rust, Python) and **sixteen analysis modes**, with incremental APIs for C++17 and Rust.
 One grammar is both the syntax definition and the documentation — declarations such as `%token`,
 `%identifier` and `%trivia` *are* the lexical rules, and productions name keywords, blocks and
 commands instead of "extracting lexemes" with one large regular expression.
 
-![HareParse parser generator overview](tools/overview/HareParse-overview.png)
-
-[Open the scalable overview](tools/overview/HareParse-overview.svg) · [Full generator manual](doc/11-grammar-usage.md) · [Documentation index](doc/en/README.md)
+[Full generator manual](doc/11-grammar-usage.md) · [Documentation index](doc/en/README.md)
 
 > This is the English edition. The Chinese edition is the default and is the one maintained first —
 > see [中文 README](README.md). Where the two disagree, the Chinese one wins.
@@ -36,33 +34,16 @@ command-line option see the [usage manual](doc/11-grammar-usage.md).
 | Output | Coverage |
 | --- | --- |
 | C99 | 13 modes |
-| C++17, Python, C#, Rust, Go | 16 modes each |
-| Java, JavaScript/TypeScript | DD, Earley, CYK |
-| Lepus | All 16 modes |
-| `--lang gram` | Export the original grammar and the analysis report; covers all 16 modes |
+| C++17 (`cpp` / `cpp17`), Rust, Python | 16 modes each |
+| `--lang report` | Export only the analysis report; covers all 16 modes |
+
+C++17, Rust and Python share `--lexer std|dfa` (or `%lexer` in the grammar):
+`dfa` compiles the proven ASCII subset into generation-time tables so the output
+no longer depends on the native regex library; C++17 also supports `vm`.
 
 The sixteen modes include LL, LR, GLR, Earley, CYK, recursive-descent DD and `lex`, which emits the
 lexer only. The exact coverage, limits and the C++17 / Rust incremental APIs are governed by the
 [support matrix](doc/14-language-mode-support.md).
-
-## Generate Lepus code
-
-Use `--lang lepus` (or `%lang lepus` in the grammar) to generate a self-contained
-`parser.lep` and `RESULT.md` directly from a grammar definition file. Run or compile it with Lepus:
-
-```sh
-./build/bin/HareParse example/lepus/lepus_lr1.gram --lang lepus --mode ielr --out-dir build/examples/lepus-parser
-lepus run build/examples/lepus-parser/parser.lep
-# Enter 1+(2*3) to get 7
-lepus build build/examples/lepus-parser/parser.lep --out build/examples/lepus-parser/parser
-```
-
-Use `--mode "LL(2)"` or `--mode "LR(2)"` to set the lookahead width, and `--mode glr` to retain multiple successful derivations.
-The generated parser provides `Parser::runText`, `Parser::runTokens`, and syntax-tree results.
-Semantic actions and `%code` / `%main` / `%epilogue` sections must contain Lepus code.
-The default entry point reads one line from standard input; the default semantic value is `float64`.
-See the [Lepus backend reference](doc/23-lepus-backend.md) for APIs, directive limitations and
-regression commands, and [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram) for an LL(1) example.
 
 ## Implementation structure
 
@@ -72,7 +53,7 @@ regression commands, and [`lepus_ll1.gram`](example/lepus/lepus_ll1.gram) for an
 | [`templates/`](templates/) | Output templates per target language (inlined at build time via `include_str!`) |
 | [`example/`](example/) | Example grammars and expected output |
 | [`vscode/`](vscode/README.md) | Editor support for grammar files (highlighting, completion, diagnostics); the language server is the embedded `HareParse lsp` |
-| `library/` | General libraries alongside the generator (each with its own README); `library/transfer` lowers quadruples to target-machine code |
+| `library/` | Rust library crates alongside the generator plus LSP examples for grammar files; the original C++ libraries have been removed |
 
 For implementation details see the [architecture document](doc/03-architecture.md); for the trade-offs
 between modes and backends see the [support matrix](doc/14-language-mode-support.md).
@@ -94,7 +75,7 @@ is in [`src/lsp/`](src/lsp/); editor wiring is described in [`library/lsp/README
 
 The generator is a Rust project (`Cargo.toml` + `src/`, edition 2021) with no third-party
 crates: the template engine is built in at `src/template_engine.rs`, and the standalone crate
-with the same code lives in `library/template-rust`.
+with the same code lives in `library/template`.
 
 ```sh
 sh build.sh            # cargo build --release, then copy the binary to build/bin/HareParse(.exe)
@@ -138,21 +119,10 @@ are in [`AGENTS.md`](AGENTS.md); the license is in [`LICENSE`](LICENSE) (MIT).
 English pages live in [`doc/en/`](doc/en/README.md); the low-level specifications without an English
 edition are linked to the Chinese originals from that index.
 
-## Neighbouring projects (split out)
+## Rust libraries alongside
 
-The sections above cover this repository's main body, HareParse; the projects below sit alongside it
-and evolve independently — the front ends of several of them **are generated by HareParse** (they are
-both users and the best test cases). Overview diagrams for each project are in
-[`tools/overview/`](tools/overview/), maintained by the projects themselves.
-
-| Project | What it is | Entry point |
-| --- | --- | --- |
-| **Lepus** | A statically typed language with value semantics, explicit borrowing and moves, and lifetime checks. HareParse generates its C++17 front end from `example/lepus/lepus_lr1.gram`; the checked AST is compiled through LLVM. Its compiler also builds the new Lepus output target of HareParse | <https://github.com/rabbitc999/Lepus> |
-| **MetroLang** | Toolchain for a metro-network data language: compiler, templated decompiler, self-contained HTML/SVG maps, Dijkstra route queries and an interactive viewer; the front end is generated from `metrolang.gram` (169 keywords, one production each, 842 states · 0 conflicts) — **split into a standalone repository** | <https://github.com/rabbitc999/metro-lang> |
-| **RustView** | **Borrow-semantics visualisation** for a minimalist Rust pseudo-language (teaching): moves, borrows, conflicts and dangling references drawn as dependency-free SVG + HTML; the front end is generated from `rust_subset.gram`, with the 1.0 feature set frozen — **split into a standalone repository** | <https://github.com/rabbitc999/rust-view> |
-
-General libraries alongside the generator — [`library/allocator`](library/allocator/README.md) (C99
-pools and container adapters for the `Memory` namespace), [`library/transfer`](library/transfer/README.md)
-(quadruples → basic blocks / CFG / target machine), [`library/preprocess`](library/preprocess/README.md),
-[`library/template`](library/template/README.md), [`library/json`](library/json/README.md),
-[`library/toml`](library/toml/README.md) and others — each have their own README.
+Rust libraries alongside the generator — `library/big_number` (arbitrary-precision
+integers), `library/stackvm` (stack VM), `library/transfer` (quadruple backend),
+`library/json` (JSON parsing and model projection), `library/preprocess`
+(preprocessor) and `library/template` (template engine). The original C++ libraries
+were removed; each crate builds independently.

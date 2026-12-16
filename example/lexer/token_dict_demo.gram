@@ -20,7 +20,7 @@
  *   3. 第 2 列一律按**字面量**处理，绝不编译成正则 —— 要正则 Token 继续用
  *      `%token regex NAME "..."`。
  *
- * 与手写声明完全等价（`--lang gram` 导出的是原文件，展开在内存里做）：
+ * 与手写声明完全等价（展开在内存里做，报告档只导出分析报告）：
  *   %token A include "token_dict_kw.csv"
  *   %token <ival> NUM include "token_dict_num.csv"
  * 展开后就是：

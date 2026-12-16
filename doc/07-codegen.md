@@ -5,8 +5,6 @@
 ## 1. 产物是怎么拼出来的
 
 `Project::generateParserProject(ProjectRequest)` 决定产物清单，再按目标语言逐个调用
-`CodeGenC99` / `CodeGenCpp17` / `CodeGenPython` / `CodeGenCsharp` / `CodeGenRust` /
-`CodeGenGo` 生成完整后端内容；DD/Earley/CYK 专用的 Java、JS 则由 `CodeGenJava` /
 `CodeGenJs` 与共用的 `src/code_gen_narrow.rs` 生成，最后交给
 `Project::writeParserProject` 建目录写文件。
 `ProjectRequest` 把文法、词法、分析结果、优先级、`%code ... %endcode` 用户代码、
@@ -44,19 +42,16 @@ const std::vector<std::string> k_projectFiles = {
 
 ## 2. 模板内联
 
-产物里的每一段 C 代码、`Makefile`、`RESULT.md` 骨架都在 `templates/`
-（**共 384 份，全部 `.tmpl`**）：
+产物里的每一段代码、`Makefile`、`RESULT.md` 骨架都在 `templates/`
+（**共 299 份，全部 `.tmpl`**）：
 
-- **`.tmpl`** —— `library/template` 模板引擎的格式（`{{ 变量 }}` / `{% if %}` /
+- **`.tmpl`** —— 内置模板引擎（`src/template_engine.rs`；同源 crate 见
+  `library/template`）的格式（`{{ 变量 }}` / `{% if %}` /
   `{% for %}` / `{% include %}` / `{# 注释 #}` / `{% raw %}`），
   生成器调 `tmpl::renderValues()` 渲染（见 §3）。**没有变量的纯静态片段也用它**
-  （例如 `csharp_csproj.xml.tmpl`：目标框架号 `net8.0` 直接写在模板里，生成器只
   负责取出来，一个字都不改；但**文件头带 `{# … #}` 说明块的例外**——那种必须过一遍
   引擎，否则注释会原样漏进产物）。**全部走 `.tmpl`**：C99 的 `c99_*`（50）、
-  C++17 的 `cpp17_*`（68）、Python 的 `python_*`（51）、C# 的 `csharp_*`（49）、
-  Rust 的 `rust_*`（53）、Go 的 `go_*`（55）、Java 的 `java_*`（2）、JS 的
-  `js_*`（3）、共用片段 `code_gen_*`（3）、
-  构建脚本 8 份（`Makefile_*` 4 + `CMakeLists_*` 4）、`RESULT.md`（1）与
+  构建脚本、共用片段、`RESULT.md` 与
   21 份 `result_*.md` 片段与 20 份 `mermaid_*` 模板。
   - **`.template`** —— 占位符格式（模板里写 `__占位符__`，生成器用 `replaceAll` 填）。生成器仍支持它；
     仓库自带模板已经全部是 `.tmpl`。
@@ -141,7 +136,6 @@ C/C++ 代码不再以字符串字面量的形式写在 C++ 里：
 动作里只认普通 C 表达式与运算符，生成期不做类型检查；不在支持范围内的写法会在生成期报错，
 指向「请在 `%code ... %endcode` 里用 C 自己实现」。生成期校验的完整清单见
 [`05-grammar.md`](05-grammar.md) §5。
-
 
 **错误恢复**是运行时的第二层逻辑，和分析层解耦（见
 [`06-analysis.md` §2.11](06-analysis.md#211-error-列与-sync错误恢复在分析层的落点)）：
@@ -238,7 +232,6 @@ multiple definition。正例：`example/directives/epilogue_demo.gram`。
   谁先展开谁生效。
 - 没有 `%union` 时这些全都不生成：`value` 还是 `int32_t`，`parser_token.h` 一个
   字节都不变。
-
 
 ```c
 /* parser_user.h —— 用户代码在前：%union 可以引用这里定义的类型 */
@@ -458,10 +451,8 @@ C 的 `#line` 完全一致：
   `{{ main_file }}` / `{{ link_command }}` / `{{ lib_note }}` 就直接取到了值，
   不必再对渲染结果做字符串替换。
 
-  运行时/内存一节各档语言分开写（C++17 明确写「不支持自定义分配器」，C# 与 Go
   写「语义值靠 GC 回收、不支持 `%destructor`」）；
   `%mode ielr` 时额外渲染「IELR(1) 状态拆分」小节（状态数 + 拆分记录）。
-  C# 的 `RESULT.md` 不走这套（`generatorCsharpResultMd` 在 C++ 里拼）。
 - 演示程序 `main.c`：从标准输入读一行（到换行或 EOF）后开始解析；
   纯 `%tree` 文法的 demo 打印语法树，带语义动作的文法打印解析结果。写了
   `%main` 时这一整段被用户正文替换，入口行为由用户自己决定。
@@ -481,7 +472,6 @@ C++17 产物**不是**对 C 产物做文本改写，而是**另一套模板 + �
 `Project::generateParserProject` 按 `request.lang` 在 `generateCustomProject`（C99）与
 `generateCpp17Project`（C++17）之间分岔；两者共用「分析表 / 词法表 / 语义动作
 翻译」（`CodeGen::actionCases` 带一个 `cpp17` 开关，LL/LR 的动作代码形式只在少数
-地方不同），但**不共用模板**，也不做任何生成期文本改写。`--lang csharp`
 走同一层的另一个岔口（`generateCsharpProject`，词法模式是
 `generateLexCsharpProject`），见 §12。
 
@@ -568,14 +558,12 @@ Python 产物最直接的用途是**给文法做快速分析**：不用装编译
 
 它也是**给 AI / 脚本当接口**最合适的一档：编码代理（Codex / Claude Code 这类带终端的助手）用 `printf '...' | python3 main.py` 或 `python3 -c "import parser; ..."` 就能拿到解析结果，输出通常只有几行——不用把长日志或整份输入贴进上下文，也不必把文法、产物读进上下文。「改文法 → 重新生成 → 看结果」这个循环因此能在很小的上下文里转很多圈；而且任何有 `python3` 的沙箱（CI、容器、AI 执行环境）都能跑，不必先配 C 工具链。
 
-| 层 | C99（`--lang c`） | C++17（缺省） | Python（`--lang python`） | C#（`--lang csharp`） | Rust（`--lang rust`） | Go（`--lang go`） |
-| --- | --- | --- | --- | --- | --- | --- |
-| 后端 | `src/code_gen_c99.rs`（`CodeGenC99`） | `src/code_gen_cpp17.rs` | `src/code_gen_python.rs`（`CodeGenPython`） | `src/code_gen_csharp.rs`（`CodeGenCsharp`） | `src/code_gen_rust.rs`（`CodeGenRust`） | `src/code_gen_go.rs`（`CodeGenGo`） |
-| 模板 | `templates/c99_*`（`.tmpl`，50 份） | `templates/cpp17_*`（`.tmpl`，68 份） | `templates/python_*`（`.tmpl`，51 份） | `templates/csharp_*`（`.tmpl`，49 份） | `templates/rust_*`（`.tmpl`，53 份） | `templates/go_*`（`.tmpl`，53 份） |
-| 产物 | 10 个文件 + `Makefile` / `CMakeLists.txt` | `parser.hpp` / `parser.cpp` / `main.cpp` / `parser_user.h` | `parser.py` / `main.py`（+ `RESULT.md`，可选 `mermaid/` 与 `%copy` 的文件） | `Parser.cs` / `Token.cs` / `Program.cs` / `parser.csproj` | `Cargo.toml` / `src/parser.rs` / `src/token.rs` / `src/main.rs` | `go.mod` / `parser.go` / `token.go` / `main.go`（三个 `.go` 都是 `package main`） |
-| 公开入口 | `Parser_RunText` / `Parser_Run` | `Parser::Engine::runText` / `Engine::run` | 解析器类的 `run_text` / `run` / `parse_tree` | `new Parser().runText` / `run` / `parseTree` | `Parser::new()` 后 `run_text` / `run` / `parse_tree` | `NewParser()` 后 `RunText` / `Run` / `ParseTree` |
-| 结果 | `ParserValue_T` | `ParserValue_T`（值语义） | `engine.result`（任意 Python 对象） | `engine.result()`（`object` / `%value_type` / `ParserValue`） | `engine.result()`（`i64` / `%value_type` / `ParserValue`，**按值拷贝**） | `engine.Result()`（`int64` / `%value_type` / `ParserValue`，**按值拷贝**） |
-| 构建脚本 | 有 | 有 | **没有**（不需要编译） | `parser.csproj`（`dotnet build`） | `Cargo.toml`（`cargo build`；计算只用标准库，词法正则依赖官方的 `regex`） | `go.mod`（`go build`；**只用标准库**，词法正则用标准库的 `regexp`） |
+| 层 | C99（`--lang c`） | C++17（缺省） | Python（`--lang python`） | Rust（`--lang rust`） |
+| --- | --- | --- | --- | --- |
+| 后端 | `src/code_gen_c99.rs` | `src/code_gen_cpp17.rs` | `src/code_gen_python.rs` | `src/code_gen_rust.rs` |
+| 模板 | `templates/c99_*` | `templates/cpp17_*` | `templates/python_*` | `templates/rust_*` |
+| 公开入口 | `Parser_RunText` / `Parser_Run` | `Parser::Engine::runText` / `Engine::run` | 解析器类的 `run_text` / `run` / `parse_tree` | `Parser::new()` 后 `run_text` / `run` / `parse_tree` |
+| 结果 | `ParserValue_T` | `ParserValue_T`（值语义） | `engine.result`（任意 Python 对象） | `engine.result()`（**按值拷贝**） |
 
 ### 9.1 产物形态
 
@@ -770,13 +758,8 @@ Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语�
 | C++17 | `main.cpp` | `cpp17_lex_main.cpp`（内建 CLI 在 `cpp17_lex_demo_main.cpp`） |
 | Python | `parser.py` | `CodeGenPython::lexerPy()` + `python_parser.py` / `python_lex_engine.py` / `python_lexer.py` |
 | Python | `main.py` | `CodeGenPython::lexerMainPy()` + `python_lex_main.py` / `python_lex_demo_main.py` |
-| C# | `Parser.cs` | `CodeGenCsharp::lexerCs()` + `csharp_parser.cs` / `csharp_lex_engine.cs` / `csharp_lexer*.cs` |
-| C# | `Program.cs` | `CodeGenCsharp::lexerMainCs()` + `csharp_lex_program.cs` / `csharp_lex_demo_main.cs` |
 | Rust | `src/parser.rs` | `CodeGenRust::lexerRs()` + `rust_parser.rs` / `rust_lex_engine.rs` / `rust_lexer*.rs` |
 | Rust | `src/main.rs` | `CodeGenRust::lexerMainRs()` + `rust_lex_main.rs` / `rust_lex_demo_main.rs` |
-| Go | `parser.go` | `CodeGenGo::lexerGo()` + `go_parser.go` / `go_lex_engine.go` / `go_lexer*.go` |
-| Go | `main.go` | `CodeGenGo::lexerMainGo()` + `go_lex_main.go` / `go_lex_demo_main.go` |
-| 六档 | `Makefile` / `CMakeLists.txt` / `parser.csproj` / `Cargo.toml` / `go.mod` / `RESULT.md` | C 用 `Makefile_lex` / `CMakeLists_lex.txt`，C++17 用 `Makefile_lex_cpp17` / `CMakeLists_lex_cpp17.txt`（`liblexer.a` + `lexer_demo`），Python 不出构建脚本，C# 不出 Makefile（`dotnet build` 直接编译），Rust 用 `cargo build`（产物带一个 `regex = "1"`，第一次要联网），Go 用 `go build` |
 
 要点：
 
@@ -806,12 +789,8 @@ Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语�
   `%code ... %endcode`、`%union`、`%main` 里的编译器报错同样能指回 文法文件；`%epilogue`
   贴到 `lexer.c` 末尾；`%copy` 的文件进 `liblexer.a` 的源码列表。Python 词法产物
   与解析产物一样，用 `# 语法文件 … 行 N` 注释标出行号（见 §4.2）。
-- 目标语言**六档都支持**：C 走 `generateLexProject()`、C++17 走
-  `generateLexCpp17Project()`、Python 走 `generateLexPythonProject()`、C# 走
-  `generateLexCsharpProject()`、Rust 走 `generateLexRustProject()`、Go 走
+- 目标语言**四档都支持**：C 走 `generateLexProject()`、C++17 走
   `generateLexGoProject()`；六者的产物里都没有解析器（C++17 是 `lexer.hpp` /
-  `lexer.cpp`，Python 是 `lexer.py`，C# 是 `Parser.cs`，Rust 是 `src/parser.rs` +
-  `src/token.rs`，Go 是 `parser.go` + `token.go`），见
   [`08-generated-code.md`](08-generated-code.md) §12 / §15。
 
 ## 11. 改模板 / 加模板的流程
@@ -825,60 +804,12 @@ Token + 文法声明的 + END）与 `generatorLexResultMd()`（RESULT.md 按语�
 4. 开发期想跳过内联，可 `SCRIPT_ENGINE_TEMPLATES=templates ./build/bin/HareParse ...`，
    但发行产物必须重新内联。
 
-## 12. C# 语言后端（`--lang csharp` / `%lang csharp`）
-
-C# 产物**不是**把 C 产物塞进 `.cs`，而是另一套模板（`templates/csharp_*`）与
-另一个后端（`src/code_gen_csharp.rs`）生成的：产物是 `Parser.cs` /
-`Token.cs` / `Program.cs` / `parser.csproj` / `RESULT.md`。目标语言选择规则与
-C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`，缺省
-`cpp17`）。
-
-### 12.1 产物形态
-
-| | C# 产物（`--lang csharp`） |
-| --- | --- |
-| 文件 | `Parser.cs`（解析器类 + 常量 + 表 + 运行时）/ `Token.cs`（Token 类型常量 + `Token` 类）/ `Program.cs`（演示入口）/ `parser.csproj`（`net8.0` 构建脚本）/ `RESULT.md` |
-| 类型名 | `Parser` / `Token` / `Parser.Tree` / `Parser.ParserError`（首字母大写） |
-| 解析入口 | `Parser engine = new Parser(); engine.runText("...")` |
-| 错误 | `engine.errors()` / `engine.lastError()`（`Parser.ParserError`，`ToString()` 直接出「第 N 行第 M 列：…」） |
-| 语法树 | `Parser.Tree`（字段 `Name` / `Text` / `Children`，`Print()` 出缩进文本） |
-| 语义值 | `%value_type` 原样填进产物；`%union` 生成一个带成员字段的顶层类 `ParserValue`；都没写时是 `object` |
-| 内存 | 全部由 GC 托管，没有分配器、没有释放钩子（也就不支持 `%destructor`） |
-| 报错定位 | 没有可移植的 `#line`：五处「来自文法文件的代码段」前后各插一行 `// 在 <文法文件> 的第 <N> 行` / `// 继续 <产物文件> 的正文` 注释 |
-
-入口类按 C# 惯例叫 `Program`（C# 不允许成员名与类名相同，所以入口类不能叫
-`Main`）。
-
-### 12.2 语义值类型
-
-`__VALUE_TYPE__` 由生成期决定，填进运行时（数组、`_Holder`、`Token.value`）：
-
-| 写法 | C# 里的语义值类型 | 说明 |
-| --- | --- | --- |
-| `%value_type double` | `double`（原样填） | 动作里 `$$ = $1 + $3` 就是 C# 的加法，编译期就能查类型 |
-| `%union { int ival; }` | 生成类 `ParserValue` | 成员声明原样贴进类（请按 C# 的类型写），`$n` / `$$` 展开成 `values[i].ival` / `result.value.ival` |
-| 都不写 | `object` | 词法器给出 `int` / `double` / `string`；动作里的算术要自己转型 |
-
-词法器把「Token 词素 → 语义值」集中在两个生成出来的静态方法里：
-`_valueFromText(type, text)` 与 `_valueFromNumber(number, isFloat)`。模板侧统一
-写 `item.value = _valueFromText(...)`。
-
-### 12.3 用户代码的落点
-
-| 写法 | 落点 |
-| --- | --- |
-| `%code ... %endcode` | `Parser.cs` 的 `using` / `namespace` 之后、`class Parser` 之前（**文件级**：里面请写 C# 类 / 接口） |
-| `%class_body` … `%endbody` | `Parser` 类内部（辅助方法 / 字段 / 内部类） |
-| `%epilogue` | `Parser.cs` 末尾（全局作用域） |
-| `%main` | `Program.cs` 的 `Program` 类成员（内建 demo 整段替换） |
-| `%package` / `%import` | 文件级 `namespace NAME;` / `using NAME;`（可重复；`using` 排在 `namespace` 之前） |
-
-## 13. `%commit` 与位置信息 API 的生成细节（六档）
+## 13. `%commit` 与位置信息 API 的生成细节（四档）
 
 `%commit` / `%trivia` 与 `ParserLocation` / `current_location` 在两个层上落地：
 **生成期**把规则编成表、把「词法声明序」写进表；**运行时**用同一套最长匹配逻辑
 决定「这段文本是 Token、收进容器、还是丢掉」，并维护当前 lookahead 的位置。
-六档的**算法**一致，但**正则由谁来匹配**不一样：
+四档的**算法**一致，但**正则由谁来匹配**不一样：
 
 | 后端 | 正则匹配器 | 产物里的表 |
 | --- | --- | --- |
@@ -887,54 +818,45 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 | C++17 `vm` | 全规则使用共享有序运行时，支持资源预算 | `PeRegexMatchEx()` |
 | C++17 `dfa` | 仅已证明等价的 ASCII 子集使用 DFA，其余回退标准库 | `kLexClassMap` / `kLexPageIndex` / `kLexPageData` + 每条规则的 `trans` / `accept` 表 + `lexDfaScan()` |
 | Python | 标准库 `re` | `_REGEX_RULES` / `_IDENTIFIER_RE` / `_COMMIT_RES` + `_lex_regex_match()` |
-| C# | `System.Text.RegularExpressions.Regex` | `_REGEX_RE_LIST` / `_IDENTIFIER_RE` / `_COMMIT_RE_LIST` + `_lexRegexMatch()` |
 | Rust | Rust 官方的 `regex` crate（`Cargo.toml` 里的 `regex = "1"`） | `_REGEX_RES` / `_IDENTIFIER_RE` / `_COMMIT_RES` + `lex_regex_match()`（`OnceLock` 里各编译一次） |
-| Go | 标准库 `regexp`（RE2） | `sParserRegexRes` / `sParserIdentifierRe` / `sParserCommitRes` + `sParserLexRegexMatch()`（`regexp.MustCompile` 在包级变量初始化时各编译一次） |
 
-**C++17 缺省把正则交给 `std::regex`**（用 `--cpp-lexer dfa` 或 `%cpp_lexer dfa`
-启用等价子集的 DFA 快速路径，其余模式自动回退标准库；`--cpp-lexer vm` 对全部规则使用有序运行时）；**C99 对普通模式使用 DFA，上下文语法使用内嵌有序正则运行时**，其余各档把正则原样交给各自
+**C++17 缺省把正则交给 `std::regex`**（用 `--lexer dfa` 或 `%lexer dfa`
+启用等价子集的 DFA 快速路径，其余模式自动回退标准库；`--lexer vm` 对全部规则使用有序运行时）；**C99 对普通模式使用 DFA，上下文语法使用内嵌有序正则运行时**，其余各档把正则原样交给各自
 语言的正则库。
 
-**生成期校验与报错口径**：六档的正则都在**文法加载时**（`readRegexPattern`）用
+**生成期校验与报错口径**：四档的正则都在**文法加载时**（`readRegexPattern`）用
 生成器自带的编译器（`src/regex_dfa.rs`）验一遍，但**认不下的处理不一样**：
 
 - **C99 / C++17 `vm`**：需要使用自带编译器生成不可变程序，所以「正则语法有误 / `{m,n}` 上限 1000」
   是**硬错误**（`main.cpp` 按目标语言与词法引擎分流，报错文案与从前逐字相同）；
-- **C++17 `std` / `dfa` 回退路径 / Python / C# / Rust / Go**：只打一条**警告**（`GrammarConfig::regexDiagnostics`
+- **C++17 `std` / `dfa` 回退路径 / Python / Rust**：只打一条**警告**（`GrammarConfig::regexDiagnostics`
   → `main.cpp`），生成照常往下走——自带编译器只是「顺手校验一遍」，它不认识不等于
   目标语言不认（`[0-9]{1,2000}` 这类超出上限的写法就是典型：`std::regex` / `re` /
   .NET 的 `Regex` / `regex` 都收）。
-- **「正则能匹配空串」与引擎无关**，六档一律是硬错误（Lexer 在哪个语言里都没法前进）。
+- **「正则能匹配空串」与引擎无关**，四档一律是硬错误（Lexer 在哪个语言里都没法前进）。
 
 逐条规则的实际引擎、已知不支持能力与严格语义校验见 [20 正则兼容性](20-regex-compatibility.md)。原生扩展的警告不代表已证明可执行。
 
-### 13.1 词法匹配（六档同一套顺序）
+### 13.1 词法匹配（四档同一套顺序）
 
 1. 取 Token 前先跳 `%space` 空白；
 2. 在「固定字面量 + `%token regex` + `%commit` / `%trivia`」里做最长匹配：
    字面量先按长度降序试，正则与 commit 各自从当前位置起匹配，再在规则之间比较长度
    （C 根据规则集合选择 DFA 或共享有序运行时；C++ 根据 `std` / `dfa` / `vm` 选择，Unicode 始终共享；其他语言使用原生语义，
    并且都要求「必须从当前位置起」——C++17 用 `match_continuous`、
-   Python 的 `pattern.match` 本来就是锚定的、C# 额外校验 `Match.Index == start`、
-   Rust 用 `Regex::find_at` 再确认 `m.start() == start`、Go 用
    `FindStringIndex` 再确认 `loc[0] == 0`）；
 3. **同长度时按「词法声明序」比较**：`%define` / `%token` / `%token regex` /
    `%commit` / `%trivia` 共用一个自增序号（生成期写进表：C 是
    `ParserLexRule_T::order` / `s_ParserRegexOrders` / `s_ParserCommitOrders`，
    C++17 是 `LexRule::order` / `kRegexOrders` / `kCommitOrders`，Python 是
-   `_LEX_RULES_ORDER` / `_COMMIT_RES` 的第 4 项，C# 是 `_LEX_RULES_ORDER` /
    `_COMMIT_ORDERS`，Rust 是 `_LEX_RULES_ORDER` / `_REGEX_ORDERS` /
-   `_COMMIT_ORDERS`，Go 是 `sParserLexRulesOrder` / `sParserRegexOrders` /
    `sParserCommitOrders`）；
 4. commit 命中就吃掉原文：`skip`（`%trivia` / `%commit skip`）丢掉，其余
    `append{line, type, text}` 收进容器，然后**继续取下一个 Token**；
-5. 六档各留一个最小匹配入口：C99 的 `Parser_LexDfaMatch`、C++17 的
-   `lexRegexMatch`、Python 的 `_lex_regex_match`、C# 的 `_lexRegexMatch`、
-   Rust 的 `lex_regex_match`、Go 的 `sParserLexRegexMatch`。
+5. 四档各留一个最小匹配入口：C99 的 `Parser_LexDfaMatch`、C++17 的
 
-### 13.2 容器与位置 API 的六档表达
+### 13.2 容器与位置 API 的四档表达
 
-| | C99 | C++17 | Python | C# | Rust | Go |
 | --- | --- | --- | --- | --- | --- | --- |
 | 容器元素 | `ParserCommit { int line; const char *type; char *text; }` | `ParserCommit`（`std::string` 字段） | `ParserCommit` namedtuple | `parser.Commit`（`final` 字段） | `ParserCommit`（`line` / `kind` / `text`） | `ParserCommit`（`Line` / `Type` / `Text`） |
 | 容器 | `ParserCommitList`（`items` / `count` / `capacity`） | `std::vector<ParserCommit>` | `list[ParserCommit]` | `List<Commit>` | `Vec<ParserCommit>` | `[]ParserCommit` |
@@ -948,20 +870,15 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 细节：
 
 - **offset 一律是 UTF-8 字节偏移**：C99 / C++17 直接在字节缓冲上走；
-  Python 每一字符累加 `len(ch.encode("utf-8"))`、Go 累加 `len(string(ch))`；
-  C# 的字符串是 UTF-16，所以按「ASCII 1 / 两字节 2 / 三字节 3 / 代理对 4」累加。
-  六档都与 C99 的字节偏移对齐。
+  四档都与 C99 的字节偏移对齐。
 - **树节点位置**：叶节点是 Token 起点；分支节点取第一个有位置的子节点，
-  六档都按需计算（先建父节点再填子节点也对）；都没有时是 0（C# 的
   `tree.location()` 返回 `null`）表示未知。
-- `$line` / `$column` 六档都改读位置 API（C 是 `Parser_CurrentLocation()`，
+- `$line` / `$column` 四档都改读位置 API（C 是 `Parser_CurrentLocation()`，
   C++17 是 `currentLocation()`，Python 是 `current_location()`，
-  C# 是 `CurrentLocation`，Rust 是 `current_location()`，Go 是 `CurrentLine()` /
   `CurrentColumn()`——后几个内部都读位置 API）——取值与从前一致。
 - 词法模式的产物（`%mode lex`）：C99 暴露
   `Parser_LexGetCommits(&lexer)` / `Parser_LexFreeCommits(&lexer)`；C++17 / Python /
-  C# / Rust / Go 的词法器实例上也带同一组 `commits` / `location` 接口
-  （Rust / Go 是 `Commits()` / `CurrentLocation()`，词法器的 `Parser` 里只有
+  Rust 的词法器实例上也带同一组 `commits` / `location` 接口
   错误表 + 词法器 + `tokenize`）。
 
 ### 13.3 %commit 的产物表（生成期）
@@ -971,22 +888,18 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 | C99 | `ParserLexRule_T::order` | `s_ParserCommitDfas` / `s_ParserCommitTypes` / `s_ParserCommitSkips` / `s_ParserCommitOrders`（`PARSER_COMMIT_COUNT`） |
 | C++17 | `LexRule::order` | `kCommitRes` / `kCommitTypes` / `kCommitSkips` / `kCommitOrders`（`kCommitCount`） |
 | Python | `_LEX_RULES` 第 5 项 | `_COMMIT_RES`（`(正则, 类型名, 是否 skip, 声明序)`） |
-| C# | `_LEX_RULES_ORDER` | `_COMMIT_RE_LIST` / `_COMMIT_TYPES` / `_COMMIT_SKIPS` / `_COMMIT_ORDERS` |
 | Rust | `_LEX_RULES_ORDER` | `_COMMIT_RES`（`OnceLock<Vec<Regex>>`）/ `_COMMIT_TYPES` / `_COMMIT_SKIPS` / `_COMMIT_ORDERS` |
-| Go | `sParserLexRulesOrder` | `sParserCommitRes`（`[]*regexp.Regexp`）/ `sParserCommitTypes` / `sParserCommitSkips` / `sParserCommitOrders` |
 
-没有声明 `%commit` / `%trivia` 时，产物行为与从前一样（C# 与 Python 连 `count` 都不用，
 直接靠空表 / 空数组；C++17 / C99 用一张 1 元素的占位表 + `count = 0`）。
-**Go 档更省**：它把「有没有 `%commit`」做成模板开关——没有的话那段匹配代码整段
 不生成，表也不发（`sParserCommitRes` 之类只在真有 `%commit` 时才出现）。
 
-## 14. 文法导出档（`--lang gram`）
+## 14. 文法导出档（`--lang report`）
 
 最后一个「目标」不是一门编程语言，而是**只要文法与分析报告、不要代码**的导出档：
 产物目录里只有三样东西（外加 `%copy` 的文件），没有解析器、没有词法器、也没有
 `Makefile` / `parser.csproj` 这类构建脚本。
 
-| | 文法导出档（`--lang gram`） |
+| | 文法导出档（`--lang report`） |
 | --- | --- |
 | 产物 | ① 输入的那份 文法文件（**逐字节**导出，文件名沿用输入文件；没给文件时是内建的 `default_grammar.gram`，导出名 `grammar.gram`）② 它的分析报告 `<文法名>.analysis.md`（`pl0.gram` → `pl0.analysis.md`）③ `RESULT.md`（生成信息 + 产物清单 + 怎么用），外加 `%copy` 的文件 |
 | 组装 | `src/project.rs` 的 `generateGramProject()` + `generatorGramAnalysisMd()` / `generatorGramResultMd()`（`Project::generateParserProject` 在模式分岔之前先走这一条） |
@@ -1001,17 +914,17 @@ C / C++17 / Python 完全一致（命令行 `--lang` 覆盖文法里的 `%lang`�
 
 ```sh
 # 只要文法 + 分析报告（默认 ielr）
-HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_gram --lang gram
+HareParse example/pl0/pl0.gram --out-dir /tmp/pl0_gram --lang report
 ls /tmp/pl0_gram      # pl0.gram  pl0.analysis.md  RESULT.md
 
 # 换模式再导一次：报告就是那一套分析（这里看 LALR 的冲突）
-HareParse example/modes/ielr_demo.gram --out-dir /tmp/ielr_gram --lang gram \
+HareParse example/modes/ielr_demo.gram --out-dir /tmp/ielr_gram --lang report \
     --mode lalr --teach
 ```
 
 ### C++ DFA 与标准库一致性回归
 
-运行 `python tests/cpp_dfa_std.py`。该回归比较 `--cpp-lexer std` 与 `dfa`
+运行 `python tests/cpp_dfa_std.py`。该回归比较 `--lexer std` 与 `dfa`
 的实际词法输出、退出状态和位置，覆盖分支、非贪婪、范围重复、Unicode、断言、
 否定字符类、非法 UTF-8 和空白。C++ DFA 快速路径逐字节扫描，避免把过长 UTF-8 编码误解为 ASCII。可证明等价的 ASCII 模式继续生成 DFA；其余模式整份回退到
 `std::regex`，包括 `%identifier`、`%commit`、`%trivia`，避免不同规则使用不同语义。
@@ -1024,10 +937,3 @@ C++ 显式 Unicode 规则使用与 C99 共用的内嵌有序运行时，可与�
 
 正则的步数、回溯、工作内存、前瞻深度、取消与结构化失败状态见 [19 正则运行时资源预算](19-regex-runtime-budgets.md)。
 
-## Lepus 后端
-
-用 `--lang lepus` 或 `%lang lepus` 生成自包含的 `parser.lep` 与 `RESULT.md`。Lepus 后端支持全部 16 种模式，默认是 IELR。LL 系列读取预测表；LR 系列读取 ACTION/GOTO 表；LL(k)、LR(k)、SLR(k) 和 LALR(k) 使用多 Token 展望窗口。
-
-`dd` 按产生式声明顺序回溯，找到完整匹配后执行动作。`glr` 保留未消解冲突中的候选路径。`earley` 和 `cyk` 先用各自的图表算法判定，再由 GLR 重建原文法派生。用 `lex` 生成独立词法器。模板构建时内嵌到生成器，产物可直接交给 Lepus 编译器。
-
-参见[生成 API](08-generated-code.md#lepus-生成产物与-api)和[Lepus 后端手册](23-lepus-backend.md)。

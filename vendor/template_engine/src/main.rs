@@ -1,9 +1,9 @@
-//! library/template-rust 的示例：把模型渲染成任意目标语言的代码。
+//! library/template 的示例：把模型渲染成任意目标语言的代码。
 //!
 //! 编译运行（只用标准库）：
 //!
 //! ```sh
-//! cargo run --manifest-path library/template-rust/Cargo.toml
+//! cargo run --manifest-path library/template/Cargo.toml
 //! ```
 //!
 //! 演示的是编译器后端最常见的那条链路：
