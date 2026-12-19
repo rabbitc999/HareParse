@@ -22,7 +22,7 @@ HareParse 根据文法生成 `cminus_parser.cpp` 和 `cminus_main.cpp`。语法�
 
 ## 后端
 
-`backend/` 是 Rust crate `t1t`，提供统一三地址 IR、CFG、数据流分析、SSA、寄存器分配、优化、MIPS 生成和模拟器。前端生成的 `.quad` 可直接送入该流水线；原 C++ 实现已删除。
+`backend/` 是 Rust crate `t1t`，提供统一三地址 IR、CFG、数据流分析、SSA、寄存器分配、优化、MIPS 生成和模拟器。前端生成的 `.quad` 可直接送入该流水线。
 
 ## 一键验证
 

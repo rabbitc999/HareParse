@@ -1,6 +1,6 @@
 # 示例
 
-> 说明：旧 C++ 模块命令行已删除。示例数据仍由 Rust 版 `cargo test` 与 `check` 子命令读取。
+> 说明：示例数据仍由 Rust 版 `cargo test` 与 `check` 子命令读取。
 
 
 | 文件 | 用途 |

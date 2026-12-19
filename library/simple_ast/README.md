@@ -1,6 +1,6 @@
 # simple_ast Rust 版
 
-独立 Cargo 库，把 Rust 构造的 `Program` / `Type` / `Node` 降为 `原 C++ 四元式库（已删除）` 与 `原 C++ 栈机（已删除）` 通用的四元式和数据区格式。
+独立 Cargo 库，把 Rust 构造的 `Program` / `Type` / `Node` 降为 `原 C++ 四元式库` 与 `原 C++ 栈机` 通用的四元式和数据区格式。
 
 ```sh
 cd library/simple_ast

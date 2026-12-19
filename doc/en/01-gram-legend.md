@@ -1,7 +1,7 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
 # 01 A Maxed-Out Grammar and a Big Cleanup (A HareParse Side Story)
-> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Current capabilities are defined by [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
 
 
 > **That glorious chapter of Lepus**: this language grew up inside this repository early on — the
@@ -174,7 +174,7 @@ After getting the generator running smoothly, Tangtang felt this line was "too s
 > **Plain-speak aside:**  
 > An intermediate representation is "translate the program first into a kind of universal sticky note". Quadruples are like lines of `x = y + z` sticky notes. SSA is the form where "each variable is assigned exactly once". Register allocation is "cramming variables into the CPU's little cells". These sound advanced, but they're not necessarily worth it.
 
-So the repository gained a `原 C++ 四元式库（已删除）`: five pieces combined into one library (`irbridge` / `core` / `dataflow` / `ssa` / `regalloc`), a command-line tool `t1t`, and an end-to-end pipeline. Later it grew `typebuild` (type trees, generics, interfaces, operator overloading) and `astbuild` (AST annotation + lowering) — **both sub-libraries were later deleted too**: the quadruple optimization engine stayed in use, but the flattening route was dropped.
+So the repository gained a `原 C++ 四元式库`: five pieces combined into one library (`irbridge` / `core` / `dataflow` / `ssa` / `regalloc`), a command-line tool `t1t`, and an end-to-end pipeline. Later it grew `typebuild` (type trees, generics, interfaces, operator overloading) and `astbuild` (AST annotation + lowering) — **both sub-libraries were later deleted too**: the quadruple optimization engine stayed in use, but the flattening route was dropped.
 
 That night unfolded like this:
 
@@ -200,7 +200,7 @@ The layering was meant for "analyze once, reuse in many places", but the main li
 
 So he did two things.
 
-First, he **reined this line in**: `原 C++ 四元式库（已删除）` was kept for research, teaching and experimentation, no longer the main line; the retrospective is the experience above.
+First, he **reined this line in**: `原 C++ 四元式库` was kept for research, teaching and experimentation, no longer the main line; the retrospective is the experience above.
 
 Second, he **switched routes**: a new `project/pl0-super` — **with no intermediate representation**. Code simplification is built into the pool during grammar reduction, and only four simplification passes that can be described in one sentence and have countable occurrences are done (constant folding / algebraic simplification / dead branches / peephole), then stack-machine target assembly is emitted directly and run with the bundled interpreter:
 
@@ -580,9 +580,9 @@ By the way, three things were nailed down:
 
 The last one was what Tangtang had always wanted to do but never dared: **let the artifacts carry the virtual machine themselves**.
 
-He always remembered that phrase from Chapter 1 — "self-contained artifacts". But that meant "not depending on the generator"; the artifacts still needed the `stackvm` process to run `.quad`. So he used `原 C++ 模板引擎（已删除）` to write a generator (now `lepus/lepus-emit`):
+He always remembered that phrase from Chapter 1 — "self-contained artifacts". But that meant "not depending on the generator"; the artifacts still needed the `stackvm` process to run `.quad`. So he used `原 C++ 模板引擎` to write a generator (now `lepus/lepus-emit`):
 
-> Use templates to **template the quadruples, the data-section bytes and the layout table into C++ constants**, then **embed the entire source** of `原 C++ 栈机（已删除）` and `原 C++ 大数库（已删除）` into the same file. `g++ -std=c++17 -O2` compiles it — and out comes a **standalone executable**: no `.quad`, no `.data`, no dependency on this repository, only `#include` of the standard library.
+> Use templates to **template the quadruples, the data-section bytes and the layout table into C++ constants**, then **embed the entire source** of `原 C++ 栈机` and `原 C++ 大数库` into the same file. `g++ -std=c++17 -O2` compiles it — and out comes a **standalone executable**: no `.quad`, no `.data`, no dependency on this repository, only `#include` of the standard library.
 
 One command does the whole thing:
 
@@ -882,9 +882,9 @@ Once the Rust backend stabilized, Tangtang began moving several C++ libraries un
 
 | C++ version | Rust version | Notes |
 | --- | --- | --- |
-| `原 C++ 四元式库（已删除）` | `library/transfer` | Quadruple backend: both versions together cover MIPS / 8086 / ARM → simulated execution; the Rust version is a standalone zero-dependency crate `quad_transfer`; 26 Rust examples: 23 pass / 0 fail / 3 skipped |
-| `原 C++ 预处理器（已删除）` | `library/preprocess` | General-purpose preprocessor: `#` / `%` directives, conditional compilation, include / import; standalone crate `preprocess`, zero dependencies; the artifacts / stdout / stderr / exit codes of 56 CLI argument sets are byte-for-byte identical to the C++ version |
-| `原 C++ JSON 库（已删除）` | `library/json` | JSON library: parsing / serialization / path queries / model projection; standalone crate `json`, standard library only, zero dependencies; 91 corpora + 25 commands, 0 substantive differences from the C++ version |
+| `原 C++ 四元式库` | `library/transfer` | Quadruple backend: both versions together cover MIPS / 8086 / ARM → simulated execution; the Rust version is a standalone zero-dependency crate `quad_transfer`; 26 Rust examples: 23 pass / 0 fail / 3 skipped |
+| `原 C++ 预处理器` | `library/preprocess` | General-purpose preprocessor: `#` / `%` directives, conditional compilation, include / import; standalone crate `preprocess`, zero dependencies; the artifacts / stdout / stderr / exit codes of 56 CLI argument sets are byte-for-byte identical to the C++ version |
+| `原 C++ JSON 库` | `library/json` | JSON library: parsing / serialization / path queries / model projection; standalone crate `json`, standard library only, zero dependencies; 91 corpora + 25 commands, 0 substantive differences from the C++ version |
 
 The porting process wasn't "translating C++ line by line into Rust", but "**reimplementing it using Rust's library functions**".
 
@@ -1649,7 +1649,7 @@ and are delivered at the VM's instruction boundaries, interrupts take priority o
 event source, with the GUI and the car simulator both wired onto this line; the other is the window layer supporting **WinAPI / Qt** two backends,
 where `libmcguiqt.so` passes only fixed-width integers and UTF-8 strings, `gui::bindEvents(EventHandle)` registers Qt events
 as interrupt sources, and the car simulator `car_sim` uses the same simulation logic with both the WinAPI / Qt backends (`USE_GUI_QT`).
-The delivery method was also closed out: `lepus/stackvm` and `原 C++ 栈机（已删除）` formally forked and iterate separately, the Lepus-side version is written in
+The delivery method was also closed out: `lepus/stackvm` and `原 C++ 栈机` formally forked and iterate separately, the Lepus-side version is written in
 `lepus/VERSION` (current version `1.2.0`, language compatibility baseline `1.0.0`), breaking changes are recorded in `lepus/CHANGELOG.md`,
 and keywords, the spellings of `match` / `Result` / `?` / `loop`, interface names, lifetimes and the `.svmb` v4 layout all count as
 frozen contracts; the general acceptance entry is `sh ci/run.sh`; per-library three-backend and Windows desktop verification have their own dedicated scripts.

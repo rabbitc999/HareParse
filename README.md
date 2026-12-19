@@ -7,7 +7,7 @@ HareParse 从一份**文法定义文件**（文法文件）生成词法器、解
 一份文法同时是语法定义与文档——`%token`、`%identifier`、`%trivia` 这些声明就是词法规则，
 产生式里点得出关键字、块与命令，而不是靠一个大正则去"提取词素"。
 
-当前只保留两种代码生成目标：C99 与 Rust；其他语言后端已移除。
+当前代码生成目标为 C99 与 Rust。
 `--lang report` 只导出分析报告。Rust 词法器固定使用生成期 DFA，不依赖标准库正则。
 
 [生成器完整手册](doc/11-grammar-usage.md) · [文档导航](doc/README.md) · [English](README.en.md) / [English docs](doc/en/README.md)
@@ -35,7 +35,7 @@ Windows 上可执行文件为 `build/bin/HareParse.exe`。默认目标语言是 
 | `--lang report` | 只导出分析报告，覆盖全部 16 种模式 |
 
 Rust 词法器固定使用生成期 DFA（`--lexer dfa` / `%lexer dfa`），零外部依赖；
-旧的 `std` / `vm` 已移除。C99 在生成期自动选择共享 DFA 或有序 VM。
+C99 在生成期自动选择共享 DFA 或有序 VM。
 
 十六种模式包括 LL、LR、GLR、Earley、CYK、递归下降 DD 和仅生成词法器的 `lex`。各模式的准确支持
 范围、限制和 Rust 增量 API 以[支持矩阵](doc/14-language-mode-support.md)为准。
@@ -48,7 +48,7 @@ Rust 词法器固定使用生成期 DFA（`--lexer dfa` / `%lexer dfa`），零�
 | [`templates/`](templates/) | 各目标语言的产物模板（构建期由 `include_str!` 内联） |
 | [`example/`](example/) | 示例文法与预期产物 |
 | [`vscode/`](vscode/README.md) | 文法文件的编辑器支持（高亮、补全、诊断），语言服务器走内嵌的 `HareParse lsp` |
-| `library/` | 与生成器并列的 Rust 库 crate 与文法文件 LSP 示例；原 C++ 库实现已删除 |
+| `library/` | 与生成器并列的 Rust 库 crate 与文法文件 LSP 示例 |
 
 实现细节见[架构文档](doc/03-architecture.md)，模式与后端的取舍见[支持矩阵](doc/14-language-mode-support.md)。
 
@@ -110,4 +110,4 @@ VS Code 扩展后再打包发布，见 [`doc/22-vscode-workflow.md`](doc/22-vsco
 与生成器并列的 Rust 库——`library/big_number`（任意精度整数）、
 `library/stackvm`（栈式虚拟机）、`library/transfer`（四元式后端）、
 `library/json`（JSON 解析与模型投射）、`library/preprocess`（预处理器）、
-`library/template`（模板引擎）等——原 C++ 实现已删除，各 crate 均可独立构建。
+`library/template`（模板引擎）等，各 crate 均可独立构建。

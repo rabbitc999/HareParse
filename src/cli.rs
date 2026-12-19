@@ -1356,7 +1356,7 @@ pub fn run() -> i32 {
     request.snake_case = options.snake_case.unwrap_or(config.snake_case);
     // Rust 词法只保留生成期 DFA；其它写法统一按 dfa 处理。
     request.lexer = "dfa".to_string();
-    // %namespace / --namespace 原为 C++17 专用，C++17 后端已删除；保留解析以便旧脚本不报错。
+    // %namespace / --namespace 保留解析以便旧脚本不报错。
     request.cpp_namespace = options
         .cpp_namespace
         .clone()

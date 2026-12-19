@@ -1057,11 +1057,11 @@ impl GramParser {
         self.import_lines.push(directive_line);
     }
 
-    /// %runtime 指令已删除：语义值运行时只有 custom（也是缺省值），
+    /// %runtime 指令当前不支持：语义值运行时只有 custom（也是缺省值），
     /// 写了直接报错并给出提示。
     pub(super) fn parse_runtime_directive(&mut self) {
         self.fail0(
-            "%runtime 已删除：语义值运行时只有 custom，也是缺省值（不写就等于 custom），删掉这一行即可；历史上的 builtin 运行时也已移除",
+            "%runtime 当前不支持：语义值运行时只有 custom，也是缺省值（不写就等于 custom），删掉这一行即可",
         );
     }
 

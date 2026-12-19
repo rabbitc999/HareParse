@@ -186,7 +186,7 @@ test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 `cargo clippy --all-targets` 无提示；`cargo build --release` 无警告。
 
-与 C++ 版自检的对应关系（`原 C++ 模板引擎（已删除）` 跑出 **96 项检查**）：
+与 C++ 版自检的对应关系（`原 C++ 模板引擎` 跑出 **96 项检查**）：
 
 | 一侧 | 数量 | 说明 |
 | --- | --- | --- |
@@ -204,7 +204,7 @@ demo 输出与 C++ 版 demo 逐行一致——两边各跑一次再用 `diff --s
 比对，没有内容差异；唯一的字节差异是换行符（C++ demo 的模板字符串来自 CRLF 的
 `.cpp`，本 crate 的 `.rs` 在磁盘上是 LF），与引擎无关。
 
-## 与 C++ 版（`原 C++ 模板引擎（已删除）`）的差异
+## 与 C++ 版（`原 C++ 模板引擎`）的差异
 
 语义完全对齐，**接口按 Rust 的习惯改写**：
 
@@ -226,7 +226,7 @@ demo 输出与 C++ 版 demo 逐行一致——两边各跑一次再用 `diff --s
 ## 和 HareParse 生成器的关系
 
 **目前生成流程不用它。** HareParse 的六档后端渲染 `include/templates/*.tmpl`
-走的是 C++ 版的 `原 C++ 模板引擎（已删除）`（`src/project.cpp` / `code_gen_*.cpp` 里
+走的是 C++ 版的 `原 C++ 模板引擎`（`src/project.cpp` / `code_gen_*.cpp` 里
 `#include "template/engine.hpp"`）。本 crate 是**独立的一份 Rust 实现**：语法与语义
 对齐、自检用例对齐，可以单独拿去别的 Rust 项目用，也可以当成"把生成器搬到 Rust"
 时的现成组件——但**它现在与生成流程没有任何接线**，改它不会影响生成的产物。

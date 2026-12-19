@@ -8,7 +8,7 @@
 > 同一个 crate 里装两样东西：整数 `bigint::BigInt` 与十进制浮点 `bigfloat::BigFloat`
 > （`值 = 尾数 × 10^指数`，尾数就是那个 `BigInt`）。
 >
-> 原 C++ 实现已删除；这里只讲这个 crate 怎么用、自检验过什么。
+> 这里只讲这个 crate 怎么用、自检验过什么。
 
 ## 快速开始
 
@@ -44,7 +44,7 @@ assert_eq!(
 
 ## 与 C++ 版的对应关系
 
-| C++（`原 C++ 大数库（已删除）`） | Rust（本 crate） |
+| C++（`原 C++ 大数库`） | Rust（本 crate） |
 | --- | --- |
 | `bigint::BigInt` / `bigfloat::BigFloat` | `BigInt` / `BigFloat`（`bigint.rs` / `bigfloat.rs`） |
 | `BigInt(42)` / `BigInt("…")` | `BigInt::from(42)` / `"…".parse::<BigInt>()` |

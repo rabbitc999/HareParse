@@ -100,7 +100,7 @@ pub struct ProjectRequest<'a> {
     pub c_prefix: String,
     /// 已废弃：原 C++17 命名空间设置，仅为兼容旧文法保留。
     pub cpp_namespace: String,
-    /// 词法引擎：统一为生成期 DFA（旧 std / vm 已移除）。
+    /// 词法引擎：统一为生成期 DFA。
     pub lexer: String,
     /// 生成期回填：Rust DFA 是否真正启用（规则全兼容）。
     pub rust_dfa_active: bool,

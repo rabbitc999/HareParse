@@ -32,7 +32,10 @@ fn replace_path(text: &str, path: &std::path::Path, placeholder: &str) -> String
 /// 手册正文（`HareParse 内嵌手册`、`HareParse 外传` …）本来就该原样保留，而
 /// Windows 与 Linux 上的差别只在可执行文件叫什么、放在哪儿。
 fn normalize(text: &str, exe: &std::path::Path) -> String {
-    replace_path(text, exe, "<EXE>")
+    // fixture 由 tools/gen_man_fixtures.py 生成时把 CRLF 归一成 LF，比较时同样归一，
+    // 这样 Windows 与 Linux 上都能逐字对拍。
+    let text = text.replace("\r\n", "\n");
+    replace_path(&text, exe, "<EXE>")
 }
 
 /// 跑一条用例并与 fixture 对拍。

@@ -35,6 +35,7 @@ HareParse 的[中英双语显示、内嵌手册与语言服务器、发布说明
 | [20 正则兼容性与纯校验](20-regex-compatibility.md) | 逐规则引擎、语义保证、严格模式及不写盘校验 |
 | [21 二进制增量生成](21-incremental-generation.md) | 分析缓存、语义刷新、失效与损坏恢复、C++11 子集回归 |
 | [22 VS Code 工作流](22-vscode-workflow.md) | 大文法同步、取消、增量生成配置、工作区引用与安全重命名 |
+| [23 目标语言演进说明](23-backend-history.md) | 目标语言的当前能力与历史演进，历史命令的统一说明 |
 | [文档维护规范](../project/document/README.md) | 统一口径、技术文档模板、文档生成器与同步检查 |
 
 ## mc 连外部数据库

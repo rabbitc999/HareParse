@@ -31,6 +31,7 @@ Start from [02 repository documentation overview](../02-overview.md). This direc
 | [20 Regex Compatibility and Check-Only Validation](../20-regex-compatibility.md) | Per-rule engines, semantic guarantees, strict mode and validation that writes no output |
 | [21 Incremental Binary Generation](../21-incremental-generation.md) | Analysis caches, semantic refresh, invalidation, corrupt-cache recovery and the C++11 subset regression |
 | [22 VS Code Workflow](../22-vscode-workflow.md) | Large-grammar sync, cancellation, incremental generation settings, workspace references and safe rename |
+| [23 Backend history](23-backend-history.md) | Current target-language capabilities and their evolution |
 | [Documentation Maintenance Guidelines](../../project/document/README.md) | Unified conventions, technical document templates, documentation generator and sync checks |
 
 ## mc Connecting to External Databases

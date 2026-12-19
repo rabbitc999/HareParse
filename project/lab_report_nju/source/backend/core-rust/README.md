@@ -71,7 +71,7 @@ Rust 版**没有 `#[test]` 单元测试**，自检就是上面这个示例集运
 | 没做 | 原因 |
 | --- | --- |
 | `# 期望错误:` 负例校验 | Rust 版只把该字段读进 `QuadFile`，不做比对（C++ 版会校验）；这类示例在自检里按负例跳过 |
-| SSA、寄存器分配、数据流分模块、`t1t` 命令行 | 那些是 C++ `原 C++ 四元式库（已删除）` 里 `ssa/` / `regalloc/` / `dataflow/` 几块的事，本 crate 只到「四元式 core」这一层 |
+| SSA、寄存器分配、数据流分模块、`t1t` 命令行 | 那些是 C++ `原 C++ 四元式库` 里 `ssa/` / `regalloc/` / `dataflow/` 几块的事，本 crate 只到「四元式 core」这一层 |
 
 ## 目录与模块
 
@@ -157,7 +157,7 @@ arr_1 offset=0 size=32 stride=8 type=array<i32>{count=4;align=2;label=numbers}
 
 - 装载接口：`load_data_bin(path)`（字节）、`load_data_layout(path)`（符号）、
   `load_data_area(&mut config, bin, layout)`（一次装两样）。
-- 报错文案与 `原 C++ 栈机（已删除）` 的 `ADDR` / `LOADAT` / `STOREAT` 对齐：没装数据区报
+- 报错文案与 `原 C++ 栈机` 的 `ADDR` / `LOADAT` / `STOREAT` 对齐：没装数据区报
   `没有加载数据区，无法取符号地址 / 按地址取值 / 按地址写值`；符号不在布局表里报
   `数据区里没有符号：x`；越界报 `数据区越界读/写：地址 N`。
 - 生成的目标汇编里对应一段 `.dataarea`：

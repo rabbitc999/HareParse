@@ -1,4 +1,4 @@
-//! 模板引擎本体：`tmpl::TemplateEngine` 的 Rust 移植（原 C++ 模板引擎（已删除））。
+//! 模板引擎本体：`tmpl::TemplateEngine` 的 Rust 实现。
 //!
 //! 只做代码生成够用的那一小套，刻意不做表达式求值：
 //!

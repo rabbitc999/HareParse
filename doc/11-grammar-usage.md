@@ -1,5 +1,5 @@
 # 11 用文法定义文件写文法（用户手册）
-> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。当前能力以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
 
 
 本章从 [`README.md`](../README.md) 拆出：文法定义文件（文法文件）的指令表、语义动作、语义值类型与用户代码注入、
@@ -75,7 +75,7 @@ initializer := assignment_expression        { $$ = $1; }
 | `%expect N` | 允许保留 N 个未消解的移进/归约冲突 |
 | `%token regex NAME "正则"` | 用正则定义 Token（C 使用 DFA 或共享有序运行时；C++ 支持 `std` / `dfa` / `vm`，Unicode 规则使用共享运行时；其他目标使用原生库。逐规则选择见 [兼容性报告](20-regex-compatibility.md)） |
 | `%naming_style legacy\|snake_case` | 选择 C99 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%lexer dfa` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则；旧的 `std` / `vm` 已移除。报告档与 C99 不使用该指令。 |
+| `%lexer dfa` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则。报告档与 C99 不使用该指令。 |
 | `--lexer dfa` | 命令行覆盖 `%lexer`，是唯一的词法引擎入口；只接受 `dfa`。 |
 | `%identifier "正则"` | 声明标识符正则，生成标识符识别与关键字查表接口 |
 | `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**两档都支持**（C99 / Rust），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |

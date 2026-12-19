@@ -1,7 +1,7 @@
 HareParse 内嵌手册
 用法：<EXE> man <目标>
 
-文档页  (23)
+文档页  (24)
     README.md                       仓库文档  [en]
   01  01-gram-legend.md             01 满级文法与一次大扫除（HareParse 外传）  [en]
   02  02-overview.md                02 仓库文档总览  [en]
@@ -25,6 +25,7 @@ HareParse 内嵌手册
   20  20-regex-compatibility.md     20 正则兼容性与生成前校验
   21  21-incremental-generation.md  21 二进制增量生成
   22  22-vscode-workflow.md         22 VS Code 大文法编辑与增量生成
+  23  23-backend-history.md         23 目标语言演进说明  [en]
 
 文法指令  (37)   <EXE> man directives
 生成模式  (16)   <EXE> man modes

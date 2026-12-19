@@ -1,6 +1,6 @@
 # JSON 库（Rust 版）
 
-> **这是一个独立的 Rust crate：`json`。** 它是 `原 C++ 库（已删除）` 的
+> **这是一个独立的 Rust crate：`json`。** 它是 `原 C++ 库` 的
 > Rust 移植：解析、序列化、**数组与对象都能直接用 `for` 和迭代器适配器遍历**，
 > 外加一层「JSON ↔ 模型类」的投射。**只用 Rust 标准库，没有任何第三方依赖**
 > （`Cargo.lock` 里只有本 crate 自己），也不依赖仓库里别的 crate；
@@ -265,7 +265,7 @@ cargo run --manifest-path library/json/Cargo.toml --bin json-model-demo
 **不算差异**：`--out` 写文件时两边都是 LF，比对脚本也会先把 CRLF 归一。
 `用法：<argv[0]> …` 里的程序名各是各的，同理。
 
-`原 C++ JSON 库（已删除）` 的头注释与 README 里有几处**写着支持、实测做不到**的写法
+`原 C++ JSON 库` 的头注释与 README 里有几处**写着支持、实测做不到**的写法
 （`Value::atPath("[0].name")`、`DecodeOptions::enumAsString`），Rust 版按实测行为
 对齐，并在 [技术报告](技术报告.md) 里逐条记了账——**没有照抄宣传，只照抄行为**。
 

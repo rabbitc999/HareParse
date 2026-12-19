@@ -1,6 +1,6 @@
 # 预处理器（Rust 版，`library/preprocess`）
 
-> **这是一个独立的 Rust crate：`preprocess`。** `原 C++ 库（已删除）`
+> **这是一个独立的 Rust crate：`preprocess`。** `原 C++ 库`
 > （C++17）的**逐字节对齐移植**：把「源码进编译器之前」的那一步独立出来——处理 `%` / `#`
 > 开头的预处理指令：符号定义、条件编译、文件包含，**默认用空行占位保证行号不变**，
 > 出错一路收诊断。
@@ -262,12 +262,12 @@ library/preprocess/
 
 **两边是同一套行为的两份实现**，不是各自演化：
 
-| | C++（`原 C++ 预处理器（已删除）`） | Rust（`library/preprocess`） |
+| | C++（`原 C++ 预处理器`） | Rust（`library/preprocess`） |
 | --- | --- | --- |
 | 库名 | `libpreprocess.a`，命名空间 `preprocess` | crate/lib `preprocess`，`use preprocess::…` |
 | 命令行 | `build/preprocess/preprocess` | `preprocess-cli` |
 | 自检 | `preprocess-tests`（102 处断言） | `tests/preprocess.rs`（16 个 `#[test]`，102 处断言） |
-| 构建 | 原 C++ 实现已删除 | `cargo build`（产物落 `build/preprocess/rust/`） |
+| 构建 | — | `cargo build`（产物落 `build/preprocess/rust/`） |
 | 依赖 | C++17 标准库 | Rust 标准库 |
 
 验收办法（可重复）：`bash tmp/pp_rust_parity.sh` 在**同一批输入、同一批参数**下分别跑两个

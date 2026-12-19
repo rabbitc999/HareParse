@@ -1,6 +1,6 @@
 # stackvm Rust 版
 
-独立 Cargo 库及命令行，读取 `原 C++ 栈机（已删除）` 使用的 `.quad`，提供解析、组装、化简、执行、数据区和原生函数。大整数复用 `library/big_number`。
+独立 Cargo 库及命令行，读取 `原 C++ 栈机` 使用的 `.quad`，提供解析、组装、化简、执行、数据区和原生函数。大整数复用 `library/big_number`。
 
 ```sh
 cd library/stackvm

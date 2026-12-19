@@ -2,7 +2,6 @@
 
 This chapter records the two remaining code-generation targets: C99 and Rust.
 `--lang report` writes only the analysis report and generates no code.
-Other language backends have been removed.
 
 Backend implementation: [07-codegen.md](07-codegen.md). Product APIs:
 [08-generated-code.md](08-generated-code.md). Modes: [12-modes.md](12-modes.md).
@@ -30,7 +29,7 @@ as `%destructor` are reported as ignored.
 
 | Target | Values | Default | Notes |
 | --- | --- | --- | --- |
-| Rust | `dfa` only | `dfa` | The lexer always uses generation-time DFA tables; no standard-library regex; the old `std` / `vm` values are removed |
+| Rust | `dfa` only | `dfa` | The lexer always uses generation-time DFA tables; no standard-library regex |
 | C99 | Built-in shared DFA / VM | — | Chosen automatically from regex compatibility |
 
 `%lexer dfa` and `--lexer dfa` are the only entry points. Report mode and C99 do not

@@ -261,7 +261,7 @@ pub struct GrammarConfig {
     pub c_prefix: String,
     /// 是否写了 %prefix
     pub c_prefix_explicit: bool,
-    /// `%lexer dfa`：Rust 词法器固定使用生成期 DFA（旧 std / vm 已移除）。
+    /// `%lexer dfa`：Rust 词法器使用生成期 DFA。
     pub lexer: String,
     /// 是否写了 %lexer
     pub lexer_declared: bool,

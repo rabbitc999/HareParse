@@ -1,5 +1,5 @@
 # 05 文法定义文件规范
-> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。当前能力以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
 
 
 本文所说的**文法定义文件**，指后缀为 HareParse 文法文件的 UTF-8 文本文件：词法声明（`%token`、`%identifier`、`%trivia` 等）与产生式写在同一份文件里，编译器和文档共用这一份源。
@@ -74,7 +74,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%epilogue` | 段标记：之后的正文原样贴到生成的 `parser.c`（Rust 是 `parser.rs`）末尾 |
 | `%main` | 段标记：之后的正文替换产物 `main.c`（Rust 是 `main.rs`）里的内建 demo main |
 | `%naming_style legacy\|snake_case` | 选择 C99 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%lexer dfa` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则；旧的 `std` / `vm` 已移除。报告档与 C99 不使用该指令。 |
+| `%lexer dfa` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则。报告档与 C99 不使用该指令。 |
 | `--lexer dfa` | 命令行覆盖 `%lexer`，是唯一的词法引擎入口；只接受 `dfa`。 |
 | `%tree` | 生成 CST 接口，纯 `%tree` 文法可以不写语义动作 |
 | `%left` / `%right` / `%nonassoc` | 声明 Token 结合性与优先级，行越靠下优先级越高 |

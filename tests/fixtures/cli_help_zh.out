@@ -27,7 +27,7 @@
                         与 RESULT.md 导出到 --out-dir
   --namespace NAME      （已废弃，原 C++17 专用）仅为兼容旧脚本保留，已忽略
   --naming-style {legacy,snake_case} C/C++ 命名风格（覆盖 %naming_style，默认 legacy）
-  --lexer dfa          Rust 词法器固定使用生成期 DFA（std / vm 已移除）
+  --lexer dfa          Rust 词法器使用生成期 DFA
   --prefix NAME        C99 产物的公开符号前缀（也可用 %prefix 指定；
                         命令行优先；不能以 Parser/PARSER 开头）
   --teach / --no-teach  教学模式开关（也可用 %teach 指定；默认关闭）

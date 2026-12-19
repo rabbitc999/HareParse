@@ -244,6 +244,15 @@ pub static PAGES: &[ManualPage] = &[
         summary: "HareParse 1.2 增强文档同步、诊断时序和生成任务；1.3 增加工作区引用、安全重命名",
         has_english: false,
     },
+    ManualPage {
+        id: "23",
+        stem: "23-backend-history",
+        file: "23-backend-history.md",
+        title: "23 目标语言演进说明",
+        title_en: "23 Backend history",
+        summary: "本文集中记录 HareParse 目标语言能力的演进，作为各章节中历史命令、历史示例的统一说明。当前可用能力一律以 13 目标语言与产物 和 14 支持矩阵 为准。",
+        has_english: true,
+    },
 ];
 
 /// 全部文法指令（按名字排序）。
@@ -353,7 +362,7 @@ pub static ENTRIES: &[ManualEntry] = &[
     ManualEntry {
         name: "%lexer",
         usage: "%lexer dfa",
-        summary: "唯一的词法引擎指令（命令行 --lexer 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则；旧的 std / vm 已移除。报告档与 C99 不使用该指令。",
+        summary: "唯一的词法引擎指令（命令行 --lexer 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则。报告档与 C99 不使用该指令。",
         summary_en: "",
     },
     ManualEntry {
@@ -894,6 +903,7 @@ pub fn page_body(file: &str, english: bool) -> &'static str {
             "13-languages-and-products.md" => include_str!("../doc/en/13-languages-and-products.md"),
             "14-language-mode-support.md" => include_str!("../doc/en/14-language-mode-support.md"),
             "15-i18n-and-packaging.md" => include_str!("../doc/en/15-i18n-and-packaging.md"),
+            "23-backend-history.md" => include_str!("../doc/en/23-backend-history.md"),
             _ => "",
         }
     } else {
@@ -921,6 +931,7 @@ pub fn page_body(file: &str, english: bool) -> &'static str {
             "20-regex-compatibility.md" => include_str!("../doc/20-regex-compatibility.md"),
             "21-incremental-generation.md" => include_str!("../doc/21-incremental-generation.md"),
             "22-vscode-workflow.md" => include_str!("../doc/22-vscode-workflow.md"),
+            "23-backend-history.md" => include_str!("../doc/23-backend-history.md"),
             _ => "",
         }
     }

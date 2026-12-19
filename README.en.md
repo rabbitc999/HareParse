@@ -38,7 +38,7 @@ command-line option see the [usage manual](doc/11-grammar-usage.md).
 | `--lang report` | Export only the analysis report; covers all 16 modes |
 
 Rust always uses the generation-time DFA (`--lexer dfa` / `%lexer dfa`) with no
-external dependencies; the old `std` / `vm` values are removed. C99 selects a shared
+external dependencies. C99 selects a shared
 DFA or ordered VM at generation time.
 
 The sixteen modes include LL, LR, GLR, Earley, CYK, recursive-descent DD and `lex`, which emits the
@@ -53,7 +53,7 @@ lexer only. The exact coverage, limits and the Rust incremental API is governed 
 | [`templates/`](templates/) | Output templates per target language (inlined at build time via `include_str!`) |
 | [`example/`](example/) | Example grammars and expected output |
 | [`vscode/`](vscode/README.md) | Editor support for grammar files (highlighting, completion, diagnostics); the language server is the embedded `HareParse lsp` |
-| `library/` | Rust library crates alongside the generator plus LSP examples for grammar files; the original C++ libraries have been removed |
+| `library/` | Rust library crates alongside the generator plus LSP examples for grammar files |
 
 For implementation details see the [architecture document](doc/03-architecture.md); for the trade-offs
 between modes and backends see the [support matrix](doc/14-language-mode-support.md).
