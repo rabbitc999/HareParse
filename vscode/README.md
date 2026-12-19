@@ -201,7 +201,7 @@ node vscode/tools/embed-compiler.js --check    # 只检查 bin/ 里有没有，�
 安装（Windows x64 上打出来的包）：
 
 ```text
-code --install-extension vscode/dist/HareParse-1.8.2-win32-x64.vsix
+code --install-extension vscode/dist/HareParse-1.8.3-win32-x64.vsix
 ```
 
 ## 目录结构
