@@ -1,6 +1,8 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
 # 11 Writing Grammars in a Grammar Definition File (文法文件)
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
+
 
 This chapter was split out of [`README.md`](../../README.md): the directive tables of a grammar definition file (文法文件), semantic actions, semantic value types and user code injection, conflict resolution, error recovery, conditional compilation (`%if`), custom entry points (`%main` / `%epilogue`) and error location (`#line`).
 
@@ -33,9 +35,7 @@ An action may be written as `{ ... }`, or written at the end of the line without
 | `%lookahead N` (or written into the mode name `LL(2)`; command line `--lookahead N`) | The lookahead length k, 0..INT_MAX, default 2; it is meaningful only for `lrk` / `lalrk` / `slrk` / `llk` / `ll0` (writing it with any other mode is a direct error). For N = 1 these are equivalent to `lr1` / `lalr` / `slr` / `ll1` respectively. **There is no policy limit**, but a large k makes `FIRST_k` / `FOLLOW_k` and the number of columns grow exponentially (when the column encoding does not fit in 64 bits, generation reports an error and gives the bound for this grammar) |
 | `%teach` | Turns on [teaching mode](../12-modes.md#教学模式教学提示与教学对照); equivalent to the command-line `--teach` (`--no-teach` overrides it in the opposite direction); default **off** |
 | `%mermaid` | Generates the [Mermaid state machine diagrams](../12-modes.md#状态机图示mermaid); equivalent to the command-line `--mermaid` (`--no-mermaid` overrides it in the opposite direction); default **off**; independent of `%teach` |
-| `%class NAME` | The parser class name of the Python artifacts (equivalent to `--class`, the command line takes precedence; default `Parser`); NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a Python keyword; valid only for `--lang python`, and pairing it with C / C++17 is an error |
-| `%naming_style legacy\|snake_case` | Selects the naming style for C99 and C++17 artifacts. Defaults to `legacy`. Declare it once. An explicit `--naming-style` takes precedence. |
-| `%namespace NAME` | The namespace name and file-name prefix of the C++17 artifacts (equivalent to `--namespace`, the command line takes precedence; when absent = namespace `Parser` and unprefixed file names); NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a C++ keyword; valid only for `--lang cpp17`, and pairing it with `--lang c` is an error |
+| `%naming_style legacy\|snake_case` | Selects the naming style for C99 artifacts. Defaults to `legacy`. Declare it once. An explicit `--naming-style` takes precedence. |
 
 ### Semantic Values, Type Binding, and Cleanup
 
@@ -64,15 +64,15 @@ An action may be written as `{ ... }`, or written at the end of the line without
 | `%error_context` | Adds to each error record a piece of "the original text of the offending line + a `^` pointer" (`ParserError_T::context`, length `PARSER_ERROR_CONTEXT_LENGTH`, default 120). Equivalent to the compile-time `-DPARSER_ERROR_CONTEXT`; **off by default** (it has memory overhead, and only text modes such as `Parser_RunText` can obtain the source text) |
 | `%empty` | Writing `%empty` on a production's right-hand side denotes an empty production (equivalent to writing nothing there, but more visible) |
 | `%if` / `%elif` / `%else` / `%endif` | Conditional compilation: decides by `--define` which lines enter the artifacts, see [Conditional Compilation](#conditional-compilation-if) |
-| `%epilogue` | A section marker: the body after it is pasted verbatim at the end of `parser.c` (`parser.cpp` for C++17, `parser.py` for Python); under Python it is first normalized by Python indentation rules, see [Custom Entry Points and Epilogue](#custom-entry-points-and-epilogue-main--epilogue) |
-| `%main` | A section marker: the body after it replaces the built-in demo main in the artifact `main.c` (`main.cpp` for C++17, the demo body of `main.py` for Python); when there are several sections, use `%if` to ensure only one takes effect |
+| `%epilogue` | A section marker: the body after it is pasted verbatim at the end of `parser.c` (`parser.rs` for Rust) |
+| `%main` | A section marker: the body after it replaces the built-in demo main in the artifact `main.c` (`main.rs` for Rust); when there are several sections, use `%if` to ensure only one takes effect |
 | `%tree` | Generates the generic syntax-tree API (supported by all modes except `%mode lex`; under `lex` it is ignored with a note) |
 | `%left` / `%right` / `%nonassoc` | Declares token associativity and precedence; within a line it increases from left to right, and later lines are higher |
 | `%prec TOKEN` | Written at the end of a production's right-hand side to override the source of that production's precedence |
 | `%expect N` | Allows N unresolved shift/reduce conflicts to be kept |
 | `%token regex NAME "regex"` | Defines a token with a regex (C uses DFA or the shared ordered runtime; C++ selects `std` / `dfa` / `vm`, with shared execution for Unicode; other targets use native libraries. See the [compatibility report](../20-regex-compatibility.md)) |
 | `%identifier "regex"` | Declares the identifier regex and generates the identifier-recognition and keyword-lookup interface |
-| `%commit [type] "pattern"` / `%commit skip "pattern"` | Collects text that is "recognized but does not enter the grammar layer" into a container (elements `{line, type, text}`); when the type is omitted it is `default`, and `skip` means discard on match. Patterns are compiled as regexes and share the same longest-match order as `%token` (equal lengths by declaration order); see [`%commit`](#commit-collecting-text-that-is-recognized-but-does-not-enter-the-grammar-layer). **All six profiles support it** (C99 / C++17 / Python / Rust); for each profile's container type and ownership see [`08-generated-code.md`](../08-generated-code.md) |
+| `%commit [type] "pattern"` / `%commit skip "pattern"` | Collects text that is "recognized but does not enter the grammar layer" into a container (elements `{line, type, text}`); when the type is omitted it is `default`, and `skip` means discard on match. Patterns are compiled as regexes and share the same longest-match order as `%token` (equal lengths by declaration order); see [`%commit`](#commit-collecting-text-that-is-recognized-but-does-not-enter-the-grammar-layer). **Both profiles support it** (C99 / Rust); for each profile's container type and ownership see [`08-generated-code.md`](../08-generated-code.md) |
 | `%trivia keep "pattern"` | Retains the matched comment text and source position while skipping it for parsing |
 | `%trivia "pattern"` | Discard on match: it enters neither the container nor the grammar layer. Completely equivalent to `%commit skip "pattern"` (the two spellings generate byte-for-byte identical lexical tables); using `%trivia` to express trivia is recommended; ordering and conflict rules are the same as `%commit` |
 | `%copy [file\|dir] path` | Copies the library files / directories under the grammar directory into the artifact directory; default `file`, and the copied `.c`/`.h` enter `Makefile` / `CMakeLists.txt` |

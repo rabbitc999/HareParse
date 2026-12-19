@@ -4,7 +4,7 @@
 
 HareParse generates a lexer, a parser and a buildable project from a single **grammar definition file** (文法文件), together
 with an analysis report. It targets language front ends, configuration formats and teaching examples:
-**four target languages** (C99, C++17, Rust, Python) and **sixteen analysis modes**, with incremental APIs for C++17 and Rust.
+**two target languages** (C99 and Rust) and **sixteen analysis modes**, with an incremental API for Rust.
 One grammar is both the syntax definition and the documentation — declarations such as `%token`,
 `%identifier` and `%trivia` *are* the lexical rules, and productions name keywords, blocks and
 commands instead of "extracting lexemes" with one large regular expression.
@@ -18,11 +18,11 @@ commands instead of "extracting lexemes" with one large regular expression.
 
 ```sh
 sh build.sh    # cargo build --release, then copy the binary to build/bin/HareParse(.exe)
-./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
-make -C build/examples/calc-parser
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang rust --out-dir build/examples/calc-parser
+cargo run --manifest-path build/examples/calc-parser/Cargo.toml
 ```
 
-On Windows the executable is `build/bin/HareParse.exe`. The default target language is C++17 and the
+On Windows the executable is `build/bin/HareParse.exe`. The default target language is Rust and the
 default analysis mode is IELR(1); `--lang` and `--mode` on the command line override `%lang` and
 `%mode` in the grammar. The generated directory holds the sources, the build files and a `RESULT.md`
 report — state counts, conflicts and parseability are all in there (it is the brief form by default;
@@ -34,15 +34,15 @@ command-line option see the [usage manual](doc/11-grammar-usage.md).
 | Output | Coverage |
 | --- | --- |
 | C99 | 13 modes |
-| C++17 (`cpp` / `cpp17`), Rust, Python | 16 modes each |
+| Rust | 16 modes |
 | `--lang report` | Export only the analysis report; covers all 16 modes |
 
-C++17, Rust and Python share `--lexer std|dfa` (or `%lexer` in the grammar):
-`dfa` compiles the proven ASCII subset into generation-time tables so the output
-no longer depends on the native regex library; C++17 also supports `vm`.
+Rust always uses the generation-time DFA (`--lexer dfa` / `%lexer dfa`) with no
+external dependencies; the old `std` / `vm` values are removed. C99 selects a shared
+DFA or ordered VM at generation time.
 
 The sixteen modes include LL, LR, GLR, Earley, CYK, recursive-descent DD and `lex`, which emits the
-lexer only. The exact coverage, limits and the C++17 / Rust incremental APIs are governed by the
+lexer only. The exact coverage, limits and the Rust incremental API is governed by the
 [support matrix](doc/14-language-mode-support.md).
 
 ## Implementation structure

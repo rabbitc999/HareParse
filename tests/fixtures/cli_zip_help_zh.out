@@ -2,7 +2,7 @@
        <EXE> clear --out-dir 目录
        文法文件可以直接写在命令行上（等价于 --grammar-file 文件）：
          <EXE> example/calculator/calc.gram --out-dir /tmp/calc --lang c
-       不写文法文件时从标准输入读（管线里最常见：cat x.gram | <EXE> --lang python）
+       不写文法文件时从标准输入读（管线里最常见：cat x.gram | <EXE> --lang rust）
   --out-dir 目录        输出目录（默认 . 当前目录）
   --grammar-file 文件   文法文件（与位置参数等价，二者只能给一个）
   --report 文件         把文法分析报告另存为 UTF-8 文本
@@ -18,30 +18,18 @@
                         内产物清单登记的生成文件；等价于位置子命令 clear
   --lookahead K         llk / lrk / slrk / lalrk 的展望长度（默认 2）；
                         可用 %lookahead 指定。上限取决于终结符数和 64 位编码。
-  --lang {c,cpp17,cpp,python,rust,report}  目标语言（默认 cpp17；
-                        也可用 %lang 指定；cpp 是 cpp17 的简写）
-                        python 产物是 parser.py + main.py（类名可用
-                        %class / --class 改），不需要编译
+  --lang {c,rust,report}  目标语言（默认 rust；也可用 %lang 指定）
+                        c 产物是一组 C99 源文件 + Makefile / CMakeLists.txt
                         rust 产物是 Cargo 工程（src/parser.rs +
                         src/token.rs + src/main.rs），只用标准库，
                         crate 名可用 %package 改（cargo run）
                         report 档不生成代码：只把分析报告（report.txt）
                         与 RESULT.md 导出到 --out-dir
-  --namespace NAME      C++17 产物的命名空间名与文件名前缀（也可用
-                        %namespace 指定；命令行优先）。NAME 取
-                        [A-Za-z_][A-Za-z0-9_]*、不能是 C++ 关键字；
-                        不传或传空串 = 命名空间 Parser、文件名不带前缀
+  --namespace NAME      （已废弃，原 C++17 专用）仅为兼容旧脚本保留，已忽略
   --naming-style {legacy,snake_case} C/C++ 命名风格（覆盖 %naming_style，默认 legacy）
-  --lexer {std,dfa,vm} 词法引擎（也可用 %lexer 指定；命令行优先）。
-                        std（缺省）用各目标自带的正则库（C++17 std::regex /
-                        Python re / Rust regex）；dfa 把等价 ASCII 子集编译
-                        成生成期 DFA 表，不兼容的规则整份回退标准库；
-                        vm 只对 C++17 有意义，Rust / Python 会回退 std。
+  --lexer dfa          Rust 词法器固定使用生成期 DFA（std / vm 已移除）
   --prefix NAME        C99 产物的公开符号前缀（也可用 %prefix 指定；
                         命令行优先；不能以 Parser/PARSER 开头）
-  --class NAME          Python 产物的解析器类名（也可用 %class 指定；
-                        命令行优先）。NAME 取 [A-Za-z_][A-Za-z0-9_]*、
-                        不能是 Python 关键字；不传 = 类名 Parser
   --teach / --no-teach  教学模式开关（也可用 %teach 指定；默认关闭）
                         开启后 slr / lalr / ielr 的未消解冲突不再中止生成，
                         报告多出 [教学提示] 与 [教学对照]

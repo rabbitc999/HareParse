@@ -53,7 +53,7 @@ pub struct RegexRuleCompatibility {
 pub struct RegexCompatibilityReport {
     /// 目标语言。
     pub language: String,
-    /// 请求引擎；只有 C++17 / Python 这两条原生路径会展示。
+    /// 请求引擎（已废弃，仅为兼容旧报告保留）。
     pub lexer: String,
     /// 包含标识符和注释在内的显式规则。
     pub rules: Vec<RegexRuleCompatibility>,
@@ -152,12 +152,12 @@ fn scan(pattern: &str, traits: &mut Traits, parsed: bool) {
             traits.names.insert("字符类".to_string());
         } else if ch == b']' {
             in_class = false;
-        } else if !parsed && !in_class && (bytes[index..].starts_with(b"(?<=") ||
+        } else if !in_class && (bytes[index..].starts_with(b"(?<=") ||
                                              bytes[index..].starts_with(b"(?<!"))
         {
             traits.look_behind = true;
             traits.names.insert("后顾".to_string());
-        } else if !parsed && !in_class && (bytes[index..].starts_with(b"(?=") ||
+        } else if !in_class && (bytes[index..].starts_with(b"(?=") ||
                                             bytes[index..].starts_with(b"(?!"))
         {
             traits.look_ahead = true;
@@ -198,10 +198,9 @@ fn portable_ascii(pattern: &str) -> bool {
 /// 原生引擎名称。
 fn native_engine(language: &str) -> &'static str {
     match language {
-        "cpp17" => "std::regex",
-        "python" => "re",
-        "rust" => "regex",
-        _ => "unknown",
+        "c" => "c-dfa",
+        "rust" => "dfa",
+        _ => "none",
     }
 }
 
@@ -234,15 +233,11 @@ fn cell(text: &str) -> String {
 pub fn analyze(
     lex: &LexSpec,
     language: &str,
-    lexer: &str,
+    _lexer: &str,
 ) -> RegexCompatibilityReport {
     let mut report = RegexCompatibilityReport {
         language: language.to_string(),
-        lexer: if language == "cpp17" || language == "python" {
-            lexer.to_string()
-        } else {
-            String::new()
-        },
+        lexer: String::new(),
         ..RegexCompatibilityReport::default()
     };
     for (name, pattern) in &lex.regex {
@@ -288,8 +283,6 @@ pub fn analyze(
         traits.push(ability);
     }
     let mut c_vm_trigger = String::new();
-    let mut cpp_fallback = String::new();
-    let mut python_fallback = String::new();
     let mut all_unicode = !report.rules.is_empty();
     for (index, rule) in report.rules.iter().enumerate() {
         all_unicode = all_unicode && traits[index].unicode;
@@ -297,29 +290,17 @@ pub fn analyze(
         if c_vm_trigger.is_empty() && (regex_vm::required(asts[index].as_deref()) || non_ascii) {
             c_vm_trigger = rule.name.clone();
         }
-        if cpp_fallback.is_empty() && !cpp_dfa_compatible(&rule.pattern) {
-            cpp_fallback = rule.name.clone();
-        }
-        if python_fallback.is_empty() && !cpp_dfa_compatible(&rule.pattern) {
-            python_fallback = rule.name.clone();
-        }
     }
-    report.configurable_budgets = (language == "c" && !report.rules.is_empty()) ||
-        (language == "cpp17" && (lexer == "vm" || all_unicode));
+    report.configurable_budgets = language == "c" && !report.rules.is_empty();
     for index in 0..report.rules.len() {
         let ability = &traits[index];
         let failure = &errors[index];
-        let shared_vm = if language == "c" {
-            !c_vm_trigger.is_empty()
-        } else {
-            language == "cpp17" && (lexer == "vm" || ability.unicode)
-        };
+        let shared_vm = language == "c" && !c_vm_trigger.is_empty();
         let shared_dfa = if language == "c" {
             !shared_vm
-        } else if language == "cpp17" {
-            lexer == "dfa" && cpp_fallback.is_empty()
         } else {
-            language == "python" && lexer == "dfa" && python_fallback.is_empty()
+            // Rust 只有生成期 DFA：保守 ASCII 子集才算已确认共享语义。
+            portable_ascii(&report.rules[index].pattern)
         };
         let rule = &mut report.rules[index];
         rule.features = ability.names.iter().cloned().collect();
@@ -336,22 +317,15 @@ pub fn analyze(
         rule.engine = if shared_vm {
             "ordered-vm".to_string()
         } else if shared_dfa {
-            match language {
-                "c" => "c-dfa",
-                "python" => "python-dfa",
-                _ => "cpp-dfa",
-            }
-            .to_string()
+            native_engine(language).to_string()
         } else {
             native_engine(language).to_string()
         };
         rule.default_budget = shared_vm || (language == "c" && shared_dfa);
         rule.character_mode = if ability.unicode && shared_vm {
             "Unicode 17.0 / UTF-8".to_string()
-        } else if language == "c" || language == "cpp17" {
-            "字节 / ASCII 字符类".to_string()
         } else {
-            "原生字符域 / 目标库版本".to_string()
+            "字节 / ASCII 字符类".to_string()
         };
         if shared_vm || shared_dfa {
             rule.compatibility = if failure.is_none() {
@@ -385,19 +359,7 @@ pub fn analyze(
         } else {
             RegexCompatibilityKind::Native
         };
-        if language == "cpp17" && lexer == "dfa" {
-            rule.reason = format!(
-                "整个规则集回退到标准库：{} 不属于等价 ASCII 快速子集",
-                cpp_fallback
-            );
-        } else if language == "python" && lexer == "dfa" {
-            rule.reason = format!(
-                "整个规则集回退到标准库 re：{} 不属于等价 ASCII 快速子集",
-                python_fallback
-            );
-        } else {
-            rule.reason = "由目标原生正则库执行".to_string();
-        }
+        rule.reason = "由生成期 DFA 执行".to_string();
         match failure {
             Some(error) => {
                 rule.reason.push_str("；生成器未能完整校验：");
@@ -418,10 +380,6 @@ pub fn analyze(
                 "当前 {} 后端不支持前瞻、后顾或反向引用",
                 native_engine(language)
             ))
-        } else if language == "cpp17" && ability.look_behind {
-            Some("std::regex 的 ECMAScript 路径不支持后顾断言".to_string())
-        } else if language == "python" && ability.properties {
-            Some("当前后端的原生正则配置不支持共享 Unicode 属性转义".to_string())
         } else {
             None
         };
@@ -550,7 +508,7 @@ mod tests {
     fn strict_rejects_native() {
         let mut lex = LexSpec::default();
         lex.regex.insert("A".to_string(), "\\w+".to_string());
-        let report = analyze(&lex, "python", "std");
+        let report = analyze(&lex, "rust", "dfa");
         assert_eq!(report.rules[0].compatibility, RegexCompatibilityKind::Native);
         assert!(validate(&report, false).is_ok());
         assert!(validate(&report, true).is_err());
@@ -560,7 +518,7 @@ mod tests {
     fn markdown_lists_rules_and_escapes() {
         let mut lex = LexSpec::default();
         lex.regex.insert("PIPE".to_string(), "a|b".to_string());
-        let text = markdown(&analyze(&lex, "python", "dfa"));
+        let text = markdown(&analyze(&lex, "rust", "dfa"));
         assert!(text.contains("## 正则兼容性与执行引擎"));
         assert!(text.contains("<code>a&#124;b</code>"));
         assert!(text.contains("token/PIPE"));
@@ -568,7 +526,7 @@ mod tests {
 
     #[test]
     fn empty_report_says_none() {
-        let report = analyze(&LexSpec::default(), "cpp17", "dfa");
+        let report = analyze(&LexSpec::default(), "rust", "dfa");
         assert!(report.rules.is_empty());
         assert!(markdown(&report).contains("未声明显式正则规则。"));
     }

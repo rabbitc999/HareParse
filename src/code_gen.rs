@@ -73,7 +73,6 @@ pub fn action_cases(
     analysis: &AnalysisResult,
     translate_mode: &str,
     symbol_member: Option<&BTreeMap<String, String>>,
-    cpp17: bool,
 ) -> Result<String> {
     let mut cases: Vec<Value> = Vec::new();
     for production in &analysis.productions {
@@ -108,17 +107,7 @@ pub fn action_cases(
         if !action.is_empty() {
             // 右部符号个数统一传进去：LR 拿它算槽位，所有模式拿它校验 $n
             // 有没有越界（越界时成员后缀会缺一段，最后变成一句看不懂的 C 错误）
-            let translated_ok = translate_action(
-                action,
-                translate_mode,
-                production.rhs.len() as i32,
-                union_arg,
-                cpp17,
-                false,
-                false,
-                false,
-                false,
-            );
+            let translated_ok = translate_action(action, translate_mode, production.rhs.len() as i32, union_arg, false, false, false);
             match translated_ok {
                 Ok(text) => translated = text,
                 Err(mut error) => {
@@ -154,7 +143,6 @@ pub fn action_cases(
         "code_gen_action_cases.cpp",
         vec![
             ("cases".to_string(), Value::Array(cases)),
-            ("cpp17".to_string(), Value::Bool(cpp17)),
             ("indent".to_string(), Value::str(ACTION_INDENT)),
         ],
     );

@@ -1,1 +1,1 @@
-错误：Python 产物不支持 %union / %token <成员>：Python 的语义值是任意对象，没有联合体成员这一层
+错误：%destructor 只对 C99 产物有效：rust 的语义值按值拷贝、由所有权回收，不需要手工释放（这条边界写在 README 与 doc/07-codegen.md 里）

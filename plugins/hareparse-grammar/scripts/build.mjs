@@ -34,14 +34,14 @@ const integrationNote = `> 本 Skill 由 DeepSeek Harness 的 \`hareparse-gramma
 >
 > - \`hareparse_write_grammar\`：写入完整 \`.gram\`，默认立即 \`--check\`。
 > - \`hareparse_check\`：只做内存校验（冲突、缺动作、正则兼容性），不写产物。
-> - \`hareparse_generate\`：生成 5 个目标 / 16 种模式的解析器工程；不传 \`lang\`/\`mode\` 时尊重 \`%lang\`/\`%mode\`。
-> - \`hareparse_parse_text\`：用 Python 产物解析整段文本，回状态、错误行列、语义值、语法树、\`%commit\`。
-> - \`hareparse_run\`：构建并运行生成目录的演示程序（C / C++17 / Python / Rust）。
+> - \`hareparse_generate\`：生成 2 个代码目标（C99 / Rust）加 \`report\` 档 / 16 种模式；不传 \`lang\`/\`mode\` 时尊重 \`%lang\`/\`%mode\`。
+> - \`hareparse_parse_text\`：用 Rust 产物解析整段文本，回状态、错误行列、语义值、语法树、\`%commit\`。
+> - \`hareparse_run\`：构建并运行生成目录的演示程序（C99 / Rust）。
 > - \`hareparse_man\`：查构建期内嵌手册（指令 / 模式 / 语言 / 示例 / 章节 / 关键词）。
 > - \`hareparse_dump\`：LR 自动机、SLR 表、Mermaid、\`%epilogue\`/\`%main\` 段、\`%if\` 预处理文本。
 > - \`hareparse_clear\`：按产物清单清理生成目录。
 >
-> 路径从当前会话工作目录解析；写入默认限制在工作目录内。分析阶段先用 \`--lang python\` 跑通结构，交付再换 C / C++17 等目标。语法通过只说明文本形状正确，不说明业务语义、协议状态或数值来源正确。
+> 路径从当前会话工作目录解析；写入默认限制在工作目录内。分析阶段先用 \`--lang rust\` 跑通结构（零外部依赖），交付再换 C99。语法通过只说明文本形状正确，不说明业务语义、协议状态或数值来源正确。
 
 `
 

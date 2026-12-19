@@ -3,7 +3,7 @@
 // Run from the plugin directory: node --test test/plugin.test.mjs
 // The toolchain cases call the bundled generator (bin/HareParse.exe), so they
 // also prove the package is self-contained after `npm run package`. Cases that
-// need Python are skipped when no interpreter is available.
+// need cargo or a C compiler are skipped when the toolchain is unavailable.
 
 import assert from 'node:assert/strict'
 import { readFile, mkdtemp, rm, stat } from 'node:fs/promises'
@@ -33,12 +33,8 @@ function tool(ctx, name) {
   return found
 }
 
-async function makeWorkdir() {
-  return await mkdtemp(join(tmpdir(), 'hareparse-plugin-test-'))
-}
-
 async function withWorkdir(run) {
-  const workDir = await makeWorkdir()
+  const workDir = await mkdtemp(join(tmpdir(), 'hareparse-plugin-test-'))
   try {
     return await run(workDir)
   } finally {
@@ -46,22 +42,21 @@ async function withWorkdir(run) {
   }
 }
 
-async function hasPython() {
+async function hasExecutable(candidates, args) {
   const { spawnSync } = await import('node:child_process')
-  for (const candidate of ['python', 'python3']) {
-    const probe = spawnSync(candidate, ['-c', 'import sys; sys.exit(0)'], { stdio: 'ignore' })
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, args, { stdio: 'ignore' })
     if (probe.status === 0) return true
   }
   return false
 }
 
+async function hasCargo() {
+  return await hasExecutable(['cargo'], ['--version'])
+}
+
 async function hasCCompiler() {
-  const { spawnSync } = await import('node:child_process')
-  for (const candidate of ['gcc', 'cc', 'clang']) {
-    const probe = spawnSync(candidate, ['--version'], { stdio: 'ignore' })
-    if (probe.status === 0) return true
-  }
-  return false
+  return await hasExecutable(['gcc', 'cc', 'clang'], ['--version'])
 }
 
 test('registers the skill and eight tools on the host layer', () => {
@@ -73,6 +68,7 @@ test('registers the skill and eight tools on the host layer', () => {
   assert.equal(ctx.skillsList.length, 1)
   assert.equal(ctx.skillsList[0].name, 'hareparse-grammar')
   assert.match(ctx.skillsList[0].content, /hareparse_generate/)
+  assert.doesNotMatch(ctx.skillsList[0].content, /--lang python|C\+\+17/)
   assert.deepEqual(
     ctx.toolsList.map((definition) => definition.name),
     [
@@ -148,13 +144,13 @@ test('checks a broken grammar and reports diagnostics', async () => {
     )
     assert.equal(checked.ok, false)
     assert.notEqual(checked.exitCode, 0)
-    assert.match(checked.stderr, /错误/)
+    assert.match(checked.stderr, /缺少语义动作|错误/)
   })
 })
 
-test('generates a Python parser and parses text through the generated API', async (t) => {
-  if (!(await hasPython())) {
-    t.skip('python is not available')
+test('generates a Rust parser and parses text through the generated API', async (t) => {
+  if (!(await hasCargo())) {
+    t.skip('cargo is not available')
     return
   }
   await withWorkdir(async (workDir) => {
@@ -168,12 +164,13 @@ test('generates a Python parser and parses text through the generated API', asyn
 
     const generate = tool(ctx, 'hareparse_generate')
     const generated = await generate.execute(
-      { path: 'demo.gram', outDir: 'out', lang: 'python' },
+      { path: 'demo.gram', outDir: 'out', lang: 'rust' },
       { agent: undefined, signal: undefined },
     )
     assert.equal(generated.ok, true, generated.stderr)
-    assert.ok(generated.artifacts.includes('parser.py'))
-    assert.ok(generated.artifacts.includes('main.py'))
+    assert.ok(generated.artifacts.includes('Cargo.toml'))
+    assert.ok(generated.artifacts.includes('src/parser.rs'))
+    assert.ok(generated.artifacts.includes('src/token.rs'))
     assert.equal(generated.resultPath, join(workDir, 'out', 'RESULT.md'))
 
     const parse = tool(ctx, 'hareparse_parse_text')
@@ -195,9 +192,9 @@ test('generates a Python parser and parses text through the generated API', asyn
   })
 })
 
-test('runs the generated Python demo with stdin', async (t) => {
-  if (!(await hasPython())) {
-    t.skip('python is not available')
+test('runs the generated Rust demo with stdin', async (t) => {
+  if (!(await hasCargo())) {
+    t.skip('cargo is not available')
     return
   }
   await withWorkdir(async (workDir) => {
@@ -209,7 +206,7 @@ test('runs the generated Python demo with stdin', async (t) => {
       { agent: undefined, signal: undefined },
     )
     await tool(ctx, 'hareparse_generate').execute(
-      { path: 'demo.gram', outDir: 'out', lang: 'python' },
+      { path: 'demo.gram', outDir: 'out', lang: 'rust' },
       { agent: undefined, signal: undefined },
     )
     const run = tool(ctx, 'hareparse_run')
@@ -217,7 +214,7 @@ test('runs the generated Python demo with stdin', async (t) => {
       { outDir: 'out', text: 'a=1' },
       { agent: undefined, signal: undefined },
     )
-    assert.equal(result.language, 'python')
+    assert.equal(result.language, 'rust')
     assert.equal(result.ok, true, result.stderr)
     assert.match(result.stdout, /解析成功/)
   })
@@ -295,7 +292,7 @@ test('clears generated artifacts by manifest', async () => {
       { agent: undefined, signal: undefined },
     )
     await tool(ctx, 'hareparse_generate').execute(
-      { path: 'demo.gram', outDir: 'out', lang: 'python' },
+      { path: 'demo.gram', outDir: 'out', lang: 'rust' },
       { agent: undefined, signal: undefined },
     )
     const clear = tool(ctx, 'hareparse_clear')
@@ -305,6 +302,6 @@ test('clears generated artifacts by manifest', async () => {
     )
     assert.equal(result.ok, true, result.stderr)
     assert.ok(result.removed >= 3, `removed ${result.removed}`)
-    await assert.rejects(() => stat(join(workDir, 'out', 'parser.py')))
+    await assert.rejects(() => stat(join(workDir, 'out', 'src', 'parser.rs')))
   })
 })

@@ -98,12 +98,12 @@ async function cancelClient() {
 async function generation(directory) {
   const manager = new GenerationManager();
   const out = path.join(directory, 'shared out');
-  const options = { grammarFile: path.join(root, 'example/language-subsets/c89_subset.gram'), outputDir: out, mode: 'lalr', lang: 'cpp17', incremental: true };
+  const options = { grammarFile: path.join(root, 'example/language-subsets/c89_subset.gram'), outputDir: out, mode: 'lalr', lang: 'rust', incremental: true };
   const first = manager.run(exe, options);
   assert.equal((await manager.run(exe, { ...options, outputDir: path.join(out, '..', 'shared out') })).busy, true);
   manager.dispose(); assert.equal((await first).cancelled, true); assert.equal(manager.tasks.size, 0);
   assert.throws(() => resolveProfile({ mode: 'lalr', lang: 'js' }, options.grammarFile, root));
-  assert.equal(resolveProfile({ mode: 'ielr', lang: 'cpp' }, options.grammarFile, root).lang, 'cpp');
+  assert.equal(resolveProfile({ mode: 'ielr', lang: 'rust' }, options.grammarFile, root).lang, 'rust');
   assert.throws(() => resolveProfile({ mode: 'glr', lang: 'c' }, options.grammarFile, root));
   const grammar = path.join(directory, 'simple.gram');
   fs.writeFileSync(grammar, '%mode dd\n%tree\n%token A "a"\nstart := A;\n');
@@ -179,7 +179,7 @@ async function extension(directory) {
     const pending = hover.provideHover(document, new api.Position(2, 7));
     document.version = 3; finish({ contents: { value: '旧悬停' } }); assert.equal(await pending, null);
     active.request = originalRequest;
-    state.selections.push('cpp17', 'dd'); state.inputs.push(path.join(directory, 'ui-output'));
+    state.selections.push('rust', 'dd'); state.inputs.push(path.join(directory, 'ui-output'));
     await state.commands.get('hareparse.generate')();
     assert.ok(state.statusBar.text.includes('生成成功')); assert.equal(stored.size, 1);
     assert.ok(state.progressReports.some(({ message }) => /分析文法.*25%/.test(message)));

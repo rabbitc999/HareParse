@@ -10,7 +10,6 @@
   man examples           列出 example/ 下的示例文法
   man %token             显示一条文法指令的用法与说明
   man lalr               显示一个生成模式的说明
-  man python             显示一种目标语言的说明
   man --search <文本>    在文档页、指令、模式、语言与示例里搜关键词
 
   --json                 输出 JSON（可与任意目标组合）

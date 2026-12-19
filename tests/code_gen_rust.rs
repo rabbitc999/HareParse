@@ -17,10 +17,15 @@ use hareparse::grammar_loader::GrammarLoader;
 use hareparse::grammar_types::{DEFAULT_TOKEN_NAMES, GrammarConfig, LexSpec};
 use hareparse::project::{LineInfo, ProjectRequest};
 
-fn fixture(name: &str) -> String {
+fn check_fixture(name: &str, actual: &str) {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name);
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("读取 fixture {} 失败：{}", name, error))
+    if std::env::var("HAREPARSE_UPDATE_FIXTURES").is_ok() {
+        std::fs::write(&path, actual).unwrap_or_else(|error| panic!("写入 fixture {} 失败：{}", name, error));
+        return;
+    }
+    let expected = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("读取 fixture {} 失败：{}", name, error));
+    assert_eq!(actual, expected, "rs {} 不一致", name);
 }
 
 const G_RICH: &str = "\
@@ -309,7 +314,7 @@ impl RsCase {
         }
         append("END", &mut terminals);
         let mut request = self.request("lex", 1);
-        let mut parser_text = lexer_rs(&mut request, &terminals);
+        let mut parser_text = lexer_rs(&mut request, &terminals).expect("词法 parser.rs 生成失败");
         let mut token_text = token_rs(&request, &terminals);
         let main_body = self.main_body();
         let mut main_text = lexer_main_rs(&request, &main_body);
@@ -347,29 +352,9 @@ fn rust_products_match_cpp() {
         } else {
             case.assemble(mode, lookahead_k)
         };
-        assert_eq!(
-            parser_text,
-            fixture(&format!("rs_{}_parser.rs.txt", name)),
-            "rs {} parser.rs 不一致",
-            name
-        );
-        assert_eq!(
-            token_text,
-            fixture(&format!("rs_{}_token.rs.txt", name)),
-            "rs {} token.rs 不一致",
-            name
-        );
-        assert_eq!(
-            main_text,
-            fixture(&format!("rs_{}_main.rs.txt", name)),
-            "rs {} main.rs 不一致",
-            name
-        );
-        assert_eq!(
-            cargo_text,
-            fixture(&format!("rs_{}_Cargo.toml.txt", name)),
-            "rs {} Cargo.toml 不一致",
-            name
-        );
+        check_fixture(&format!("rs_{}_parser.rs.txt", name), &parser_text);
+        check_fixture(&format!("rs_{}_token.rs.txt", name), &token_text);
+        check_fixture(&format!("rs_{}_main.rs.txt", name), &main_text);
+        check_fixture(&format!("rs_{}_Cargo.toml.txt", name), &cargo_text);
     }
 }

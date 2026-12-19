@@ -685,9 +685,9 @@ pub struct RustLexDfaData {
     pub skip_helpers: String,
 }
 
-/// 组装 Rust 独立 DFA 词法器（`%lexer dfa`）。
+/// 组装 Rust 生成期 DFA 词法器。
 ///
-/// 只要有一条规则不属于已证明等价的 ASCII 子集，整份词法器就回退 regex crate。
+/// 只要有一条规则不属于已证明等价的 ASCII 子集，就报错拒绝生成。
 pub fn build_rust_lex_dfa(request: &ProjectRequest<'_>) -> Result<RustLexDfaData> {
     let empty_lex = LexSpec::default();
     let lex_spec = request.lex_spec.unwrap_or(&empty_lex);
@@ -706,13 +706,8 @@ pub fn build_rust_lex_dfa(request: &ProjectRequest<'_>) -> Result<RustLexDfaData
         patterns.push((format!("__commit{}__", index), commit.pattern.clone()));
     }
 
-    // 只要有一条不属于等价 ASCII 子集就整份回退 regex crate。
-    for pattern in &patterns {
-        if !crate::regex_check::cpp_dfa_compatible(&pattern.1) {
-            data.enabled = false;
-            return Ok(data);
-        }
-    }
+    // 只保留 DFA：编译期由 compile_all 自己校验规则；不支持的正则直接报错，
+    // 不再回退到标准库正则。
     data.enabled = true;
     data.has_regex = !entries.is_empty();
     data.has_identifier = lex_spec.identifier.is_some();
@@ -881,66 +876,11 @@ pub fn build_rust_lex_dfa(request: &ProjectRequest<'_>) -> Result<RustLexDfaData
     Ok(data)
 }
 
-/// `%token regex` / `%identifier` / `%commit` 的正则表（regex crate 用）。
-#[allow(clippy::explicit_counter_loop)]
-fn rust_lex_regexes(
-    lex_spec: &LexSpec,
-    terminals: &[String],
-) -> String {
-    let has_identifier = lex_spec.identifier.is_some();
-    let mut regex_rows: Vec<Value> = Vec::new();
-    let mut fallback_order = 0i64;
-    for entry in lex_spec.regex.iter() {
-        let order = match lex_spec.token_lex_order.get(entry.0) {
-            Some(found) => *found as i64,
-            None => fallback_order,
-        };
-        fallback_order += 1;
-        regex_rows.push(Value::Object(vec![
-            ("pattern".to_string(), Value::str(rust_string(entry.1))),
-            ("type".to_string(), Value::int(terminal_index(terminals, entry.0) as i64)),
-            ("order".to_string(), Value::int(order)),
-        ]));
-    }
-    let mut commit_rows: Vec<Value> = Vec::new();
-    let mut commit_aliases: Vec<Value> = Vec::new();
-    for commit in &lex_spec.commits {
-        commit_rows.push(Value::Object(vec![
-            ("pattern".to_string(), Value::str(rust_string(&commit.pattern))),
-            ("type".to_string(), Value::str(rust_string(&commit.kind))),
-            ("skip".to_string(), Value::bool(commit.is_skip)),
-            ("order".to_string(), Value::int(commit.order as i64)),
-        ]));
-        if !commit.alias.is_empty() {
-            commit_aliases.push(Value::Object(vec![
-                ("type".to_string(), Value::str(rust_string(&commit.kind))),
-                ("alias".to_string(), Value::str(rust_string(&commit.alias))),
-            ]));
-        }
-    }
-    render_template_internal(
-        "rust_lex_regexes.rs",
-        vec![
-            ("regexes".to_string(), Value::Array(regex_rows)),
-            ("has_identifier".to_string(), Value::bool(has_identifier)),
-            (
-                "identifier_pattern".to_string(),
-                Value::str(match has_identifier {
-                    true => rust_string(lex_spec.identifier.as_deref().unwrap_or("")),
-                    false => String::new(),
-                }),
-            ),
-            ("commits".to_string(), Value::Array(commit_rows)),
-            ("commit_aliases".to_string(), Value::Array(commit_aliases)),
-        ],
-    )
-}
-
 /// 词法表段（固定字面量规则 + `%space` + 正则表 / DFA 表）。
 fn rust_lex_tables(
     request: &ProjectRequest<'_>,
     terminals: &[String],
-    dfa: Option<&RustLexDfaData>,
+    dfa: &RustLexDfaData,
 ) -> String {
     let empty_token_defs = BTreeMap::new();
     let token_defs = request.token_defs.unwrap_or(&empty_token_defs);
@@ -960,11 +900,7 @@ fn rust_lex_tables(
             ("skip_chars".to_string(), Value::str(rust_string(chars))),
         ],
     );
-    if let Some(dfa) = dfa.filter(|dfa| dfa.enabled) {
-        out.push_str(&dfa.tables);
-        return out;
-    }
-    out.push_str(&rust_lex_regexes(lex_spec, terminals));
+    out.push_str(&dfa.tables);
     out
 }
 
@@ -1136,17 +1072,7 @@ fn rust_action_cases(
                 }
                 spec
             });
-            let translated = match translate_action(
-                action,
-                translate_mode,
-                production.rhs.len() as i32,
-                union_arg.as_ref(),
-                false,
-                false,
-                false,
-                true,
-                false,
-            ) {
+            let translated = match translate_action(action, translate_mode, production.rhs.len() as i32, union_arg.as_ref(), false, true, false) {
                 Ok(text) => text,
                 Err(mut error) => {
                     if error.line == 0 && production.action_line != 0 {
@@ -1310,10 +1236,7 @@ struct RustLexerBlocks {
 }
 
 /// 组装词法器各段（按文法声明决定哪几块要发）。
-fn build_rust_lexer_blocks(
-    request: &ProjectRequest<'_>,
-    use_dfa: bool,
-) -> RustLexerBlocks {
+fn build_rust_lexer_blocks(request: &ProjectRequest<'_>) -> RustLexerBlocks {
     let empty_token_defs = BTreeMap::new();
     let token_defs = request.token_defs.unwrap_or(&empty_token_defs);
     let empty_lex = LexSpec::default();
@@ -1326,22 +1249,12 @@ fn build_rust_lexer_blocks(
         String::new()
     };
     let regex_loop = if !lex_spec.regex.is_empty() {
-        load_template(if use_dfa {
-            "rust_lexer_regex_loop_dfa.rs"
-        } else {
-            "rust_lexer_regex_loop.rs"
-        })
-        .as_str()
-        .to_string()
+        load_template("rust_lexer_regex_loop_dfa.rs").as_str().to_string()
     } else {
         String::new()
     };
     let commit_loop = if !lex_spec.commits.is_empty() {
-        load_template(if use_dfa {
-            "rust_lexer_commit_loop_dfa.rs"
-        } else {
-            "rust_lexer_commit_loop.rs"
-        })
+        load_template("rust_lexer_commit_loop_dfa.rs")
         .as_str()
         .to_string()
     } else {
@@ -1360,11 +1273,7 @@ fn build_rust_lexer_blocks(
         String::new()
     };
     let identifier_block = if lex_spec.identifier.is_some() {
-        load_template(if use_dfa {
-            "rust_lexer_identifier_dfa_scan.rs"
-        } else {
-            "rust_lexer_identifier_dfa.rs"
-        })
+        load_template("rust_lexer_identifier_dfa_scan.rs")
         .as_str()
         .to_string()
     } else if !overridden("VARIABLE") {
@@ -1381,8 +1290,8 @@ fn build_rust_lexer_blocks(
 }
 
 /// 组装词法器（解析与词法模式共用同一份模板）。
-fn rust_lexer_text(request: &ProjectRequest<'_>, use_dfa: bool) -> String {
-    let blocks = build_rust_lexer_blocks(request, use_dfa);
+fn rust_lexer_text(request: &ProjectRequest<'_>) -> String {
+    let blocks = build_rust_lexer_blocks(request);
     let empty_lex = LexSpec::default();
     let lex_spec = request.lex_spec.unwrap_or(&empty_lex);
     render_template_internal(
@@ -1487,17 +1396,13 @@ fn build_parser_rs(
     for production in &analysis.productions {
         max_slots = max_slots.max(production.rhs.len() + 3);
     }
-    // 可选 DFA 词法器：%lexer dfa / --lexer dfa。不兼容的正则整份回退。
-    let dfa_data = if request.lexer == "dfa" {
-        build_rust_lex_dfa(request)?
-    } else {
-        RustLexDfaData::default()
-    };
-    let dfa = if dfa_data.enabled { Some(&dfa_data) } else { None };
-    let use_dfa = dfa.is_some();
+    // Rust 词法器固定使用生成期 DFA。
+    let dfa_data = build_rust_lex_dfa(request)?;
+    let dfa = Some(&dfa_data);
+    let use_dfa = true;
     // 与 C++ 一致：parserRs 回写 rustDfaActive，供 cargoToml / 模板判断
     request.rust_dfa_active = use_dfa;
-    let mut tables = rust_lex_tables(request, terminals, dfa);
+    let mut tables = rust_lex_tables(request, terminals, dfa.unwrap());
     tables.push_str(&render_template_internal(
         "rust_section_marker.txt",
         vec![("title".to_string(), Value::str("分析表"))],
@@ -1631,7 +1536,7 @@ fn build_parser_rs(
             ("incremental".to_string(), Value::bool(incremental_mode)),
             ("lr_incremental".to_string(), Value::bool(lr_incremental_mode)),
             ("run_loop".to_string(), Value::str(rust_run_loop(mode))),
-            ("lexer".to_string(), Value::str(rust_lexer_text(request, use_dfa))),
+            ("lexer".to_string(), Value::str(rust_lexer_text(request))),
             ("lr".to_string(), Value::str(&lr_text)),
             ("ll".to_string(), Value::str(&ll_text)),
             ("dd_body".to_string(), Value::str(&dd_text)),
@@ -1648,7 +1553,7 @@ fn build_parser_rs(
             ("user_code".to_string(), Value::str(rust_user_code(request, "parser.rs"))),
             ("engine".to_string(), Value::str(&engine)),
             ("class_body".to_string(), Value::str(rust_class_body(request))),
-            ("dfa".to_string(), Value::bool(use_dfa)),
+            ("dfa".to_string(), Value::bool(true)),
         ],
     ))
 }
@@ -1809,20 +1714,13 @@ pub fn lexer_main_rs(request: &ProjectRequest<'_>, main_body: &str) -> String {
 }
 
 /// 生成词法模式 parser.rs 正文。
-pub fn lexer_rs(request: &mut ProjectRequest<'_>, terminals: &[String]) -> String {
-    let dfa_data = if request.lexer == "dfa" {
-        match build_rust_lex_dfa(request) {
-            Ok(data) if data.enabled => data,
-            _ => RustLexDfaData::default(),
-        }
-    } else {
-        RustLexDfaData::default()
-    };
-    let dfa: Option<&RustLexDfaData> = if dfa_data.enabled { Some(&dfa_data) } else { None };
-    let use_dfa = dfa.is_some();
+pub fn lexer_rs(request: &mut ProjectRequest<'_>, terminals: &[String]) -> Result<String> {
+    let dfa_data = build_rust_lex_dfa(request)?;
+    let dfa: Option<&RustLexDfaData> = Some(&dfa_data);
+    let use_dfa = true;
     // 与 C++ 一致：lexerRs 回写 rustDfaActive，供 cargoToml 判断
     request.rust_dfa_active = use_dfa;
-    let tables = rust_lex_tables(request, terminals, dfa);
+    let tables = rust_lex_tables(request, terminals, dfa.unwrap());
     let mut lexer_helpers = render_template_internal(
         "rust_lexer_helpers.rs",
         vec![("dfa".to_string(), Value::bool(use_dfa))],
@@ -1845,10 +1743,10 @@ pub fn lexer_rs(request: &mut ProjectRequest<'_>, terminals: &[String]) -> Strin
             ("value_helpers".to_string(), Value::str(rust_value_helpers(request, terminals))),
             ("keyword_method".to_string(), Value::str(rust_keyword_section(request))),
             ("max_errors".to_string(), Value::int(request.max_errors.unwrap_or(8) as i64)),
-            ("lexer".to_string(), Value::str(rust_lexer_text(request, use_dfa))),
+            ("lexer".to_string(), Value::str(rust_lexer_text(request))),
         ],
     );
-    render_template_internal(
+    Ok(render_template_internal(
         "rust_parser.rs",
         vec![
             ("mode_name".to_string(), Value::str("LEX(词法模式)")),
@@ -1859,7 +1757,7 @@ pub fn lexer_rs(request: &mut ProjectRequest<'_>, terminals: &[String]) -> Strin
             ("class_body".to_string(), Value::str(rust_class_body(request))),
             ("dfa".to_string(), Value::bool(use_dfa)),
         ],
-    )
+    ))
 }
 
 /// crate 名（%package 的 `.` 换成 `_`；没写时是 parser_demo）。

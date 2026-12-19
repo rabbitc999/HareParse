@@ -1,6 +1,8 @@
 [05-grammar.md] 05 Grammar Definition File Specification
 
 # 05 Grammar Definition File Specification
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
+
 
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
@@ -38,9 +40,7 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%mode ll0 \| ll1 \| llk \| lr0 \| slr \| slrk \| lalr \| lalrk \| lr1 \| lrk \| ielr \| lex` | The generation mode; when it disagrees with the command-line `--mode`, the command line wins. **When neither is written, the default is `ielr` (IELR(1), which can cover all LR(1) grammars)**. `lr0` / `lr1` are the canonical LR(0) / LR(1) automaton modes, usable **without any switch**, except that they never abort due to unresolved conflicts. The four modes with k (`lrk` / `lalrk` / `slrk` / `llk`) pair with `%lookahead N`, and k can also be written directly into the mode name (`LL(2)`); see the "Where to Put k" section below. `lex` exports only the lexer (you may write not a single production, and the artifacts contain no parser); see §6 |
 | `%lookahead N` (equivalent to command-line `--lookahead N`) | The lookahead length k: N ranges over **0..INT_MAX**, defaulting to **2** — **there is no policy limit, and a large k is at your own risk** (see "Values of k" below); it is meaningful only for `ll0` / `llk` / `lrk` / `lalrk` / `slrk` (N = 0 is meaningful only for the LL family, i.e. LL(0)), and writing it with any other mode is a direct error. For N = 1, these are equivalent to `ll1` / `ll1` / `lr1` / `lalr` / `slr` respectively |
 | `%teach` (equivalent to command-line `--teach` / `--no-teach`) | Turns on teaching mode: the unresolved conflicts of `slr` / `lalr` / `ielr` are reported but do not abort, and the report gains `[教学提示]` / `[教学对照]`; the default is **off**, and `--no-teach` overrides `%teach` in the grammar; under `ll1` it is ignored with a note. It is independent of `%mermaid`. See [`06-analysis.md`](../06-analysis.md) §5 |
-| `%namespace NAME` | The namespace name and file name prefix of the C++17 artifacts (command-line `--namespace` takes precedence). NAME matches `[A-Za-z_][A-Za-z0-9_]*`, may not be a C++ keyword, and does not support `::`; when absent, the default `Parser` + unprefixed file names are used |
 | `%prefix NAME` | The public symbol prefix for C99 (command-line `--prefix` takes precedence); it may not start with `Parser` / `PARSER`; it takes effect only for `--lang c`, and for other languages it notes and ignores it |
-| `%class NAME` | The parser class name of the Python artifacts (command-line `--class` takes precedence; defaults to `Parser`). NAME matches `[A-Za-z_][A-Za-z0-9_]*` and may not be a Python keyword; it is valid only for `--lang python`, and pairing it with C / C++17 is a direct error |
 
 ### Semantic Values, Tokens, and Lexing
 
@@ -72,8 +72,8 @@ expr := expr PLUS term { $$ = $1 + $3; }
 | `%max_errors N` | The maximum number of errors retained per parse `PARSER_MAX_ERRORS`; N ranges 1..4096, default 8 |
 | `%error_recovery_tokens N` | The number of tokens to stay silent for after error recovery `PARSER_ERROR_RECOVERY_TOKENS`; N ranges 0..4096, default 3; 0 means the next error is reported immediately after recovery |
 | `%error_context` (equivalent to command-line `-DPARSER_ERROR_CONTEXT`) | Adds to each error record a piece of "the original text of the offending line + a `^` pointer" (`ParserError_T::context`, length `PARSER_ERROR_CONTEXT_LENGTH`, default 120). **Off by default** — this is pure memory overhead, and only text mode (`Parser_RunText`) can obtain the source text. See [`08-generated-code.md`](../08-generated-code.md) |
-| `%epilogue` | A section marker: the body after it is pasted verbatim at the end of the generated `parser.c` (`parser.cpp` for C++17, `parser.py` for Python) |
-| `%main` | A section marker: the body after it replaces the built-in demo main in the artifact `main.c` (`main.cpp` for C++17, the demo body of `main.py` for Python) |
+| `%epilogue` | A section marker: the body after it is pasted verbatim at the end of the generated `parser.c` (`parser.rs` for Rust) |
+| `%main` | A section marker: the body after it replaces the built-in demo main in the artifact `main.c` (`main.rs` for Rust) |
 | `%tree` | Generates the CST interface; a pure `%tree` grammar may omit semantic actions |
 | `%left` / `%right` / `%nonassoc` | Declares token associativity and precedence; the lower a line is, the higher the precedence |
 | `%prec TOKEN` | Written at the end of a branch's right-hand side to override the source of the production's precedence |

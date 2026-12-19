@@ -104,7 +104,6 @@ fn example_listing_matches_cpp_product() {
 fn detail_views_match_cpp_product() {
     check("token_zh", &["%token", "--lang", "zh"]);
     check("mode_lalr_zh", &["lalr", "--lang", "zh"]);
-    check("lang_python_zh", &["python", "--lang", "zh"]);
 }
 
 #[test]

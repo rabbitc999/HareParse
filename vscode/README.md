@@ -11,7 +11,7 @@
 装上就能用，不需要仓库、也不需要另装编译器。本插件只声明 HareParse 文法文件一种后缀。
 
 生成菜单与 `hareparse.defaultMode` 支持全部 16 种模式，包括 `earley` / `cyk`；
-两种图表模式支持 C++17（`cpp17` / `cpp`）、Python 与 Rust 目标产物。
+两种图表模式目前只有 Rust 目标产物支持。
 菜单列出模式不代表每个语言都支持；完整组合与增量 API 见 [14 支持矩阵](https://github.com/rabbitc999/HareParse/blob/master/doc/14-language-mode-support.md)。
 
 **零依赖**：不需要 `npm install`（`package.json` 没有 `dependencies` / `devDependencies`），
@@ -48,7 +48,7 @@
 | 快速修复 | `HareParse lsp` | 灯泡菜单：补 `%token`、补产生式 |
 | 校验文法 | `HareParse lsp --check` | 命令 `HareParse: 校验当前文法` |
 | 生成解析器 | `HareParse` | 命令 `HareParse: 生成解析器…`，选模式 / 语言 / 输出目录 |
-| 解析预览 | `HareParse --syntax-only` + Python | `F7` 打开预览，支持 LALR(1) / LR(1) / IELR(1) / GLR；输入文本后显示 Token 表与完整层级语法树 |
+| 解析预览 | `HareParse --syntax-only` + Rust 产物 | `F7` 打开预览，支持 LALR(1) / LR(1) / IELR(1) / GLR；输入文本后显示 Token 表与完整层级语法树 |
 | 预览导出 | Webview | Token 保存为 UTF-8 CSV；语法树保存为 PNG、JPEG 或 SVG，GLR 多棵树统一排版 |
 
 ## `gram` 语言注册
@@ -105,9 +105,9 @@ sh build.sh              # cargo build --release，生成 build/bin/HareParse[.e
 | --- | --- |
 | `gram.lspServerPath` | 【一般不用填】独立构建的 `lsp-server` 路径；填了就改用它（参数回到 `--stdio` / `--check`） |
 | `hareparse.hareParsePath` | HareParse 可执行文件路径；留空时按上面的顺序自动找 |
-| `gram.pythonPath` | 解析预览使用的 Python 3 命令或路径；留空时尝试 `python` / `python3` / `py -3` |
+| `gram.pythonPath` | 已废弃：预览改为 Rust 产物，不再使用 Python 3 |
 | `hareparse.defaultMode` | 生成对话框默认模式（如 `ielr`） |
-| `gram.defaultLang` | 生成对话框默认语言（如 `cpp17`） |
+| `gram.defaultLang` | 生成对话框默认语言（`c` / `rust` / `report`，缺省 `rust`） |
 | `gram.traceServer` | 设为 `messages` 会把语言服务器 stderr 写进输出面板 |
 
 ## 命令
@@ -143,7 +143,7 @@ node vscode/test/p0.js
 
 | 脚本 | 测什么 |
 | --- | --- |
-| `test/smoke.js` | LSP 全流程：初始化 → 打开文档 → 诊断 → 悬停 → 补全 → 跳转 → 大纲 → 格式化 → 快速修复；生成 Python / C++17 产物；LALR / GLR Token 与语法树预览 |
+| `test/smoke.js` | LSP 全流程：初始化 → 打开文档 → 诊断 → 悬停 → 补全 → 跳转 → 大纲 → 格式化 → 快速修复；生成 Rust / C99 产物；LALR / GLR Token 与语法树预览 |
 | `test/extension-smoke.js` | 用“桩 vscode”直接加载 `extension.js`：验证 8 个语言能力入口与 9 个命令、预览 Webview 与内联脚本、服务器启动和 `deactivate` 收尾 |
 
 ## 自动打包（.vsix）
@@ -201,7 +201,7 @@ node vscode/tools/embed-compiler.js --check    # 只检查 bin/ 里有没有，�
 安装（Windows x64 上打出来的包）：
 
 ```text
-code --install-extension vscode/dist/HareParse-1.6.0-win32-x64.vsix
+code --install-extension vscode/dist/HareParse-1.8.1-win32-x64.vsix
 ```
 
 ## 目录结构
@@ -218,7 +218,7 @@ vscode/
 │   ├── providers.js             VS Code 语言能力（悬停 / 补全 / 跳转 / 大纲 / 格式化 / 修复）
 │   ├── lspClient.js             最小 LSP 客户端（Content-Length 帧 + JSON-RPC）
 │   ├── hareParse.js           HareParse 生成与 `lsp --check` 的命令行封装
-│   ├── preview.js               Python 预览器生成与结构化结果读取
+│   ├── preview.js               Rust 预览器生成与结构化结果读取
 │   ├── previewPanel.js          Token 表、完整树布局与 CSV / 图片导出 Webview
 │   └── serverLocator.js         HareParse（自带 → 仓库 → PATH）与内嵌服务器参数
 ├── tools/

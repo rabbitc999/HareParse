@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::error::Error;
 use crate::grammar_loader::{
-    is_cpp_identifier, is_digit, is_id_part, python_keywords, strip, GramToken,
+    is_c_identifier, is_digit, is_id_part, strip, GramToken,
     GramTokenizer, SourceLines,
 };
 use crate::grammar_types::*;
@@ -209,23 +209,15 @@ pub fn is_valid_c_prefix_name(name: &str) -> bool {
     if name.is_empty() {
         return true;
     }
-    if !is_cpp_identifier(name, false) {
+    if !is_c_identifier(name, false) {
         return false;
     }
     !name.starts_with("Parser") && !name.starts_with("PARSER")
 }
 
-/// Python 类名是否合法。
-pub fn is_valid_python_class_name(name: &str) -> bool {
-    if name.is_empty() || python_keywords().contains(name) {
-        return false;
-    }
-    is_cpp_identifier(name, false)
-}
-
 /// C++ 命名空间名是否合法（允许空串）。
 pub fn is_valid_cpp_namespace_name(name: &str) -> bool {
-    is_cpp_identifier(name, true)
+    is_c_identifier(name, true)
 }
 
 /// 把 token 流解析成 GrammarConfig 的递归下降解析器。
@@ -306,7 +298,7 @@ pub struct GramParser {
     destructor_lines: BTreeMap<String, usize>,
     /// 模式名里写的 k（LL(2) / SLR(k)）；-1 = 没写
     mode_lookahead: i32,
-    /// 目标语言（c / cpp17）
+    /// 目标语言（c / rust）
     lang: String,
     /// 是否声明过 %lang
     lang_declared: bool,
@@ -314,8 +306,6 @@ pub struct GramParser {
     build_files: bool,
     /// 是否声明过 %build_files
     build_files_declared: bool,
-    /// 是否声明过 %cpp_only
-    cpp_only: bool,
     /// %namespace（空 = 退化成现状）
     cpp_namespace: String,
     /// 是否声明过 %namespace
@@ -330,10 +320,6 @@ pub struct GramParser {
     lexer_declared: bool,
     /// %naming_style 的显式选择
     snake_case: Option<bool>,
-    /// %class（空 = 缺省 Parser）
-    python_class: String,
-    /// 是否声明过 %class
-    python_class_declared: bool,
     /// %package（空 = 没写）
     package_name: String,
     /// 是否声明过 %package
@@ -441,11 +427,10 @@ impl GramParser {
             destructors: BTreeMap::new(),
             destructor_lines: BTreeMap::new(),
             mode_lookahead: -1,
-            lang: "cpp17".to_string(),
+            lang: "rust".to_string(),
             lang_declared: false,
             build_files: true,
             build_files_declared: false,
-            cpp_only: false,
             cpp_namespace: String::new(),
             cpp_namespace_declared: false,
             c_prefix: String::new(),
@@ -453,8 +438,6 @@ impl GramParser {
             lexer: "std".to_string(),
             lexer_declared: false,
             snake_case: None,
-            python_class: String::new(),
-            python_class_declared: false,
             package_name: String::new(),
             package_declared: false,
             package_line: 0,

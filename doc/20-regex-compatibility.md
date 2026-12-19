@@ -1,12 +1,14 @@
 # 20 正则兼容性与生成前校验
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
+
 
 每次生成的 `RESULT.md` 都包含逐规则的正则执行报告，列出 `%token regex`、
 `%identifier`、`%commit`、`%trivia` 的实际引擎、字符模式、使用能力、选择原因及
 预算支持。固定字面量和内建数字、字符串不属于这个报告的分析范围。
 
 ```sh
-HareParse example/regex/regex_budget.gram --check --lang cpp17
-HareParse example/regex/regex_budget.gram --check --lexer vm --strict-regex
+HareParse example/regex/regex_budget.gram --check --lang rust
+HareParse example/regex/regex_budget.gram --check --lexer dfa --strict-regex
 ```
 
 `--check` 在内存中完成文法分析和产物生成校验，打印正则报告，不创建输出目录，

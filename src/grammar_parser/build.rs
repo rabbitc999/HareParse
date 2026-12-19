@@ -275,7 +275,6 @@ impl GramParser {
             "%build_files" => self.parse_build_files_directive(),
             "%package" => self.parse_package_directive(),
             "%import" => self.parse_import_directive(),
-            "%class" => self.parse_class_directive(),
             "%namespace" => self.parse_namespace_directive(),
             "%prefix" => self.parse_prefix_directive(),
             "%naming_style" => self.parse_naming_style_directive(),
@@ -301,11 +300,6 @@ impl GramParser {
                 let mut target = self.mermaid_enabled;
                 self.parse_toggle_directive("%mermaid", &mut target);
                 self.mermaid_enabled = target;
-            }
-            "%cpp_only" => {
-                let mut target = self.cpp_only;
-                self.parse_toggle_directive("%cpp_only", &mut target);
-                self.cpp_only = target;
             }
             "%copy" => self.parse_copy_directive(),
             "%var_max_count" => self.parse_var_max_count_directive(),
@@ -513,13 +507,6 @@ impl GramParser {
                 );
                 return None;
             }
-            if self.lang_declared && self.lang == "python" {
-                self.fail(
-                    "%lang python 不支持 %destructor：Python 的语义值是任意对象，靠引用计数回收，没有「丢弃时调清理代码」这一层".to_string(),
-                    line,
-                );
-                return None;
-            }
             if self.lang_declared && self.lang == "rust" {
                 self.fail(
                     "%lang rust 不支持 %destructor：Rust 的语义值按值拷贝，丢弃时由所有权自动回收，没有「丢弃时调清理代码」这一层".to_string(),
@@ -544,17 +531,6 @@ impl GramParser {
                 );
                 return None;
             }
-        }
-        // 缺省目标语言本来就是 cpp17，命令行再传 --lang c 由入口拦。
-        if self.cpp_only && self.lang_declared && self.lang != "cpp17" {
-            self.fail(
-                format!(
-                    "%cpp_only 与 %lang {} 冲突：%cpp_only 表示这份文法只能生成 C++17 产物",
-                    self.lang
-                ),
-                0,
-            );
-            return None;
         }
         // 校验：RHS 符号必须已声明为终结符或非终结符
         let mut known: BTreeSet<String> = self.token_names.iter().cloned().collect();
@@ -719,9 +695,6 @@ impl GramParser {
         config.lang_declared = self.lang_declared;
         config.build_files = self.build_files;
         config.build_files_declared = self.build_files_declared;
-        config.cpp_only = self.cpp_only;
-        config.python_class = self.python_class.clone();
-        config.python_class_explicit = self.python_class_declared;
         config.package_name = self.package_name.clone();
         config.package_declared = self.package_declared;
         config.package_line = self.package_line;

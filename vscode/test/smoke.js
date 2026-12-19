@@ -5,7 +5,7 @@
  *
  * 覆盖两条链路：
  *   1. LSP：握手 → 打开文档 → 诊断 → 悬停 / 补全 / 跳转 / 大纲 / 格式化 / 快速修复；
- *   2. 生成：HareParse 产出 Python 与 C++17 产物，以及 `HareParse lsp --check` 的输出解析。
+ *   2. 生成：HareParse 产出 Rust 与 C99 产物，以及 `HareParse lsp --check` 的输出解析。
  *
  * 语言服务器已内嵌进生成器，所以这里只需要一个 HareParse 可执行文件；
  * 想测独立构建的 `lsp-server` 时，把路径塞进环境变量 `LSP_SERVER` 即可
@@ -183,38 +183,38 @@ async function testLsp(lspCommand, lspArgs, file, expectErrors) {
  * @param {string} hareParse HareParse 路径。
  * @param {string} lspCommand 语言服务器可执行文件（`--check` 走它）。
  * @param {string[]} checkArgs `--check` 的前置参数，内嵌为 `['lsp', '--check']`。
- * @param {string} pythonGrammar 用于生成 Python 产物的文法。
- * @param {string} cppGrammar 用于生成 C++17 产物的文法（也是干净文法）。
+ * @param {string} rustGrammar 用于生成 Rust 产物的文法。
+ * @param {string} cppGrammar 用于生成 C99 产物的文法（也是干净文法）。
  */
-async function testGenerate(hareParse, lspCommand, checkArgs, pythonGrammar, cppGrammar) {
+async function testGenerate(hareParse, lspCommand, checkArgs, rustGrammar, cppGrammar) {
   console.log('\n== 生成：HareParse ==');
 
-  // 1. Python：免编译，产物少，当作主用例。
-  const pythonDir = tempDir();
+  // 1. Rust：零外部依赖，当作主用例。
+  const rustDir = tempDir();
   const pythonResult = await engine.generate(hareParse, {
-    grammarFile: pythonGrammar,
-    outputDir: pythonDir,
+    grammarFile: rustGrammar,
+    outputDir: rustDir,
     mode: 'lalr',
-    lang: 'python',
+    lang: 'rust',
   });
-  console.log(`   Python：退出码 ${pythonResult.code}，产物 ${pythonResult.files.length} 个`);
+  console.log(`   Rust：退出码 ${pythonResult.code}，产物 ${pythonResult.files.length} 个`);
   if (pythonResult.code !== 0) console.log(pythonResult.output);
-  check('生成：Python 退出码为 0', pythonResult.code === 0);
-  check('生成：产出 parser.py', fs.existsSync(path.join(pythonDir, 'parser.py')));
-  check('生成：产出 main.py', fs.existsSync(path.join(pythonDir, 'main.py')));
+  check('生成：Rust 退出码为 0', pythonResult.code === 0);
+  check('生成：产出 src/parser.rs', fs.existsSync(path.join(rustDir, 'src', 'parser.rs')));
+  check('生成：产出 Cargo.toml', fs.existsSync(path.join(rustDir, 'Cargo.toml')));
 
-  // 2. C++17：覆盖带 %value_type 的文法。
+  // 2. C99：覆盖带 %value_type 的文法。
   const cppDir = tempDir();
   const cppResult = await engine.generate(hareParse, {
     grammarFile: cppGrammar,
     outputDir: cppDir,
     mode: 'ielr',
-    lang: 'cpp17',
+    lang: 'c',
   });
-  console.log(`   C++17：退出码 ${cppResult.code}，产物 ${cppResult.files.length} 个`);
+  console.log(`   C99：退出码 ${cppResult.code}，产物 ${cppResult.files.length} 个`);
   if (cppResult.code !== 0) console.log(cppResult.output);
-  check('生成：C++17 退出码为 0', cppResult.code === 0);
-  check('生成：产出 parser.cpp', fs.existsSync(path.join(cppDir, 'parser.cpp')));
+  check('生成：C99 退出码为 0', cppResult.code === 0);
+  check('生成：产出 parser.c', fs.existsSync(path.join(cppDir, 'parser.c')));
 
   // 3. --check：干净文法没有错误，坏例子能解析出错误。
   //    退出码也要对：干净 0、有错 1（`HareParse lsp` 的子命令分派曾经把 `lsp`
@@ -222,7 +222,7 @@ async function testGenerate(hareParse, lspCommand, checkArgs, pythonGrammar, cpp
   //    `lspCommand` 为空表示当前二进制没有内嵌语言服务器，这一段整体跳过。
   if (!lspCommand) {
     console.log('   校验（--check）：跳过（当前二进制没有内嵌语言服务器）');
-    fs.rmSync(pythonDir, { recursive: true, force: true });
+    fs.rmSync(rustDir, { recursive: true, force: true });
     fs.rmSync(cppDir, { recursive: true, force: true });
     return;
   }
@@ -240,7 +240,7 @@ async function testGenerate(hareParse, lspCommand, checkArgs, pythonGrammar, cpp
   check('校验：info 归到提示级', broken.diagnostics.some((item) => item.severity === 3));
 
   // 4. 清理临时目录。
-  fs.rmSync(pythonDir, { recursive: true, force: true });
+  fs.rmSync(rustDir, { recursive: true, force: true });
   fs.rmSync(cppDir, { recursive: true, force: true });
 }
 
@@ -327,7 +327,7 @@ async function main() {
     hareParse,
     supported ? lspCommand : null,
     checkArgs,
-    path.join(repoRoot, 'example', 'directives', 'python_demo.gram'),
+    path.join(repoRoot, 'example', 'calculator', 'calc.gram'),
     sample,
   );
   await testPreview(hareParse, path.join(repoRoot, 'example', 'calculator', 'calc.gram'));

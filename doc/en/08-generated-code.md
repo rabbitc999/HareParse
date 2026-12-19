@@ -1,6 +1,8 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
 # 08 Generated Output Artifacts and Generated Code API
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
+
 
 Mode and language combinations are listed together in [14 Support Matrix](../14-language-mode-support.md). The
 incremental API is provided only for C++17 / Rust: the LL/DD same-text cache, the deterministic LR prefix checkpoint,
@@ -253,7 +255,7 @@ at = engine.current_location()  # 当前 lookahead
 The acceptance cross-check: parse the same input successfully first and print the location of some node, then feed a
 counterexample that fails at **the same location**; the line and column in the error message must be exactly equal to
 `currentLocation()` / `current_location()`. `example/data-formats/json.gram` is a ready-made `%tree` example (generate it with
-`--lang cpp17` / `--lang python` and read node locations with the snippets above).
+`--lang rust` / `--lang c` and read node locations with the snippets above).
 
 ### 1.6 Error Message Format (uniform across the four targets)
 

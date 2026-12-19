@@ -2,7 +2,6 @@
 //!
 //! 对应 C++ `manual.cpp`。手册数据在构建期由 `tools/embed_manual.py` 生成到
 //! [`crate::manual_data`]（正文用 `include_str!` 直接编进可执行文件），运行时
-//! 不读仓库文件、也不依赖 Python。
 //!
 //! 输出在终端上带 ANSI 标题色、长文档走 `less -R` 分页；重定向到文件或管道时
 //! 只写普通 UTF-8 文本。
@@ -499,7 +498,6 @@ fn print_usage(program: &str) {
         "  man examples           列出 example/ 下的示例文法\n",
         "  man %token             显示一条文法指令的用法与说明\n",
         "  man lalr               显示一个生成模式的说明\n",
-        "  man python             显示一种目标语言的说明\n",
         "  man --search <文本>    在文档页、指令、模式、语言与示例里搜关键词\n",
         "\n",
         "  --json                 输出 JSON（可与任意目标组合）\n",
@@ -889,7 +887,7 @@ pub fn run_command_line(program: &str, args: &[String]) -> i32 {
             kind: "languages",
             label: "目标语言",
             entries: manual_data::LANGUAGES,
-            hint: Some("python"),
+            hint: Some("rust"),
             with_usage: true,
         },
         Listing {
@@ -972,7 +970,7 @@ pub fn run_command_line(program: &str, args: &[String]) -> i32 {
         return 0;
     }
 
-    // `man python`：一种目标语言。
+    // 目标语言详情。
     if let Some(index) = find_entry(manual_data::LANGUAGES, &target) {
         print_detail(
             "language",

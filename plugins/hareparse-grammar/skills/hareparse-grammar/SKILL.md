@@ -1,21 +1,23 @@
 ---
 name: hareparse-grammar
-description: 用 HareParse 编写、检查、生成并试跑完整的 .gram 文法：覆盖词法、优先级、语义动作、错误恢复、十六种生成模式和四种目标语言（C99/C++17/Rust/Python）与 report 分析报告档；适合配置、协议、脚本、编程语言、表达式、数据格式、模板、日志与嵌套文档。
+description: 用 HareParse 编写、检查、生成并试跑完整的 .gram 文法：覆盖词法、优先级、语义动作、错误恢复、十六种生成模式和两种代码生成目标（C99/Rust）与 report 分析报告档；适合配置、协议、脚本、编程语言、表达式、数据格式、模板、日志与嵌套文档。
 ---
 
 # HareParse 文法与代码生成
 
-HareParse 是 yacc 风格的解析器生成器：文法文件 是这门语言的权威语法定义。生成器把文法编译成分析表（或递归下降 / 图表解析器），再按目标语言输出一套能直接编译运行的解析器工程。插件内嵌生成器原程序（`bin/HareParse.exe`）、内嵌手册与起步模板（`bin/grammar-template.gram`），安装后不依赖仓库路径或系统 `PATH`。
+HareParse 是 yacc 风格的解析器生成器：文法文件是这门语言的权威语法定义。生成器把文法编译成分析表（或递归下降 / 图表解析器），再按目标语言输出一套能直接编译运行的解析器工程。插件内嵌生成器原程序（`bin/HareParse.exe`）、内嵌手册与起步模板（`bin/grammar-template.gram`），安装后不依赖仓库路径或系统 `PATH`。
+
+当前代码生成目标只有 **C99** 与 **Rust**；`report` 是只导出分析报告的档位，不生成可运行解析器。Rust 词法器只保留生成期 DFA，不依赖 `regex` crate，也不需要标准库正则回退。
 
 ## 工具与工作循环
 
 | 工具 | 用途 |
 | --- | --- |
-| `hareparse_write_grammar` | 写入完整 文法文件 原文，默认立即执行 `--check` 并返回诊断。 |
+| `hareparse_write_grammar` | 写入完整 `.gram` 原文，默认立即执行 `--check` 并返回诊断。 |
 | `hareparse_check` | 只做内存校验（冲突、缺动作、正则兼容性），不写任何产物。 |
-| `hareparse_generate` | 生成目标语言产物；模式、语言、命名空间、前缀、类名、教学模式、Mermaid、构建文件、条件编译、增量缓存、完整报告都可指定。 |
-| `hareparse_parse_text` | 用已生成的 Python 解析器跑**整段文本**，返回状态、错误行列、语义值、语法树和 `%commit` 片段。 |
-| `hareparse_run` | 构建并运行生成目录里的演示程序：C / C++17 / Python / Rust。 |
+| `hareparse_generate` | 生成 C99 / Rust / `report` 产物；模式、语言、前缀、教学模式、Mermaid、构建文件、条件编译、增量缓存、完整报告都可指定。 |
+| `hareparse_parse_text` | 用已生成的 **Rust** 解析器跑**整段文本**，返回状态、错误行列、语义值、语法树和 `%commit` 片段。 |
+| `hareparse_run` | 构建并运行生成目录里的演示程序：C99 用本机 C 编译器，Rust 用 cargo。 |
 | `hareparse_man` | 查构建期内嵌手册：文档页、文法指令、生成模式、目标语言、示例文法、关键词搜索。 |
 | `hareparse_dump` | 调试视图：LR 自动机、SLR/LALR 表、Mermaid 状态机、`%epilogue`/`%main` 段、`%if` 预处理文本。 |
 | `hareparse_clear` | 按 `.hareparse-manifest` 清单清理生成目录。 |
@@ -26,9 +28,9 @@ HareParse 是 yacc 风格的解析器生成器：文法文件 是这门语言的
 
 1. 不确定指令、模式或语言支持时先 `hareparse_man`（`['directives']`、`['modes']`、`['languages']`、`['examples']`、`['--search','关键词']`、`['05']`）。
 2. `hareparse_write_grammar` 写入完整文法，默认 `--check` 立即报冲突与缺动作。
-3. `hareparse_generate` 生成 **Python** 先跑通结构（免编译，迭代最快）。
+3. `hareparse_generate` 生成 Rust 先跑通结构（零外部依赖，离线可用）。
 4. `hareparse_parse_text` 喂代表性样本，核对错误行列、状态、语法树与语义值。
-5. 结构稳定后再加语义动作，再换交付语言（C99 / C++17 / Rust / Python），最后用 `hareparse_run` 验证真实编译和运行。
+5. 结构稳定后再加语义动作，再换交付目标（C99 或 Rust），最后用 `hareparse_run` 验证真实编译和运行。
 
 ## 先判断值不值得用
 
@@ -42,17 +44,17 @@ HareParse 是 yacc 风格的解析器生成器：文法文件 是这门语言的
 6. 连续 2–3 轮「改文法 → 重生成 → 喂样本」仍分不开有效 / 无效输入。
 7. 开始写大动作、大 `%main` 来补业务规则。
 
-止损后保留已有 文法文件 与生成的解析器做辅助语法检查，把投入转到语义与状态验证。一句话：**能解析 ≠ 能归因。**
+止损后保留已有文法文件与生成的解析器做辅助语法检查，把投入转到语义与状态验证。一句话：**能解析 ≠ 能归因。**
 
-## 文法文件 文件骨架
+## 文法文件骨架
 
 ```gram
-%lang python          /* 目标语言；命令行 --lang 优先 */
+%lang rust            /* 目标语言；命令行 --lang 优先，也可换成 c / report */
 %mode ielr            /* 默认 IELR(1)；也可 ll1 / lalr / glr / earley / cyk / dd / lex … */
 %start file           /* 起始非终结符，缺省第一条规则的左部 */
 
 %define EQ    "="     /* 固定字面量 Token；一个名字可写多个候选 "==|=" */
-%token regex NUMBER "[0-9]+"              /* 正则 Token */
+%token regex NUMBER "[0-9]+"              /* 正则 Token；Rust 生成期编译成 DFA */
 %identifier "[A-Za-z_][A-Za-z0-9_]*"      /* 标识符 → 内建 VARIABLE */
 %trivia "\s*#.*"                          /* 注释：匹配即丢 */
 
@@ -73,7 +75,7 @@ value := NUMBER | VARIABLE;
 | 写法 | 含义 |
 | --- | --- |
 | `%define NAME "字面量"` / `%token NAME "字面量"` | 固定字符串 Token；多个候选用 `|` 分隔（`%define EQ "==|="`）。 |
-| `%token regex NAME "正则"` | 正则 Token；生成期编译成 DFA/共享运行时。 |
+| `%token regex NAME "正则"` | 正则 Token；Rust 生成期编译成 DFA，仅支持可证明的 ASCII 子集。 |
 | `%identifier "正则"` | 声明标识符怎么切；文法里用内建 `VARIABLE`。 |
 | `%trivia "正则"` / `%commit skip "正则"` | 匹配即丢，不进语法层也不进容器。 |
 | `%commit [类型] "正则"` | 收进 `commits` 容器（元素 `{line, type, text}`），不打断解析。 |
@@ -84,7 +86,8 @@ value := NUMBER | VARIABLE;
 词法细节：
 
 - 最长匹配优先；同长度按声明先后；固定字面量与标识符同长时字面量优先（关键字表就是这么实现的）。
-- 正则不能匹配空串；`{m,n}` 的重复上限是 32；默认按 ASCII 语义，`(?u)` 才启用 Unicode。正则扩展、Unicode 与资源预算见 `hareparse_man ['17-regex-extensions']`、`['18-regex-unicode']`、`['20-regex-runtime-budgets']`。
+- 正则不能匹配空串；`{m,n}` 的重复上限是 32。
+- Rust DFA 不支持前瞻 / 后顾 / 反向引用；这类写法在生成期直接报错，不会回退到标准库正则。C99 共享运行时仍支持部分扩展，详见 `hareparse_man ['16-regex-extensions']`。
 - `%token regex` 里用 `\s`；`%space` 只接受字面空白集合。
 - 一行一条记录：`%token NL "\n"` + `%space " \t"`；按空白分隔字段：`%token SP "\b"`。
 
@@ -97,15 +100,14 @@ value := NUMBER | VARIABLE;
 
 ## 语义动作与用户代码
 
-- 动作写在右部末尾的 `{ ... }` 里；`$1 … $n` 读右部第 n 个符号的语义值，`$$` 写本次归约的结果。动作语法就是目标语言：C 写表达式 / 语句，Python 写 Python 表达式，`&&` / `||` 在 Python 里写 `and` / `or`。
+- 动作写在右部末尾的 `{ ... }` 里；`$1 … $n` 读右部第 n 个符号的语义值，`$$` 写本次归约的结果。动作语法就是目标语言：C99 写 C 表达式 / 语句，Rust 写 Rust 表达式 / 语句。
 - 语义值模型按目标语言：
-  - **C99 / C++17**：用 `%value_type 类型` 或 `%union` + `%type` 声明；成员绑定与 `%token <成员>` 见 `hareparse_man ['%union']`。
-  - **Python**：语义值是任意对象，不需要也不接受 `%value_type` / `%union`。
+  - **C99**：用 `%value_type 类型` 或 `%union` + `%type` 声明；成员绑定与 `%token <成员>` 见 `hareparse_man ['%union']`。
   - **Rust**：用 Rust 类型，语义值要求 `Copy + Default + Debug`。
-- 用户代码：`%code … %endcode`（C / C++17 贴进 `parser_user.h`，Python 插在 import 之后）写辅助函数；`%epilogue` 贴到解析器实现末尾；`%main` 替换演示入口的正文；`%class_body … %endbody` 用于 Rust 的 `impl` 内部。
-- 命名：`%class` 改 Python 类名，`%namespace` 改 C++17 命名空间与文件名前缀，`%prefix` 改 C99 公开符号前缀，`%package` 改 Rust crate 名，`%import` 追加 `use`。
+- 用户代码：`%code … %endcode`（C99 进 `parser_user.h`，Rust 进 `src/parser.rs`）写辅助函数；`%epilogue` 贴到解析器实现末尾；`%main` 替换演示入口的正文；`%class_body … %endbody` 用于 Rust 的 `impl` 内部。
+- 命名：`%prefix` 改 C99 公开符号前缀，`%package` 改 Rust crate 名，`%import` 追加 `use`。`%namespace` / `%class` / `%cpp_only` 已废弃，解析保留但不再影响产物。
 - 文件组织：`%include "其它.gram"` 内联另一个文法；`%copy file 路径` / `%copy dir 路径` 把库文件或目录拷进产物目录；`%if` / `%elif` / `%else` / `%endif` 配合 `--define NAME[=VALUE]` 做条件编译。
-- 其余指令（`%example`、`%error_context`、`%error_recovery_tokens`、`%max_errors`、`%max_stack_depth`、`%destructor`、`%cpp_only`、`%lexer`、`%mermaid`、`%build_files` …）以 `hareparse_man ['directives']` 与对应单页为准。
+- 其余指令（`%example`、`%error_context`、`%error_recovery_tokens`、`%max_errors`、`%max_stack_depth`、`%destructor`、`%lexer`、`%mermaid`、`%build_files` …）以 `hareparse_man ['directives']` 与对应单页为准。`%destructor` 只对 C99 有效。
 
 ## 错误恢复
 
@@ -123,31 +125,29 @@ value := NUMBER | VARIABLE;
 
 - **LL 家族**：要求已消除左递归；`llk` / `ll0` 配 `%lookahead`（0..INT_MAX，缺省 2）。
 - **LR 家族**：`lrk` / `lalrk` / `slrk` 用 `%lookahead k` 或 `--lookahead k`（1..3），`k=1` 时分别等于 `lr1` / `lalr` / `slr`。
-- **GLR**：GSS 多路径，能容忍二义文法；支持 C++17 / Python / Rust。
-- **Earley / CYK**：图表算法，适合二义、可空、左递归文法；支持 C++17 / Python / Rust。
+- **GLR**：GSS 多路径，能容忍二义文法；当前只有 Rust 支持。
+- **Earley / CYK**：图表算法，适合二义、可空、左递归文法；当前只有 Rust 支持。
 - **DD**：带回溯的递归下降，按声明顺序返回第一条成功路径；**禁止直接和间接左递归**。
 - **lex**：只生成词法器。
 
-目标档位共 5 个（`--lang` / `%lang`，`cpp` 是 `cpp17` 的简写）：
+目标档位共 3 个（`--lang` / `%lang`）：
 
 | 目标 | 支持情况 | 产物要点 |
 | --- | --- | --- |
 | `c` | 16 种模式中的 13 种（无 GLR / Earley / CYK） | `parser.c/h`、`parser_token.c/h`、`parser_table.c`、`main.c`、Makefile、CMakeLists.txt |
-| `cpp17` | 全部 16 种 | `parser.cpp/hpp`、`main.cpp`、Makefile、CMakeLists.txt |
-| `python` | 全部 16 种 | `parser.py`、`main.py`，免编译 |
-| `rust` | 全部 16 种 | Cargo 工程：`src/parser.rs`、`src/token.rs`、`src/main.rs` |
-| `report` | 全部 16 种（只导出） | 只写 `report.txt` 与 `RESULT.md`，不生成代码 |
+| `rust` | 全部 16 种 | Cargo 工程：`Cargo.toml`、`src/parser.rs`、`src/token.rs`、`src/main.rs`；词法器固定 DFA，零外部依赖 |
+| `report` | 全部 16 种（只导出） | 只写分析报告与 `RESULT.md`，不生成代码 |
 
-默认目标 `cpp17`；`cpp` 是 `cpp17` 的简写。完整矩阵见 `hareparse_man ['15-language-mode-support']` 与 `['14-languages-and-products']`。
+默认目标 `rust`。完整矩阵见 `hareparse_man ['14-language-mode-support']` 与 `['13-languages-and-products']`。
 
 ## 生成、运行与产物
 
-- `hareparse_generate` 的关键参数：`path`、`outDir`（必填）、`lang`、`mode`、`lookahead`、`namespace`、`className`、`prefix`、`lexer`（`std` / `dfa` / `vm`）、`defines`（`["DEBUG=1"]`）、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`、`timeoutMs`。
-- 不传 `lang` / `mode` 时尊重文法里的 `%lang` / `%mode`；都没写才用 CLI 缺省（`cpp17` / `ielr`）。
+- `hareparse_generate` 的关键参数：`path`、`outDir`（必填）、`lang`、`mode`、`lookahead`、`prefix`、`lexer`（只能是 `dfa`）、`defines`（`["DEBUG=1"]`）、`teach`、`mermaid`、`buildFiles`、`incremental` / `cacheDir` / `rebuild`、`fullReport`、`report`、`syntaxOnly`、`strictRegex`、`timeoutMs`。`namespace` 仅作为废弃选项保留，当前已忽略。
+- 不传 `lang` / `mode` 时尊重文法里的 `%lang` / `%mode`；都没写才用 CLI 缺省（`rust` / `ielr`）。
 - `RESULT.md` 记录生成信息、产物清单、冲突消解与运行方法；`--full-report` 附上 FIRST/FOLLOW、ACTION/GOTO 完整报告；`--report 文件` 单独导出分析报告。
-- 运行：C / C++17 用生成目录的 `make`（产物 `parser_demo`），Python `python main.py`，Rust `cargo run --quiet`。演示程序默认从标准输入读**一行**；`%main` 可以换成自己的入口。Rust 产物声明了 `regex` crate，首次构建需要联网或配置镜像。
-- `hareparse_parse_text` 用 Python 产物的 `run_text` 解析**整段文本**，比演示入口更适合多行日志 / 文件；返回 `status`、`errors`、`result`、`tree`、`commits`。
-- 增量解析只在 C++17 与 Rust 提供（`runTextIncremental` / `run_text_incremental`），与 Make/Cargo 的增量构建无关。
+- 运行：C99 用生成目录的 `make`（产物 `parser_demo`），Rust 用 `cargo run --quiet`。演示程序默认从标准输入读**一行**；`%main` 可以换成自己的入口。Rust 产物零外部依赖，可离线构建。
+- `hareparse_parse_text` 用 Rust 产物的 `run_text` 解析**整段文本**，比演示入口更适合多行日志 / 文件；返回 `status`、`errors`、`result`、`tree`、`commits`。
+- 增量解析只在 Rust 提供（`run_text_incremental`），与 Cargo 的增量构建无关。
 - `--no-build-files` 只留目标语言源码；`--syntax-only` 强制语法树并忽略动作，用于 Token / 语法树可视化。
 
 ## 排查
@@ -155,24 +155,28 @@ value := NUMBER | VARIABLE;
 - 生成失败先看 `--check` 的 `stderr`：行列号、缺失语义动作、模式与语言不匹配、正则错误都会直接指出。
 - 冲突：优先用 `%left` / `%right` / `%nonassoc` / `%prec`；确实要保留未消解冲突时用 `%expect N`；`%teach` 会给出教学对照，不中止生成。
 - 看不清状态机时用 `hareparse_dump`：`lr-automaton`（项集与转移）、`slr-tables`（ACTION/GOTO）、`mermaid`（图）、`sections`（`%epilogue` / `%main` / `%code` 段与动作行号）、`preprocess`（`%if` 处理后的文本与行号映射）。
-- 常见错误：LL / DD 文法写了左递归；缺少语义动作也没开 `%tree`；Python 里写了 `%value_type` / `%union`；Rust 语义值不满足 `Copy + Default + Debug`；正则匹配空串或重复上限超过 32。
+- 常见错误：LL / DD 文法写了左递归；缺少语义动作也没开 `%tree`；Rust 语义值不满足 `Copy + Default + Debug`；Rust 正则用了 DFA 不支持的扩展；正则匹配空串或重复上限超过 32。
 - 语法通过只说明文本形状正确，不代表命令语义、协议状态或数值来源正确。
 
 ## 分析日志 / DSL 的专门套路
 
 - 先写十来行小文法，用 `%tree` 跑通结构；`hareparse_parse_text` 只喂 `head` 出来的前若干行。
 - 一行一条记录：`%token NL "\n"` + `%space " \t"`；按空白分隔字段：`%token SP "\b"`。
-- 逐行解析整份文件时**只打印失败行号与原因**，不要把所有成功输出贴进上下文：
+- 逐行解析整份文件时**只打印失败行号与原因**，不要把所有成功输出贴进上下文。对 Rust 产物写一个小驱动即可：
 
-  ```python
-  import parser
-  engine = parser.Parser()
-  bad = 0
-  for number, line in enumerate(open('a.log', encoding='utf-8'), 1):
-      if engine.run_text(line.rstrip('\n')) != parser.STATUS_OK:
-          bad += 1
-          print(number, engine.last_error)
-  print('失败行数:', bad)
+  ```rust
+  use parser::Parser;
+
+  fn main() {
+      let mut engine = Parser::new();
+      for (index, line) in std::io::stdin().lines().enumerate() {
+          let line = line.unwrap();
+          if engine.run_text(&line).is_err() {
+              let message = engine.last_error().map(|e| e.message.clone()).unwrap_or_default();
+              println!("{}: {}", index + 1, message);
+          }
+      }
+  }
   ```
 
   让命令自己收敛，用几十 token 的输出换掉整份日志。
@@ -181,16 +185,17 @@ value := NUMBER | VARIABLE;
 
 ## 交付与集成
 
-- 要交付解析库时给 C99 / C++17 产物：生成目录自带 Makefile / CMakeLists.txt，`%copy` 可把运行时依赖一并放进产物；`parser.c` / `parser.cpp` 只依赖同目录的 token / table 文件。
-- 生成代码的公开 API、错误结构、所有权与内存管理见 `hareparse_man ['08']`；目标语言与产物形态见 `['14']`；完整工程示例见 `['11']`。
-- 生成器自己的内嵌手册、模板与发布方式见 `['16']`；新增 / 修改指令后应以 `hareparse_man ['directives']` 的实际输出为准。
+- 要交付解析库时给 C99 或 Rust 产物：生成目录自带 Makefile / CMakeLists.txt / Cargo.toml，`%copy` 可把运行时依赖一并放进产物；`parser.c` 只依赖同目录的 token / table 文件，Rust 产物只依赖同目录的 `parser.rs` / `token.rs`。
+- 生成代码的公开 API、错误结构、所有权与内存管理见 `hareparse_man ['08']`；目标语言与产物形态见 `['13']`；完整工程示例见 `['11']`。
+- 生成器自己的内嵌手册、模板与发布方式见 `['15']`；新增 / 修改指令后应以 `hareparse_man ['directives']` 的实际输出为准。
 - 单文件可用是设计目标：生成器不读仓库模板；产物落在 `--out-dir`，由 `.hareparse-manifest` 登记，`hareparse_clear` 可精确清理。
 
 ## 别做的事
 
-- 不要手写解析驱动或把生成器当“词法提取器”：块栈、逐行折叠、分析表流程都交给 文法文件 与生成器。
+- 不要手写解析驱动或把生成器当“词法提取器”：块栈、逐行折叠、分析表流程都交给文法文件与生成器。
 - 不要用一个万能 `KW` / 任意 token 流 / 一个大正则代替产生式；关键字、块、命令都要在产生式里点名与组合。
 - 不要把整份日志、整份产物或完整解析输出读进上下文——先 `head`、先只打印失败行。
 - 不要为了“以后可能用到”写大文法：先 `%tree` 把结构跑通，再按需加动作。
-- 不要把 Python 产物当交付物（它是分析工具）；交付用 C / C++17（或项目指定的目标语言）。
+- 不要把 `report` 档当交付物（它只导出分析报告）；交付用 C99 或 Rust。
+- 不要以为 Rust 会回退到标准库正则：DFA 不支持的写法会直接报错，请改写成生成期可编译的正则。
 - 不要把语法通过当成命令有效：文法接受只说明文本形式匹配，不说明协议、状态、固件或数值来源正确。

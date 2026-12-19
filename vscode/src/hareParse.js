@@ -169,7 +169,7 @@ function buildGenerateArgs(options) {
     '--mode',
     options.mode || 'ielr',
     '--lang',
-    options.lang || 'cpp17',
+    options.lang || 'rust',
   ];
 
   // 1. 开关类。
@@ -186,7 +186,6 @@ function buildGenerateArgs(options) {
   // 2. 命名空间 / 前缀 / 类名。
   if (options.namespace) args.push('--namespace', options.namespace);
   if (options.prefix) args.push('--prefix', options.prefix);
-  if (options.className) args.push('--class', options.className);
 
   // 3. 条件编译变量。
   for (const define of options.defines || []) {

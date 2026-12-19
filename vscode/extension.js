@@ -129,7 +129,7 @@ function readConfig(uri) {
     hareParsePath: config.get('hareParsePath', ''),
     pythonPath: config.get('pythonPath', ''),
     defaultMode: config.get('defaultMode', 'ielr'),
-    defaultLang: config.get('defaultLang', 'cpp17'),
+    defaultLang: config.get('defaultLang', 'rust'),
     traceServer: config.get('traceServer', 'off'),
     incremental: config.get('incrementalGeneration', true),
     cacheDir: config.get('cacheDirectory', ''),

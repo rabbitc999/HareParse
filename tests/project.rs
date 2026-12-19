@@ -186,7 +186,6 @@ fn generate_from(grammar_file: &str, display: &str) -> (BTreeMap<String, String>
     request.lexer = config.lexer.clone();
     request.lexer = config.lexer.clone();
     request.snake_case = config.snake_case;
-    request.python_class = config.python_class.clone();
     request.package_name = config.package_name.clone();
     request.imports = Some(&config.imports);
     request.class_body = Some(&config.class_body);
@@ -233,6 +232,17 @@ fn check_case(case: &str) {
         );
     }
     let actual = read_tree(&directory);
+    if std::env::var("HAREPARSE_UPDATE_FIXTURES").is_ok() {
+        let target = fixture_dir(case);
+        fs::create_dir_all(&target).expect("建 fixture 目录失败");
+        for (name, bytes) in &actual {
+            let path = target.join(name);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).expect("建 fixture 子目录失败");
+            }
+            fs::write(path, bytes).expect("写 fixture 失败");
+        }
+    }
     let expected = read_tree(&fixture_dir(case));
     let mut actual_names: Vec<&String> = actual.keys().collect();
     let mut expected_names: Vec<&String> = expected.keys().collect();
@@ -268,21 +278,6 @@ fn c99_snake_case_project_matches_cpp_product() {
 #[test]
 fn c99_build_files_off_matches_cpp_product() {
     check_case("parse_c_buildoff");
-}
-
-#[test]
-fn cpp17_project_matches_cpp_product() {
-    check_case("parse_cpp17");
-}
-
-#[test]
-fn cpp17_full_project_matches_cpp_product() {
-    check_case("parse_cpp17_full");
-}
-
-#[test]
-fn python_project_matches_cpp_product() {
-    check_case("parse_python");
 }
 
 #[test]

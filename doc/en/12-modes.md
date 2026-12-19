@@ -1,6 +1,8 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
 # 12 Generation Modes and Runtimes (User Manual)
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
+
 
 This chapter was split out of [`README.md`](../../README.md): the 16 generation modes (LL family / LR family / GLR / Earley / CYK /
 recursive descent `dd` / `lex`), teaching mode, the Mermaid state-machine diagrams and the lexical match order.
@@ -84,16 +86,16 @@ and the report lists a lexical section and the token table (fixed literals / `%t
 make -C /tmp/lexer
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer/lexer_demo
 
-# C++17 产物（缺省的 --lang 就是 cpp17）
+# Rust artifacts (the default --lang is rust)
 ./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
-    --out-dir /tmp/lexer17 --lang cpp17
+    --out-dir /tmp/lexerrs --lang rust
 make -C /tmp/lexer17
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer17/lexer_demo
 
-# Python 产物（不用编译；文法里的 %code ... %endcode 要写 Python）
+# C99 artifacts (require a C compiler; %code ... %endcode must be C)
 ./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
-    --out-dir /tmp/lexerpy --lang python
-printf 'a + 12 if 3.5 (x)' | python3 /tmp/lexerpy/main.py
+    --out-dir /tmp/lexerc --lang c
+make -C /tmp/lexerc && printf 'a + 12 if 3.5 (x)' | /tmp/lexerc/lexer_demo
 ```
 
 ```text

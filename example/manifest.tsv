@@ -5,7 +5,7 @@
 # 列（TAB 分隔）：
 #   name     example/<name>.gram（name 可含主题子目录，如 calculator/calc）
 #   langs    这份文法验证过的语言档，逗号分隔，取值：
-#            c / cpp17 / python / rust
+#            c / rust
 #   input    喂给演示程序的固定输入（单行；printf '%b' 解 \n 之类的转义）；
 #            留空 = 只做「生成 + 编译」，不跑输入（该文法的输出按语言不同）
 #
@@ -29,62 +29,55 @@
 #   regex/            正则词法能力（预算、扩展、Unicode）
 #
 # 关于被排除的语言档（都是实测结论，不是猜的）：
-#   - python：%value_type / %union 的文法会被生成期直接拒绝；
-#     （calc / custom_tree 等），只有「语言中立」的文法才列；
-#   - union_demo 的 rust：%union 的成员在 Rust 产物里要写成 Rust 字段
-#     （`ival: i32`）而不是 C 的声明（`int ival;`），这份 C 文法不适用；
-#     后者按值拷贝由所有权回收）；
-#   - namespace_demo：%namespace 只对 cpp17 有效，c 会被生成期拒绝；
-#   - python_demo：%class 只对 python 有效，其余档会被生成期拒绝；
-#     END 词素的打印方式与 C / C++17 / Python 不同（既有显示差异），
-#     为了让一份期望文件覆盖多档，这里只列 c,cpp17,python。
-#     （Go 档要写成 `int64 ival;` 这种「类型 成员名」，且 `$$`/`$1` 展开成
-#     结构体字段，演示输出是 `{7}` 而不是 `7`）；destructor_demo 的
-#     %destructor 在 Go 下由生成期直接拒绝（语义值由 GC 回收）。
+#   - Rust 词法只支持生成期 DFA；前瞻 / 后顾 / 反向引用等正则会在生成期报错；
+#   - %union 的成员在 Rust 产物里要写成 Rust 字段（`ival: i32`）而不是 C 的声明
+#     （`int ival;`），这类 C 文法只列 c；
+#   - %destructor 只对 C 有意义，Rust 的语义值按值拷贝、由所有权回收。
 #
 # name	langs	input
-language-subsets/c89_subset	c,cpp17,python,rust	int f(void) { return 1; }
-calculator/calc	c,cpp17	1+2*3
+language-subsets/c89_subset	c,rust	int f(void) { return 1; }
+calculator/calc	c,rust	1+2*3
 directives/prefix_demo	c	1
-calculator/calc_branch	c,cpp17	-2^2
-calculator/calc_prec	c,cpp17	2+3*4
-directives/code_demo	c,cpp17	1+2*3
-lexer/commit_demo	c,cpp17,python,rust	/* c1 */ 1+2 0x1F @tag #tag // c2
-lexer/alias_demo	c,cpp17,python,rustdirectives/custom_tree	c,cpp17,python	a + b * c
-directives/destructor_demo	c,cpp17	1+2; 3 4;
-modes/dd_expr	c,cpp17,python,rust	1 + 2
-english/english-clauses	cpp17,python,rust	the man saw the girl with the telescope
-english/english-syntax	cpp17,python,rust	the teacher made the student happy
-chart/chart_nullable	cpp17,python,rust	a b c b b
-directives/epilogue_demo	c,cpp17	1+2*3
-directives/include_demo	c,cpp17	1+2*3
-recovery/error_recovery	c,cpp17	1+2; 3;
-modes/ielr_demo	c,cpp17	int a : int ,
-modes/ielr_split	c,cpp17	a c d
-directives/if_demo	c,cpp17	1+2*3
-data-formats/ini	c,cpp17,python,rust	[server] host = localhost port = 8080
-glr/glr_dangling_else	cpp17,python,rust	if cond then if cond then other else other
-glr/glr_expr	cpp17	2 + 3 * 4
-glr/glr_recovery	cpp17	1 + + 2 ; 3 ;
-data-formats/json	c,cpp17,python,rust	{"a": [1,2]}
-lexer/lex_demo	c,cpp17	begin x := 1.5 end
-lexer/lexer_only	c,cpp17,python	a + 12 if 3.5 (x)
-directives/line_demo	c,cpp17	1+2*3
-modes/ll0_demo	c,cpp17,python,rust	a b
-modes/llk_demo	c,cpp17,python,rust	a b c
-recovery/ll_follow_recovery	c,cpp17	1 + 2 ; 3 ;
-calculator/logic	c,cpp17	true && !false || 0
-modes/lr0	c,cpp17	a b
-modes/lrk_demo	c,cpp17,python,rust	a b c d
-directives/main_demo	c,cpp17	1+2*3
-mini-lang/mini_lang	c,cpp17,python,rust	let a = 1 + 2 * 3; print a;
-directives/namespace_demo	cpp17	1+2*3
-calculator/or_branch	c,cpp17	a or b
-pl0/pl0	c,cpp17,python,rust	x := 1 + 2 * 3 .
-pl0/pl0_ll1	c,cpp17,python,rust	x := 1 + 2 * 3 .
-directives/python_demo	python	1+2*3
-lexer/space_demo	c,cpp17,python,rust	a b
-recovery/sync_recovery	c,cpp17	1 + + 2 ; 3
-lexer/token_dict_demo	c,cpp17	let num2 + num3 manual_b
-directives/union_demo	c,cpp17	1 + 2 * 3
+calculator/calc_branch	c,rust	-2^2
+calculator/calc_prec	c,rust	2+3*4
+directives/code_demo	c,rust	1+2*3
+lexer/commit_demo	c,rust	/* c1 */ 1+2 0x1F @tag #tag // c2
+lexer/alias_demo	c,rust	a + b * c
+directives/custom_tree	rust	a + b * c
+directives/destructor_demo	c,rust	1+2; 3 4;
+modes/dd_expr	c,rust	1 + 2
+english/english-clauses	rust	the man saw the girl with the telescope
+english/english-syntax	rust	the teacher made the student happy
+chart/chart_nullable	rust	a b c b b
+directives/epilogue_demo	c,rust	1+2*3
+directives/include_demo	c,rust	1+2*3
+recovery/error_recovery	c,rust	1+2; 3;
+modes/ielr_demo	c,rust	int a : int ,
+modes/ielr_split	c,rust	a c d
+directives/if_demo	c,rust	1+2*3
+data-formats/ini	c,rust	[server] host = localhost port = 8080
+glr/glr_dangling_else	rust	if cond then if cond then other else other
+glr/glr_expr	rust	2 + 3 * 4
+glr/glr_recovery	rust	1 + + 2 ; 3 ;
+data-formats/json	c,rust	{"a": [1,2]}
+lexer/lex_demo	c,rust	begin x := 1.5 end
+lexer/lexer_only	c,rust	a + 12 if 3.5 (x)
+directives/line_demo	c,rust	1+2*3
+modes/ll0_demo	c,rust	a b
+modes/llk_demo	c,rust	a b c
+recovery/ll_follow_recovery	c,rust	1 + 2 ; 3 ;
+calculator/logic	c,rust	true && !false || 0
+modes/lr0	c,rust	a b
+modes/lrk_demo	c,rust	a b c d
+directives/main_demo	c,rust	1+2*3
+mini-lang/mini_lang	c,rust	let a = 1 + 2 * 3; print a;
+directives/namespace_demo	rust	1+2*3
+calculator/or_branch	c,rust	a or b
+pl0/pl0	c,rust	x := 1 + 2 * 3 .
+pl0/pl0_ll1	c,rust	x := 1 + 2 * 3 .
+directives/python_demo	rust	1+2*3
+lexer/space_demo	c,rust	a b
+recovery/sync_recovery	c,rust	1 + + 2 ; 3
+lexer/token_dict_demo	c,rust	let num2 + num3 manual_b
+directives/union_demo	c,rust	1 + 2 * 3
 regex/regex_budget	language-subsets/cpp11_subset	

@@ -12,7 +12,7 @@
 // resolution setup.
 
 import { spawn } from 'node:child_process'
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import {
   basename,
@@ -38,7 +38,7 @@ const DEFAULT_BUILD_TIMEOUT_MS = 300_000
 const MAX_TIMEOUT_MS = 900_000
 const DEFAULT_MAX_OUTPUT_CHARS = 12_000
 
-const LANGUAGES = ['c', 'cpp17', 'cpp', 'python', 'rust', 'report']
+const LANGUAGES = ['c', 'rust', 'report']
 const MODES = [
   'll0', 'll1', 'llk',
   'lr0', 'slr', 'slrk', 'lalr', 'lalrk', 'lr1', 'lrk', 'ielr',
@@ -52,100 +52,73 @@ const DUMP_KINDS = {
   preprocess: '--preprocess-only',
 }
 
-/** Python 驱动：用生成产物解析整段文本，最后打印一行 JSON。 */
-const PYTHON_DRIVER = `# -*- coding: utf-8 -*-
-"""HareParse Python 解析器驱动：读整段标准输入，输出单行 JSON。"""
-import importlib
-import json
-import sys
+/** Rust 驱动：用生成产物解析整段文本，最后打印一行 JSON。 */
+const RUST_DRIVER = String.raw`#![allow(dead_code, non_snake_case, unused_variables, unused_mut)]
+#![allow(unused_imports, unused_assignments)]
+mod parser;
+mod token;
+use parser::*;
+use token::Token;
 
-
-def _int(value, fallback=0):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return fallback
-
-
-def _error_dict(error):
-    return {
-        "code": _int(getattr(error, "code", 0)),
-        "line": _int(getattr(error, "line", 0)),
-        "column": _int(getattr(error, "column", 0)),
-        "message": str(getattr(error, "message", error)),
-    }
-
-
-def main():
-    out_dir = sys.argv[1]
-    class_name = sys.argv[2] if len(sys.argv) > 2 else "Parser"
-    text = sys.stdin.read()
-    result = {"ok": False}
-    try:
-        sys.path.insert(0, out_dir)
-        module = importlib.import_module("parser")
-        cls = getattr(module, class_name, None)
-        if cls is None:
-            cls = getattr(module, "Parser", None)
-        if cls is None:
-            raise RuntimeError("生成的 parser.py 里找不到解析器类")
-        engine = cls()
-        status = engine.run_text(text)
-        result["status"] = _int(status)
-        result["statusName"] = str(module.status_name(status)) if hasattr(module, "status_name") else str(status)
-        result["ok"] = status == module.STATUS_OK
-        last = getattr(engine, "last_error", None)
-        if last is not None:
-            result["error"] = _error_dict(last)
-        errors = []
-        for error in getattr(engine, "errors", []) or []:
-            errors.append(_error_dict(error))
-        result["errors"] = errors
-        value = getattr(engine, "result", None)
-        if value is not None:
-            result["result"] = repr(value)[:4000]
-        commits = []
-        for commit in getattr(engine, "commits", []) or []:
-            if isinstance(commit, dict):
-                commits.append({
-                    "line": _int(commit.get("line")),
-                    "type": str(commit.get("type", "")),
-                    "text": str(commit.get("text", "")),
-                })
-            else:
-                commits.append({
-                    "line": _int(getattr(commit, "line", 0)),
-                    "type": str(getattr(commit, "type", "")),
-                    "text": str(getattr(commit, "text", "")),
-                })
-        if commits:
-            result["commits"] = commits
-        try:
-            tree = engine.parse_tree(text)
-        except Exception:
-            tree = None
-        if tree is not None:
-            render = getattr(tree, "to_string", None)
-            result["tree"] = (render() if callable(render) else str(tree))[:12000]
-    except Exception as exc:
-        result["ok"] = False
-        result["error"] = {
-            "code": 0,
-            "line": 0,
-            "column": 0,
-            "message": "%s: %s" % (type(exc).__name__, exc),
+fn json_escape(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c < ' ' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
         }
-    print(json.dumps(result, ensure_ascii=True))
+    }
+    out
+}
 
+fn error_json(error: &ParserError) -> String {
+    format!(
+        "{{\"code\":{},\"line\":{},\"column\":{},\"message\":\"{}\"}}",
+        error.code, error.line, error.column, json_escape(&error.message)
+    )
+}
 
-if __name__ == "__main__":
-    main()
-`
+fn commit_json(item: &ParserCommit) -> String {
+    format!(
+        "{{\"line\":{},\"type\":\"{}\",\"text\":\"{}\"}}",
+        item.line, json_escape(&item.kind), json_escape(&item.text)
+    )
+}
+
+fn main() {
+    let mut text = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text);
+    let mut engine = Parser::new();
+    let parsed = engine.run_text(&text);
+    let status = match &parsed {
+        Ok(()) => STATUS_OK,
+        Err(failure) => failure.status,
+    };
+    let errors: Vec<String> = engine.errors().iter().map(error_json).collect();
+    let first = engine.last_error().map(error_json).unwrap_or_else(|| "null".to_string());
+    let commits: Vec<String> = engine.commits().iter().map(commit_json).collect();
+    let result_text = format!("{:?}", engine.result());
+    let tree = match engine.parse_tree(&text) {
+        Ok(value) => format!("\"{}\"", json_escape(&format!("{}", value))),
+        Err(_) => "null".to_string(),
+    };
+    println!(
+        "{{\"ok\":{},\"status\":{},\"statusName\":\"{}\",\"error\":{},\"errors\":[{}],\"result\":\"{}\",\"tree\":{},\"commits\":[{}]}}",
+        parsed.is_ok(), status, status_name(status), first, errors.join(","),
+        json_escape(&result_text), tree, commits.join(",")
+    );
+}
+`;
 
 /**
  * Register the HareParse skill and tools on the calling (host) context.
  * @param ctx - Cordis context carrying `tools`, `skills`, and `workingDirectory`.
- * @param config - optional row configuration (compiler, workspaceRoot, limits, python).
+ * @param config - optional row configuration (compiler, workspaceRoot, limits).
  */
 export function apply(ctx, config = {}) {
   const settings = normalizeSettings(config)
@@ -181,10 +154,6 @@ function normalizeSettings(config) {
     workspaceRoot,
     allowOutsideWorkspace: config.allowOutsideWorkspace === true,
     checkOnWrite: config.checkOnWrite !== false,
-    python:
-      typeof config.python === 'string' && config.python.trim() !== ''
-        ? config.python.trim()
-        : undefined,
     timeoutMs: positiveInteger(config.timeoutMs, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS),
     maxOutputChars: positiveInteger(config.maxOutputChars, DEFAULT_MAX_OUTPUT_CHARS, 200_000),
   }
@@ -242,7 +211,7 @@ function writeGrammarTool(ctx, settings) {
         lang: {
           type: 'string',
           enum: LANGUAGES,
-          description: '校验用的目标语言；省略时用 %lang（再缺省是 cpp17）。',
+          description: '校验用的目标语言；省略时用 %lang（再缺省是 rust）。',
         },
         teach: {
           type: 'boolean',
@@ -343,7 +312,7 @@ function checkTool(ctx, settings) {
         lang: {
           type: 'string',
           enum: LANGUAGES,
-          description: '校验用的目标语言；省略时用 %lang（再缺省是 cpp17）。',
+          description: '校验用的目标语言；省略时用 %lang（再缺省是 rust）。',
         },
         lookahead: {
           type: 'integer',
@@ -400,7 +369,7 @@ function generateTool(ctx, settings) {
   return {
     name: 'hareparse_generate',
     description:
-      '用插件内置的 HareParse 从 .gram 生成解析器工程，支持全部 16 种模式与 5 个目标（c/cpp17/cpp/python/rust/report）。产物写入 outDir，并生成 RESULT.md 与 .hareparse-manifest。可传 namespace/className/prefix/lexer/defines/teach/mermaid/buildFiles/incremental/cacheDir/rebuild/fullReport/report/syntaxOnly/strictRegex。不传 lang/mode 时尊重文法里的 %lang/%mode。',
+      '用插件内置的 HareParse 从 .gram 生成解析器工程，支持全部 16 种模式与 3 个目标（c/rust/report）。产物写入 outDir，并生成 RESULT.md 与 .hareparse-manifest。可传 namespace（已废弃）/prefix/lexer（仅 dfa）/defines/teach/mermaid/buildFiles/incremental/cacheDir/rebuild/fullReport/report/syntaxOnly/strictRegex。不传 lang/mode 时尊重文法里的 %lang/%mode。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -416,7 +385,7 @@ function generateTool(ctx, settings) {
         lang: {
           type: 'string',
           enum: LANGUAGES,
-          description: '目标语言；省略时用 %lang，再缺省是 cpp17。分析阶段建议先选 python。',
+          description: '目标语言；省略时用 %lang，再缺省是 rust。',
         },
         mode: {
           type: 'string',
@@ -429,11 +398,7 @@ function generateTool(ctx, settings) {
         },
         namespace: {
           type: 'string',
-          description: 'C++17 命名空间名与文件名前缀（--namespace）。',
-        },
-        className: {
-          type: 'string',
-          description: 'Python 解析器类名（--class），缺省 Parser。',
+          description: '已废弃：原 C++17 命名空间设置，当前已忽略（--namespace）。',
         },
         prefix: {
           type: 'string',
@@ -441,8 +406,8 @@ function generateTool(ctx, settings) {
         },
         lexer: {
           type: 'string',
-          enum: ['std', 'dfa', 'vm'],
-          description: '词法引擎（--lexer）。vm 只对 C++17 有效，Rust / Python 回退 std。',
+          enum: ['dfa'],
+          description: '词法引擎（--lexer）。Rust 仅支持 dfa。',
         },
         defines: {
           type: 'array',
@@ -532,9 +497,8 @@ function generateTool(ctx, settings) {
 
       const command = [grammar, '--out-dir', outDir, ...grammarFlags(args)]
       if (isText(args.namespace)) command.push('--namespace', args.namespace)
-      if (isText(args.className)) command.push('--class', args.className)
       if (isText(args.prefix)) command.push('--prefix', args.prefix)
-          if (args.buildFiles === true) command.push('--build-files')
+      if (args.buildFiles === true) command.push('--build-files')
       if (args.buildFiles === false) command.push('--no-build-files')
       if (args.mermaid === true) command.push('--mermaid')
       if (args.mermaid === false) command.push('--no-mermaid')
@@ -585,7 +549,7 @@ function runTool(ctx, settings) {
   return {
     name: 'hareparse_run',
     description:
-      '构建并运行 generate 产物目录里的演示程序：C/C++17 用本机编译器把产物编成 parser_demo 后运行，Python 运行 main.py，Rust 用 cargo run。输入文本写入子进程标准输入（演示程序默认只读一行，除非文法写了 %main）。report 档没有可运行演示程序，会明确说明。',
+      '构建并运行 generate 产物目录里的演示程序：C99 用本机编译器编成 parser_demo 后运行，Rust 用 cargo run。输入文本写入子进程标准输入（演示程序默认只读一行，除非文法写了 %main）。report 档没有可运行演示程序，会明确说明。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -689,14 +653,14 @@ function parseTextTool(ctx, settings) {
   return {
     name: 'hareparse_parse_text',
     description:
-      '用已生成的 Python 解析器解析整段文本（调用 run_text，不是演示入口的一行限制），返回状态码、错误行列与消息、语义值 repr、语法树文本和 %commit 片段。适合多行日志/DSL、回归样本和“改文法→重生成→喂样本”的收敛循环；outDir 必须是 --lang python 的产物目录。',
+      '用已生成的 Rust 解析器解析整段文本（调用 run_text，不是演示入口的一行限制），返回状态码、错误行列与消息、语义值、语法树文本和 %commit 片段。适合多行日志/DSL、回归样本和“改文法→重生成→喂样本”的收敛循环；outDir 必须是 --lang rust 的产物目录。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         outDir: {
           type: 'string',
-          description: 'Python 产物目录（含 parser.py / main.py）。',
+          description: 'Rust 产物目录（含 Cargo.toml / src/parser.rs）。',
         },
         text: {
           type: 'string',
@@ -705,10 +669,6 @@ function parseTextTool(ctx, settings) {
         inputFile: {
           type: 'string',
           description: '从 UTF-8 文件读取输入；text 优先。',
-        },
-        className: {
-          type: 'string',
-          description: '解析器类名；省略时从 main.py 的 Parser = parser.X 自动识别，再缺省 Parser。',
         },
         timeoutMs: {
           type: 'integer',
@@ -777,9 +737,9 @@ function parseTextTool(ctx, settings) {
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const outDir = targetPath(args.outDir, cwd, settings)
-      const parserFile = join(outDir, 'parser.py')
+      const parserFile = join(outDir, 'src', 'parser.rs')
       if (!(await isFile(parserFile))) {
-        throw new Error(`不是 Python 产物目录（缺少 parser.py）: ${outDir}`)
+        throw new Error(`不是 Rust 产物目录（缺少 src/parser.rs）: ${outDir}`)
       }
 
       let input = ''
@@ -792,12 +752,6 @@ function parseTextTool(ctx, settings) {
         })
       }
 
-      const className = isText(args.className)
-        ? args.className.trim()
-        : (await detectPythonClass(outDir)) ?? 'Parser'
-      const python = await findPython(settings)
-      if (python === undefined) throw new Error(pythonNotFoundMessage())
-
       const timeoutMs = clamp(
         positiveInteger(args.timeoutMs, settings.timeoutMs, MAX_TIMEOUT_MS),
         1_000,
@@ -806,10 +760,13 @@ function parseTextTool(ctx, settings) {
 
       const tempDir = await mkdtemp(join(tmpdir(), 'hareparse-driver-'))
       try {
-        const driver = join(tempDir, 'driver.py')
-        await writeFile(driver, PYTHON_DRIVER, 'utf8')
-        const result = await runProcess(python, ['-X', 'utf8', driver, outDir, className], {
-          cwd,
+        await mkdir(join(tempDir, 'src'), { recursive: true })
+        await copyFile(join(outDir, 'Cargo.toml'), join(tempDir, 'Cargo.toml'))
+        await copyFile(join(outDir, 'src', 'parser.rs'), join(tempDir, 'src', 'parser.rs'))
+        await copyFile(join(outDir, 'src', 'token.rs'), join(tempDir, 'src', 'token.rs'))
+        await writeFile(join(tempDir, 'src', 'main.rs'), RUST_DRIVER, 'utf8')
+        const result = await runProcess('cargo', ['run', '--quiet'], {
+          cwd: tempDir,
           timeoutMs,
           signal: exec?.signal,
           input,
@@ -842,7 +799,7 @@ function manTool(ctx, settings) {
   return {
     name: 'hareparse_man',
     description:
-      '查询 HareParse 构建期内嵌手册（离线可用，不读仓库文件）。常用：留空列出全部条目；["directives"] 列文法指令；["modes"] 列 16 种模式；["languages"] 列 5 个目标；["examples"] 列示例文法；["05"]/["08"]/["12"]/["13"]/["14"]/["15"] 看具体章节；["%token"]/["lalr"]/["python"] 看单条；["--search","展望符"] 关键词搜索。加 json 输出 JSON。',
+      '查询 HareParse 构建期内嵌手册（离线可用，不读仓库文件）。常用：留空列出全部条目；["directives"] 列文法指令；["modes"] 列 16 种模式；["languages"] 列 3 个目标；["examples"] 列示例文法；["05"]/["08"]/["12"]/["13"]/["14"]/["15"] 看具体章节；["%token"]/["lalr"]/["rust"] 看单条；["--search","展望符"] 关键词搜索。加 json 输出 JSON。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1050,7 +1007,9 @@ function clearTool(ctx, settings) {
         signal: exec?.signal,
         maxOutputChars: settings.maxOutputChars,
       })
-      const match = /共删除\s*(\d+)\s*个生成文件/.exec(result.stdout)
+      const match =
+        /共删除\s*(\d+)\s*个生成文件/.exec(result.stdout) ??
+        /removed\s+(\d+)\s+generated files/i.exec(result.stdout)
       return {
         outDir,
         compiler,
@@ -1202,27 +1161,6 @@ function compilerNotFoundMessage(cwd) {
   )
 }
 
-async function findPython(settings) {
-  const explicit = settings.python ?? process.env.HAREPARSE_PYTHON ?? process.env.PYTHON
-  if (isText(explicit)) {
-    const found = await findExecutable(explicit)
-    if (found !== undefined) return found
-    throw new Error(`配置指定的 Python 不存在: ${explicit}`)
-  }
-  for (const candidate of ['python', 'python3', 'py']) {
-    const found = await findExecutable(candidate)
-    if (found !== undefined) return found
-  }
-  return undefined
-}
-
-function pythonNotFoundMessage() {
-  return (
-    '找不到 Python 解释器。hareparse_parse_text 需要 Python 3（生成目录里的 parser.py）；' +
-    '安装 Python 后把 python 放进 PATH，或在插件行里配置 python 字段。'
-  )
-}
-
 async function findExecutable(name) {
   if (!isText(name)) return undefined
   const value = name.trim()
@@ -1298,28 +1236,10 @@ async function scanArtifacts(outDir) {
 
 function detectLanguage(artifacts) {
   const names = artifacts.map((file) => basename(file).toLowerCase())
-  if (names.includes('parser.py') || names.includes('main.py')) return 'python'
   if (names.includes('cargo.toml') || names.includes('parser.rs')) return 'rust'
-  if (names.includes('go.mod') || names.includes('parser.go')) return 'go'
-  if (names.some((name) => name.endsWith('.csproj')) || names.includes('parser.cs')) return 'csharp'
-  if (names.includes('parser.java')) return 'java'
-  if (names.includes('parser.ts') || names.includes('parser.js')) return 'js'
-  if (names.includes('parser.lep')) return 'lepus'
-  // %namespace / %prefix 会改源文件名，所以 C 家族按扩展名识别。
-  if (artifacts.some((file) => /\.(cpp|cc|cxx)$/i.test(file))) return 'cpp17'
   if (artifacts.some((file) => /\.c$/i.test(file))) return 'c'
   if (artifacts.some((file) => file.toLowerCase().endsWith('.gram'))) return 'gram'
   return undefined
-}
-
-async function detectPythonClass(outDir) {
-  try {
-    const text = await readFile(join(outDir, 'main.py'), 'utf8')
-    const match = /^\s*Parser\s*=\s*parser\.([A-Za-z_][A-Za-z0-9_]*)\s*$/m.exec(text)
-    return match === null ? undefined : match[1]
-  } catch {
-    return undefined
-  }
 }
 
 /**
@@ -1341,42 +1261,27 @@ async function runGenerated(language, outDir, input, options) {
     maxOutputChars: settings.maxOutputChars,
   }
 
-  if (language === 'python') {
-    const python = await findPython(settings)
-    if (python === undefined) return notRunnable(language, pythonNotFoundMessage())
-    if (!(await isFile(join(outDir, 'main.py')))) {
-      return notRunnable(language, 'Python 产物目录里没有 main.py。')
-    }
-    const command = formatCommand(python, ['-X', 'utf8', 'main.py'])
-    const result = await runProcess(python, ['-X', 'utf8', 'main.py'], processOptions)
-    return { ...result, stage: 'run', command, ok: result.exitCode === 0 && !result.timedOut }
+  if (language === 'rust') {
+    const cargo = await findExecutable('cargo')
+    if (cargo === undefined) return notRunnable(language, '找不到 cargo。')
+    const args = ['run', '--quiet']
+    const result = await runProcess(cargo, args, processOptions)
+    return { ...result, stage: 'run', command: formatCommand(cargo, args), ok: result.exitCode === 0 && !result.timedOut }
   }
 
-  if (language === 'c' || language === 'cpp17') {
-    const sources = artifacts.filter((file) => new RegExp(`\\.${language === 'c' ? 'c' : 'cpp'}$`, 'i').test(file))
-    if (sources.length === 0) {
-      return notRunnable(language, `产物清单里没有 .${language === 'c' ? 'c' : 'cpp'} 源文件。`)
-    }
-    const candidates =
-      language === 'c'
-        ? [process.env.CC, 'gcc', 'cc', 'clang']
-        : [process.env.CXX, 'g++', 'c++', 'clang++']
+  if (language === 'c') {
+    const sources = artifacts.filter((file) => /\.c$/i.test(file))
+    if (sources.length === 0) return notRunnable(language, '产物清单里没有 .c 源文件。')
+    const candidates = [process.env.CC, 'gcc', 'cc', 'clang']
     const compiler = await firstExecutable(candidates)
     if (compiler === undefined) {
       return notRunnable(
         language,
-        `找不到 ${language === 'c' ? 'C' : 'C++'} 编译器（试过 ${candidates.filter(Boolean).join(' / ')}）。`,
+        `找不到 C 编译器（试过 ${candidates.filter(Boolean).join(' / ')}）。`,
       )
     }
     const executable = join(outDir, executableName('parser_demo'))
-    const compileArgs = [
-      language === 'c' ? '-std=c99' : '-std=c++17',
-      '-O2',
-      ...sources,
-      '-lm',
-      '-o',
-      executable,
-    ]
+    const compileArgs = ['-std=c99', '-O2', ...sources, '-lm', '-o', executable]
     const build = await runProcess(compiler, compileArgs, {
       cwd: outDir,
       timeoutMs,
@@ -1409,93 +1314,9 @@ async function runGenerated(language, outDir, input, options) {
     }
   }
 
-  if (language === 'csharp') {
-    const dotnet = await findExecutable('dotnet')
-    if (dotnet === undefined) return notRunnable(language, '找不到 dotnet。')
-    const args = ['run', '--nologo']
-    const result = await runProcess(dotnet, args, processOptions)
-    return { ...result, stage: 'run', command: formatCommand(dotnet, args), ok: result.exitCode === 0 && !result.timedOut }
-  }
-
-  if (language === 'rust') {
-    const cargo = await findExecutable('cargo')
-    if (cargo === undefined) return notRunnable(language, '找不到 cargo。')
-    const args = ['run', '--quiet']
-    const result = await runProcess(cargo, args, processOptions)
-    return { ...result, stage: 'run', command: formatCommand(cargo, args), ok: result.exitCode === 0 && !result.timedOut }
-  }
-
-  if (language === 'go') {
-    const go = await findExecutable('go')
-    if (go === undefined) return notRunnable(language, '找不到 go。')
-    const args = ['run', '.']
-    const result = await runProcess(go, args, processOptions)
-    return { ...result, stage: 'run', command: formatCommand(go, args), ok: result.exitCode === 0 && !result.timedOut }
-  }
-
-  if (language === 'java') {
-    const javaFile = artifacts.find((file) => file.toLowerCase().endsWith('.java'))
-    if (javaFile === undefined) return notRunnable(language, '产物清单里没有 .java 文件。')
-    const javac = await findExecutable('javac')
-    const java = await findExecutable('java')
-    if (javac === undefined || java === undefined) {
-      return notRunnable(language, '找不到 javac / java。')
-    }
-    const className = basename(javaFile).replace(/\.java$/i, '')
-    const compileArgs = ['-encoding', 'UTF-8', javaFile]
-    const build = await runProcess(javac, compileArgs, {
-      cwd: outDir,
-      timeoutMs,
-      signal,
-      maxOutputChars: settings.maxOutputChars,
-    })
-    const buildSummary = summarizeBuild(build)
-    if (buildSummary.ok !== true) {
-      return {
-        stage: 'compile',
-        command: formatCommand(javac, compileArgs),
-        ok: false,
-        exitCode: build.exitCode,
-        timedOut: build.timedOut,
-        build: buildSummary,
-        stdout: build.stdout,
-        stderr: build.stderr,
-      }
-    }
-    const runArgs = ['-cp', '.', className]
-    const run = await runProcess(java, runArgs, processOptions)
-    return {
-      stage: 'run',
-      command: formatCommand(java, runArgs),
-      ok: run.exitCode === 0 && !run.timedOut,
-      exitCode: run.exitCode,
-      timedOut: run.timedOut,
-      build: buildSummary,
-      stdout: run.stdout,
-      stderr: run.stderr,
-    }
-  }
-
-  if (language === 'js') {
-    const node = await findExecutable('node')
-    if (node === undefined) return notRunnable(language, '找不到 node（JS 产物需要 Node.js 22+）。')
-    const entry = artifacts.find((file) => /\.(ts|js)$/i.test(file))
-    if (entry === undefined) return notRunnable(language, '产物清单里没有 .ts/.js 入口。')
-    const args = [entry]
-    const result = await runProcess(node, args, processOptions)
-    return { ...result, stage: 'run', command: formatCommand(node, args), ok: result.exitCode === 0 && !result.timedOut }
-  }
-
-  if (language === 'lepus') {
-    return notRunnable(
-      language,
-      'Lepus 产物是自包含的 parser.lep，需要 Lepus 工具链编译；本插件只负责生成文法、检查与产物。',
-    )
-  }
-
   return notRunnable(
     language,
-    'report 档只导出分析报告，没有可运行的解析器。用 --lang python / c / cpp17 等生成可运行产物。',
+    'report 档只导出分析报告，没有可运行的解析器。用 --lang rust 或 c 生成可运行产物。',
   )
 }
 
@@ -1617,8 +1438,6 @@ async function runProcess(command, args, options) {
       cwd: options.cwd,
       env: {
         ...process.env,
-        PYTHONIOENCODING: 'utf-8',
-        PYTHONUTF8: '1',
         DOTNET_CLI_TELEMETRY_OPTOUT: process.env.DOTNET_CLI_TELEMETRY_OPTOUT ?? '1',
         ...options.env,
       },

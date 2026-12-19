@@ -1,4 +1,6 @@
 # 12 生成模式与运行时（用户手册）
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
+
 
 本章从 [`README.md`](../README.md) 拆出：16 种生成模式（LL 家族 / LR 家族 / GLR / Earley / CYK /
 递归下降 `dd` / `lex`）、教学模式、Mermaid 状态机图与词法匹配顺序。
@@ -84,16 +86,16 @@ Token 表：固定字面量 / 正则 / `%identifier`）；C / C++17 的构建产
 make -C /tmp/lexer
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer/lexer_demo
 
-# C++17 产物（缺省的 --lang 就是 cpp17）
+# Rust 产物（缺省的 --lang 就是 rust）
 ./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
-    --out-dir /tmp/lexer17 --lang cpp17
+    --out-dir /tmp/lexerrs --lang rust
 make -C /tmp/lexer17
 printf 'a + 12 if 3.5 (x)' | /tmp/lexer17/lexer_demo
 
-# Python 产物（不用编译；文法里的 %code ... %endcode 要写 Python）
+# C99 产物（需本机 C 编译器；文法里的 %code ... %endcode 要写 C）
 ./build/bin/HareParse --grammar-file example/lexer/lexer_only.gram \
-    --out-dir /tmp/lexerpy --lang python
-printf 'a + 12 if 3.5 (x)' | python3 /tmp/lexerpy/main.py
+    --out-dir /tmp/lexerc --lang c
+make -C /tmp/lexerc && printf 'a + 12 if 3.5 (x)' | /tmp/lexerc/lexer_demo
 ```
 
 ```text

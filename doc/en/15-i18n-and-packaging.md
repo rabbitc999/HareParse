@@ -1,14 +1,16 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
 # 15 Display Language, Embedded Assets and Release
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
 
-The HareParse command line supports Chinese and English. The code generation target is still controlled by options such as `--lang cpp17`; the display language uses the separate `--ui-lang`.
+
+The HareParse command line supports Chinese and English. The code generation target is still controlled by options such as `--lang rust`; the display language uses the separate `--ui-lang`.
 
 ```sh
 HareParse --help --ui-lang zh
 HareParse --help --ui-lang en
 HareParse --help --ui-lang ja
-HareParse example/calculator/calc.gram --lang cpp17 --out-dir build/calc --ui-lang ja
+HareParse example/calculator/calc.gram --lang rust --out-dir build/calc --ui-lang ja
 ```
 
 Display language precedence is an explicit `--ui-lang`, then `HAREPARSE_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`, and finally the Windows user UI language. A Chinese locale selects Chinese and any other locale selects English; `auto` ignores any fixed choice in the tool environment and re-detects the locale. Locale strings such as `zh_CN.UTF-8` are supported; `C` / `POSIX` selects English.
@@ -38,7 +40,7 @@ HareParse man --lang en 12        # body language: zh / en / ja / auto (auto-det
 | Point | Detail |
 | --- | --- |
 | Data source | `doc/*.md` + `doc/en/*.md` + `example/manifest.tsv`; `04-build-and-test.md` is **excluded** (it is this repository's own build and test log and should not ship with a compiler installed elsewhere) |
-| Re-embedding | after editing `doc/`, run `make -C source manual` (equivalent to `python tools/embed_manual.py`) and rebuild |
+| Re-embedding | after editing `doc/`, run `python tools/embed_manual.py` and rebuild |
 | Size | about 1.3 MB of Markdown embedded verbatim via `include_str!`; no compression, so there is no decompression path or compression toolchain |
 | Bilingual pages | pages that have an English edition are marked `[en]` in the index, and the footer shows `来源：doc/<name>` / `英文版：doc/en/<name>`; the English body is used with `--lang en` or when the display language resolves to English |
 | Paging and colour | bodies longer than one screen page through `less -R` when `less` is available; no ANSI colour when output is redirected or `NO_COLOR` is set |

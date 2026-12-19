@@ -2,14 +2,14 @@
  * HareParse 起步模板：key=value 对，值可以是数字或标识符。
  *
  * 直接生成并试跑：
- *   HareParse grammar-template.gram --out-dir out --lang python
- *   printf 'a=1,b=2' | python out/main.py
+ *   HareParse grammar-template.gram --out-dir out --lang rust
+ *   printf 'a=1,b=2' | cargo run --quiet --manifest-path out/Cargo.toml
  *
  * 指令速查（完整清单见 hareparse_man ['directives']）：
  *   %lang / %mode        目标语言与生成模式；命令行 --lang / --mode 优先
  *   %start               起始非终结符；缺省第一条规则的左部
  *   %define / %token     固定字面量；一个名字可写多个候选 "a|b"
- *   %token regex         正则 Token（生成期编译成 DFA / 共享运行时）
+ *   %token regex         正则 Token（生成期编译成 DFA；Rust 只支持 DFA）
  *   %identifier          标识符怎么切；文法里用内建 VARIABLE
  *   %trivia              匹配即丢（注释、空白标注）
  *   %commit [类型]        收进 commits 容器，不打断解析
@@ -21,7 +21,7 @@
  *   %if / %elif / %else / %endif         配合 --define 做条件编译
  * ============================================================ */
 
-%lang python          /* 快速验证用 Python；交付时可换 c / cpp17 / rust … */
+%lang rust            /* 默认目标；命令行 --lang 可换成 c 或 report */
 %mode ielr            /* 默认 IELR(1)；LL 文法写 ll1，明确要回溯写 dd */
 %start file
 

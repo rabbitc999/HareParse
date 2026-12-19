@@ -33,10 +33,7 @@
 #![allow(unused_imports, unused_assignments, unused_parens)]
 #![allow(non_upper_case_globals)]
 
-// 词法正则交给 Rust 官方的 `regex`（`%token regex` / `%identifier` / `%commit`）；
-// 正则表是 `OnceLock`，第一次取 Token 时编译一次，之后复用。
-use regex::Regex;
-use std::sync::OnceLock;
+// 词法用生成期 DFA 表，产物不依赖 `regex` crate。
 use crate::token::*;
 
 
@@ -127,50 +124,279 @@ static _LEX_RULES_ORDER: &[i32] = &[
     ];
 /// 取 Token 前跳过的空白字符（%space；空串表示一个都不跳过）。
 static _LEX_SKIP_CHARS: &str = " \t\n\u{b}\u{c}\r";
-/// `%token regex` 声明的 Token 正则：与固定字面量一起做最长匹配，
-/// 同长度时字面量优先（关键字不会被正则吃掉）。
-static _REGEX_RES: OnceLock<Vec<Option<Regex>>> = OnceLock::new();
 
-/// 取 `%token regex` 的正则表（第一次调用时把模式编译一遍）。
-fn _regex_res() -> &'static Vec<Option<Regex>>
-{
-    _REGEX_RES.get_or_init(|| {
-        vec![
-        ]
-    })
-}
+/// 字符类个数（所有正则合起来的划分，转移表按它展平）。
+const _LEX_CLASS_COUNT: usize = 1;
 
-static _REGEX_TYPES: &[i32] = &[
+/// 0..255 的字节 → 字符类（DFA 模式只编译 ASCII 等价子集，按字节直接查表）。
+static _LEX_CLASS_MAP: &[u16] = &[
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
 ];
-static _REGEX_ORDERS: &[i32] = &[
-];
-/// `%commit` 声明的片段正则：与 `%token` 一起做最长匹配；
-/// 同长度时按声明序，先声明优先（skip 命中直接丢掉）。
-static _COMMIT_RES: OnceLock<Vec<Option<Regex>>> = OnceLock::new();
 
-/// 取 `%commit` 的正则表（第一次调用时把模式编译一遍）。
-fn _commit_res() -> &'static Vec<Option<Regex>>
+/// 按 (规则种类, 规则号) 取一张 DFA 的转移表与接受表。
+/// kind：0 = %token regex，1 = %identifier，2 = %commit。
+fn _lex_dfa_table(kind: u8, index: usize) -> (&'static [u16], &'static [u8])
 {
-    _COMMIT_RES.get_or_init(|| {
-        vec![
-        ]
-    })
-}
-
-static _COMMIT_TYPES: &[&str] = &[
-];
-/// `%commit`/`%trivia` 类型到显示别名的映射。
-fn commit_alias(kind: &str) -> &str
-{
-    match kind
+    match (kind, index)
     {
-        _ => "",
+        _ => (&[], &[]),
     }
 }
-static _COMMIT_SKIPS: &[bool] = &[
-];
-static _COMMIT_ORDERS: &[i32] = &[
-];
 
 // ---------- 分析表 ----------
 /// ACTION：0 出错，>0 移进到 action-1，<0 归约 -action-1；
@@ -2186,33 +2412,7 @@ fn is_sync_token(kind: i32) -> bool
     _SYNC_TOKENS.contains(&kind)
 }
 
-/// 编译一条词法正则（`%token regex` / `%identifier` / `%commit`）。
-///
-/// 文法里的正则生成期已经校验过一遍（没通过时是生成期警告），这里是**目标语言
-/// 自己**的判断：编译失败返回 `None`（该规则视为永不匹配），绝不 panic。
-fn lex_compile_regex(pattern: &str) -> Option<Regex>
-{
-    Regex::new(pattern).ok()
-}
 
-/// 用官方的 `regex` 从 `start`（**UTF-8 字节偏移**）起匹配，返回匹配到的
-/// **字符数**（0 = 当前位置匹配不上或正则编译失败）。
-///
-/// `Regex::find_at` 是从 `start` 往后找、不锚定，所以要确认命中真的从 `start`
-/// 开始；最长前缀的语义靠表达式自己的贪婪量词，与 C99 的 DFA 表、C++17 的
-/// `std::regex` / Python 的 `re` / C# 的 `Regex` 是同一套口径。
-fn lex_regex_match(pattern: &Option<Regex>, text: &str, start: usize) -> usize
-{
-    match pattern
-    {
-        Some(regex) => match regex.find_at(text, start)
-        {
-            Some(found) if found.start() == start => found.as_str().chars().count(),
-            _ => 0,
-        },
-        None => 0,
-    }
-}
 /// 字面量里的 `\b` 占位符（生成期写成 0x1F）：命中任意一个空白字符。
 const BLANK_WILDCARD: char = '\u{1f}';
 
@@ -2285,6 +2485,60 @@ fn lex_is_skip_char(ch: Option<char>) -> bool
     matches!(ch, Some(value) if _LEX_SKIP_CHARS.contains(value))
 }
 
+
+/// 一个字节落在哪个字符类（生成期按所有正则的区间表切好的划分）。
+/// DFA 模式只编译 ASCII 等价子集，字节值直接查表即可。
+fn lex_dfa_class(byte: u8) -> usize
+{
+    if (byte as usize) < _LEX_CLASS_MAP.len()
+    {
+        _LEX_CLASS_MAP[byte as usize] as usize
+    }
+    else
+    {
+        0
+    }
+}
+
+/// 从 `start`（UTF-8 字节偏移）起按一张 DFA 走表，返回最长接受前缀的
+/// **字符数**（0 表示这个位置匹配不上）。转移表状态 × 字符类展平。
+fn lex_dfa_scan(trans: &[u16], accept: &[u8], text: &str, start: usize) -> usize
+{
+    let bytes = text.as_bytes();
+    if trans.is_empty() || accept.is_empty()
+    {
+        return 0;
+    }
+    let mut state = 0usize;
+    let mut matched_bytes = 0usize;
+    let mut cursor = start;
+    while cursor < bytes.len()
+    {
+        let cls = lex_dfa_class(bytes[cursor]);
+        let idx = state * _LEX_CLASS_COUNT + cls;
+        if idx >= trans.len()
+        {
+            break;
+        }
+        let target = trans[idx] as usize;
+        if target == 0
+        {
+            break;
+        }
+        state = target;
+        cursor += 1;
+        if state < accept.len() && accept[state] != 0
+        {
+            matched_bytes = cursor - start;
+        }
+    }
+    if matched_bytes == 0
+    {
+        return 0;
+    }
+    // 接受前缀按字节推进，换算成字符数（ASCII 子集里字节数 == 字符数）。
+    text.get(start..start + matched_bytes).map_or(0, |part| part.chars().count())
+}
 
 
 /// 把 Token 词素转成语义值（按 %value_type / %union 生成）。

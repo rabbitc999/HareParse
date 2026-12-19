@@ -1,14 +1,13 @@
-文法指令  (39)
+文法指令  (37)
 
   %build_files            是否导出工程构建文件（Makefile / CMakeLists.txt），等价命令行 --build-files / --no-build-files（命…
-  %class                  Python 产物的解析器类名（等价于 --class，命令行优先；
   %code                   用户 C 代码块，可跨行、可写多段；按出现顺序原样拼接进 parser_user.h
   %commit                 把「识别但不进语法层」的文本收进容器（元素 {line, type, text}）；
   %copy                   把文法目录下的库文件 / 目录拷进产物目录；
   %define                 固定字符串 Token，用 | 分隔多个候选：%define EQ "==|="（%token NAME "字面量" 完全等价）
   %destructor             给 %union 成员登记清理代码：语义值被丢弃（错误恢复弹栈 / 解析失败收尾清栈）时执行，…
   %empty                  产生式右部写 %empty 表示空产生式（等价于右部什么都不写，但更显眼）
-  %epilogue               段标记：之后的正文原样贴到 parser.c（C++17 是 parser.cpp，Python 是 parser.py）末尾；
+  %epilogue               段标记：之后的正文原样贴到 parser.c（Rust 是 parser.rs）末尾
   %error_context          错误记录里多一段「出错那一行原文 + ^ 指示」（ParserError_T::context，长度 PARSER_ERROR_CONTEXT_LE…
   %error_recovery_tokens  错误恢复后静默几个 Token（PARSER_ERROR_RECOVERY_TOKENS，0..4096，缺省 3；
   %example                生成文档所用的示例输入；
@@ -16,16 +15,15 @@
   %identifier             声明标识符正则，生成标识符识别与关键字查表接口
   %if                     条件编译：按 --define 决定哪些行进产物，见条件编译
   %include                文件级包含：把被引文法文件的内容内联进来（也接受 %include='路径' 与单引号，必须单独…
-  %lang                   产物语言；命令行 --lang 优先，缺省 cpp17；cpp 是 cpp17 的简写；report 只导出分析报告
+  %lang                   产物语言；命令行 --lang 优先，缺省 rust；report 只导出分析报告
   %left                   声明 Token 的结合性与优先级，行内自左向右递增，后声明的行更高
   %lexer                  唯一的词法引擎指令（命令行 --lexer 可覆盖）。
   %lookahead              展望符长度 k，取 0..INT_MAX、缺省 2；
-  %main                   段标记：之后的正文替换产物 main.c（C++17 是 main.cpp，Python 是 main.py 的演示体）里的内建 dem…
+  %main                   段标记：之后的正文替换产物 main.c（Rust 是 main.rs）里的内建 demo main；
   %max_errors             一次解析最多报几条错（PARSER_MAX_ERRORS，1..4096，缺省 8）
   %max_stack_depth        有深度检查的模式可设置分析栈上限，取值 1..65535。
   %mermaid                生成 Mermaid 状态机图；
-  %namespace              C++17 产物的命名空间名与文件名前缀（等价于 --namespace，命令行优先；
-  %naming_style           选择 C99 / C++17 产物的命名风格，默认 legacy，命令行 --naming-style 优先，只能声明一次。
+  %naming_style           选择 C99 产物的命名风格，默认 legacy，命令行 --naming-style 优先，只能声明一次。
   %postlex                匹配普通 Token 后、交给语法分析前，执行目标语言代码
   %posttokens             整段输入分词成功后、语法分析前执行一次，可修改 Token 序列。支持 %posttokens include "文件"
   %prec                   写在产生式右部末尾，覆盖该产生式的优先级来源

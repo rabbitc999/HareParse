@@ -9,7 +9,7 @@ Query the manual embedded in the executable (offline; no repository files are re
   man examples           list the example grammars under example/
   man %token             show one directive usage and description
   man lalr               show one generation mode
-  man python             show one target language
+  man rust               show one target language
   man --search <TEXT>    search doc pages, directives, modes, languages and examples
 
   --json                 print JSON (combinable with any target)

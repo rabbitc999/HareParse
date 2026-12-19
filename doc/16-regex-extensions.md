@@ -1,7 +1,9 @@
 # 16 扩展正则表达式
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
 
-C99 与 C++17 的 `%token regex`、`%identifier`、`%commit`、`%trivia`
-支持前瞻、词边界、全局忽略大小写和数字反向引用。
+
+Rust 的 `%token regex`、`%identifier`、`%commit`、`%trivia` 由生成期 DFA 执行；
+不支持的前瞻、后顾与反向引用会在生成期直接报错。C99 的共享运行时仍支持这些扩展。
 可运行示例为 [regex_extended.gram](../example/regex/regex_extended.gram)。
 
 ## 语法与行为

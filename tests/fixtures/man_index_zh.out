@@ -6,7 +6,7 @@ HareParse 内嵌手册
   01  01-gram-legend.md             01 满级文法与一次大扫除（HareParse 外传）  [en]
   02  02-overview.md                02 仓库文档总览  [en]
   03  03-architecture.md            03 总体架构  [en]
-  04  04-build-and-test.md          04 构建、模板与小测
+  04  04-build-and-test.md          04 构建、模板与小测  [en]
   05  05-grammar.md                 05 文法定义文件规范  [en]
   06  06-analysis.md                06 文法分析：LL(1) / SLR(1) / LALR(1) / IELR(1)  [en]
   07  07-codegen.md                 07 代码生成与模板系统  [en]
@@ -26,9 +26,9 @@ HareParse 内嵌手册
   21  21-incremental-generation.md  21 二进制增量生成
   22  22-vscode-workflow.md         22 VS Code 大文法编辑与增量生成
 
-文法指令  (39)   <EXE> man directives
+文法指令  (37)   <EXE> man directives
 生成模式  (16)   <EXE> man modes
-目标语言  (5)   <EXE> man languages
-示例文法  (45)   <EXE> man examples
+目标语言  (3)   <EXE> man languages
+示例文法  (46)   <EXE> man examples
 
 搜关键词：<EXE> man --search <关键词>

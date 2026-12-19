@@ -1,9 +1,7 @@
-目标语言  (5)
+目标语言  (3)
 
   c       C99  —  支持 16 种模式中的 13 种
-  cpp17   C++17  —  支持 16 种模式中的 16 种
   rust    Rust  —  支持 16 种模式中的 16 种
-  python  Python  —  支持 16 种模式中的 16 种
   report  支持 16 种模式中的 16 种
 
-用法：<EXE> man python
+用法：<EXE> man rust

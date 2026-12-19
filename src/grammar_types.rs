@@ -253,11 +253,7 @@ pub struct GrammarConfig {
     pub build_files: bool,
     /// 是否写了 %build_files
     pub build_files_declared: bool,
-    /// `%cpp_only`：文法是 C++17 专属的，`--lang c` 会被拒绝。
-    pub cpp_only: bool,
-    /// C++17 产物的命名空间名与文件名前缀（`%namespace` / `--namespace`）。
-    ///
-    /// 空字符串表示退化成现状：命名空间用 `Parser`、产物文件不带前缀。
+    /// （已废弃）旧 C++17 命名空间设置；当前后端不使用。
     pub cpp_namespace: String,
     /// 是否写了 %namespace
     pub cpp_namespace_explicit: bool,
@@ -265,26 +261,16 @@ pub struct GrammarConfig {
     pub c_prefix: String,
     /// 是否写了 %prefix
     pub c_prefix_explicit: bool,
-    /// `%lexer std | dfa | vm`：唯一的词法引擎声明（`--lexer` 可覆盖）。
-    ///
-    /// C++17 支持 std / dfa / vm（分别是标准库正则、等价 ASCII 子集的
-    /// 生成期 DFA、支持预算的有序运行时）；Rust / Python 支持 std / dfa，
-    /// 对它们写 `vm` 会静默回退到 std。
+    /// `%lexer dfa`：Rust 词法器固定使用生成期 DFA（旧 std / vm 已移除）。
     pub lexer: String,
     /// 是否写了 %lexer
     pub lexer_declared: bool,
     /// %naming_style 指定下划线风格
     pub snake_case: bool,
-    /// Python 产物的解析器类名（`%class` / `--class`）。
-    ///
-    /// 空字符串 = 用缺省类名 `Parser`；只对 `--lang python` 有意义。
-    pub python_class: String,
-    /// 是否写了 %class
-    pub python_class_explicit: bool,
     /// `%package NAME`：Rust 产物的模块路径。
     ///
     /// 空字符串表示没写。只对 `--lang rust` 有意义，其它
-    /// 目标语言下生成期给一句提示并忽略（与 `%namespace` / `%class` 的
+    /// 目标语言下生成期给一句提示并忽略（与 `%namespace` 的
     /// 「指令不适用」处理保持一致）。
     pub package_name: String,
     /// 是否写了 %package

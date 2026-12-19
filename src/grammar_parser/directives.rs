@@ -3,7 +3,7 @@
 use super::{is_dotted_name_text, is_valid_c_prefix_name, GramParser};
 use crate::grammar_loader::{
     cpp_keywords, decode_regex_literal, decode_string_literal, find_union_close,
-    is_cpp_identifier, parse_num_text, python_repr, split_define_literal,
+    is_c_identifier, parse_num_text, python_repr, split_define_literal,
     split_union_members, strip,
 };
 use crate::grammar_types::*;
@@ -701,7 +701,7 @@ impl GramParser {
         }
     }
 
-    /// 解析不带参数的开关键指令（%teach / %mermaid / %cpp_only）。
+    /// 解析不带参数的开关键指令（%teach / %mermaid）。
     pub(super) fn parse_toggle_directive(&mut self, name: &str, target: &mut bool) {
         self.pos += 1;
         *target = true;
@@ -718,7 +718,7 @@ impl GramParser {
     /// 解析 %destructor <成员> { 清理代码 }。
     ///
     /// 与 %union 一样「原样收集」花括号里的正文（不解析 C），用 $$ 指被丢弃的值。
-    /// 只在 C / C++17 产物里有意义：Python 的语义值是任意对象，不接这套，
+    /// 只在 C / C++17 产物里有意义，
     /// 写在那种模式下直接报错。
     pub(super) fn parse_destructor_directive(&mut self) {
         let directive_line =
@@ -896,19 +896,10 @@ impl GramParser {
     pub(super) fn parse_lang_directive(&mut self) {
         self.pos += 1;
         let token = self.peek_text(0).to_string();
-        // `cpp` 是 `cpp17` 的简写，归一后与命令行 `--lang cpp` 行为一致。
-        let token = if token == "cpp" {
-            "cpp17".to_string()
-        } else {
-            token
-        };
-        if !matches!(
-            token.as_str(),
-            "c" | "cpp17" | "python" | "rust" | "report"
-        ) {
+        if !matches!(token.as_str(), "c" | "rust" | "report") {
             self.fail(
                 format!(
-                    "%lang 只支持 c / cpp17 / cpp / python / rust / report，实际得到 '{}'",
+                    "%lang 只支持 c / rust / report，实际得到 '{}'",
                     token
                 ),
                 0,
@@ -973,7 +964,7 @@ impl GramParser {
             );
             return;
         }
-        if !is_cpp_identifier(&token, false) {
+        if !is_c_identifier(&token, false) {
             if cpp_keywords().contains(token.as_str()) {
                 self.fail(format!("%namespace 不能用 C++ 关键字：'{}'", token), 0);
                 return;
@@ -999,45 +990,6 @@ impl GramParser {
         } else if self.peek_token(0).is_some() {
             self.fail(
                 format!("%namespace {} 后有多余内容 '{}'", token, self.peek_text(0)),
-                0,
-            );
-        }
-    }
-
-    /// 解析 %class 指令（Python 产物的解析器类名）。
-    pub(super) fn parse_class_directive(&mut self) {
-        self.pos += 1;
-        let token = self.peek_text(0).to_string();
-        if self.peek_token(0).is_none() {
-            self.fail0("%class 后面要写类名（例如 %class MyParser）");
-            return;
-        }
-        if crate::grammar_loader::python_keywords().contains(token.as_str()) {
-            self.fail(format!("%class 不能用 Python 关键字：'{}'", token), 0);
-            return;
-        }
-        if !is_cpp_identifier(&token, false) {
-            self.fail(
-                format!(
-                    "%class 的名字必须是标识符（[A-Za-z_][A-Za-z0-9_]*），实际得到 '{}'",
-                    token
-                ),
-                0,
-            );
-            return;
-        }
-        if self.python_class_declared {
-            self.fail0("%class 只能声明一次");
-            return;
-        }
-        self.python_class = token.clone();
-        self.python_class_declared = true;
-        self.pos += 1;
-        if self.peek_text(0) == "\n" {
-            self.pos += 1;
-        } else if self.peek_token(0).is_some() {
-            self.fail(
-                format!("%class {} 后有多余内容 '{}'", token, self.peek_text(0)),
                 0,
             );
         }
@@ -1455,22 +1407,21 @@ impl GramParser {
 
     /// 解析 `%lexer std|dfa|vm` 指令（统一词法引擎声明）。
     ///
-    /// 这是唯一的词法引擎指令：C++17 支持 std / dfa / vm，Rust / Python
-    /// 支持 std / dfa；对不支持 `vm` 的目标会静默回退到 std。
+    /// 这是唯一的词法引擎指令：Rust 只支持 dfa（生成期编译的 DFA）。
     pub(super) fn parse_lexer_directive(&mut self) {
         let line = self.peek_token(0).map_or(0, |token| self.line_of(token.start));
         self.pos += 1;
         let token = self.peek_text(0).to_string();
         if self.peek_token(0).is_none() || token == "\n" {
             self.fail(
-                "%lexer 后面要写词法引擎：std（缺省，按目标语言选标准正则库）或 dfa（等价 ASCII 子集编译成生成期 DFA 表）或 vm（仅 C++17 支持，其余目标忽略）".to_string(),
+                "%lexer 后面要写词法引擎：dfa（等价 ASCII 子集编译成生成期 DFA 表）".to_string(),
                 line,
             );
             return;
         }
-        if token != "std" && token != "dfa" && token != "vm" {
+        if token != "dfa" {
             self.fail(
-                format!("%lexer 只接受 std、dfa 或 vm，实际得到 '{}'", token),
+                format!("%lexer 只接受 dfa，实际得到 '{}'", token),
                 line,
             );
             return;

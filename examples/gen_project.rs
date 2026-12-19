@@ -123,7 +123,6 @@ fn main() {
     request.lexer = config.lexer.clone();
     request.lexer = config.lexer.clone();
     request.snake_case = config.snake_case;
-    request.python_class = config.python_class.clone();
     request.package_name = config.package_name.clone();
     request.imports = Some(&config.imports);
     request.class_body = Some(&config.class_body);

@@ -1,6 +1,8 @@
 # 08 生成产物与生成代码 API
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
 
-模式与语言组合统一见 [14 支持矩阵](14-language-mode-support.md)。增量 API 只在 C++17 / Rust
+
+模式与语言组合统一见 [14 支持矩阵](14-language-mode-support.md)。增量 API 只在 Rust
 提供：LL/DD 同文本缓存、确定性 LR 前缀 checkpoint、GLR 家族实验缓存是三种不同能力。
 Earley/CYK 共用 GLR 实验入口，不代表实现了增量图表算法；纯度策略当前只用于 GLR 家族。
 
@@ -235,7 +237,7 @@ at = engine.current_location()  # 当前 lookahead
 
 验收用的对照：对同一份输入先解析成功、打印某个节点的位置，再喂一条在**同一位置**
 出错的反例，错误消息里的行列号与 `currentLocation()` / `current_location()` 完全
-相等。`example/data-formats/json.gram` 是现成的 `%tree` 例子（用 `--lang cpp17` / `--lang python`
+相等。`example/data-formats/json.gram` 是现成的 `%tree` 例子（用 `--lang rust` / `--lang c`
 生成后按上面的片段取节点位置即可）。
 
 ### 1.6 错误消息格式（四档统一）

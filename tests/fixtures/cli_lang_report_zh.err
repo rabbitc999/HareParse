@@ -1,2 +1,2 @@
-提示：%destructor 只对 C / C++17 产物有效，--lang report 下已忽略
+提示：%destructor 只对 C99 产物有效，--lang report 下已忽略
 提示：%prefix / --prefix 只对 --lang c 有意义，report 下已忽略

@@ -79,29 +79,10 @@ pub fn cpp_keywords() -> &'static BTreeSet<&'static str> {
     })
 }
 
-/// Python 关键字（`%class` 不接受这些名字）。
-pub fn python_keywords() -> &'static BTreeSet<&'static str> {
-    static KEYWORDS: std::sync::OnceLock<BTreeSet<&'static str>> = std::sync::OnceLock::new();
-    KEYWORDS.get_or_init(|| {
-        [
-            "False", "None", "True", "and", "as", "assert", "async", "await",
-            "break", "class", "continue", "def", "del", "elif", "else",
-            "except", "finally", "for", "from", "global", "if", "import", "in",
-            "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return",
-            "try", "while", "with", "yield",
-        ]
-        .into_iter()
-        .collect()
-    })
-}
-
-/// 名字是不是合法的 C++ 标识符。
-pub fn is_cpp_identifier(name: &str, allow_empty: bool) -> bool {
+/// 名字是不是合法的 C 标识符。
+pub fn is_c_identifier(name: &str, allow_empty: bool) -> bool {
     if name.is_empty() {
         return allow_empty;
-    }
-    if name.contains("::") {
-        return false;
     }
     let bytes = name.as_bytes();
     if !is_id_start(bytes[0]) || bytes[0] == b'%' {

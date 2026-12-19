@@ -11,7 +11,7 @@ use crate::analysis::AnalysisResult;
 use crate::error::Error;
 use crate::analysis::resolution_line;
 use crate::analysis_mode::{
-    is_dd_mode, is_glr_mode, is_lex_mode, is_lr_mode, is_tree_draw_mode, mode_label_text,
+    is_dd_mode, is_glr_mode, is_lex_mode, is_lr_mode, mode_label_text,
 };
 use crate::grammar_types::{
     CopySpec, Grammar, LexSpec, PriorityConfig, UnionMember, ERROR_RECOVERY_TOKENS_DEFAULT,
@@ -40,7 +40,7 @@ pub struct LineInfo<'a> {
     pub user_blocks: &'a [String],
 }
 
-/// [`crate::project::generate_parser_project`] 的入参集合（替代 Python 的关键字参数）。
+/// [`crate::project::generate_parser_project`] 的入参集合。
 ///
 /// 用 [`ProjectRequest::new`] 构造：必填字段（grammar / tokens）走参数，
 /// 其余字段全部取与 C++ 相同的缺省值，再按需逐个赋值。
@@ -92,25 +92,20 @@ pub struct ProjectRequest<'a> {
     pub mode: String,
     /// LR(k) / LALR(k) 的 k（只对 lrk / lalrk）
     pub lookahead_k: i32,
-    /// 目标语言：c / cpp17 / python / rust
+    /// 目标语言：c / rust
     pub lang: String,
     /// `%example "..."`；未声明时生成文档显示通用占位输入。
     pub example_input: Option<String>,
-    /// C++17 产物的命名空间名与文件名前缀（`%namespace` / `--namespace`）。
-    ///
-    /// 空字符串 = 退化成现状：命名空间 `Parser`、产物文件名不带前缀。
-    pub cpp_namespace: String,
     /// C99 公开符号前缀（%prefix / --prefix）
     pub c_prefix: String,
-    /// 词法引擎（`%lexer` / `--lexer`）：C++17 用 std / dfa / vm，
-    /// Rust 与 Python 用 std / dfa（vm 自动回退 std）。
+    /// 已废弃：原 C++17 命名空间设置，仅为兼容旧文法保留。
+    pub cpp_namespace: String,
+    /// 词法引擎：统一为生成期 DFA（旧 std / vm 已移除）。
     pub lexer: String,
     /// 生成期回填：Rust DFA 是否真正启用（规则全兼容）。
     pub rust_dfa_active: bool,
     /// 使用下划线风格生成 C/C++ 接口。
     pub snake_case: bool,
-    /// Python 产物的解析器类名（`%class` / `--class`）。
-    pub python_class: String,
     /// `%package NAME`：C# 的 `namespace NAME`。
     pub package_name: String,
     /// `%import` 的名字（按出现顺序）
@@ -173,14 +168,13 @@ impl<'a> ProjectRequest<'a> {
             error_recovery_tokens: None,
             mode: "ielr".to_string(),
             lookahead_k: 1,
-            lang: "cpp17".to_string(),
+            lang: "rust".to_string(),
             example_input: None,
-            cpp_namespace: String::new(),
             c_prefix: String::new(),
-            lexer: "std".to_string(),
+            cpp_namespace: String::new(),
+            lexer: "dfa".to_string(),
             rust_dfa_active: false,
             snake_case: false,
-            python_class: String::new(),
             package_name: String::new(),
             imports: None,
             class_body: None,
@@ -276,7 +270,7 @@ fn shell_quote(value: &str) -> String {
     result
 }
 
-/// C / C++ / Python 都能识别的双引号字符串字面量。
+/// C / C++ 都能识别的双引号字符串字面量。
 fn code_string_literal(value: &str) -> String {
     // 按字节处理：非 ASCII 的原样透传（C++ 版把 `char` 直接 push 进
     // `std::string`），这样才能保住中文占位文本的 UTF-8 编码
@@ -800,18 +794,15 @@ const C_PRODUCT_NAMES: [&str; 7] = [
     "parser_user.h",
 ];
 
-/// C++17 产物里带扩展名的文件名（[`rename_product_files`] 只换这些）。
-const CPP17_PRODUCT_NAMES: [&str; 4] = ["parser.hpp", "parser.cpp", "main.cpp", "parser_user.h"];
-
 /// 把构建脚本 / RESULT.md 里写死的产物文件名换成带前缀的名字。
 ///
 /// 只换带扩展名的产物名（`libparser.a`、`parser_demo`、`%copy` 拷进来的用户
 /// 文件都不动）。前缀为空时原样返回。
-fn rename_product_files(text: &str, prefix: &str, cpp17: bool) -> String {
+fn rename_product_files(text: &str, prefix: &str) -> String {
     if prefix.is_empty() {
         return text.to_string();
     }
-    let names: &[&str] = if cpp17 { &CPP17_PRODUCT_NAMES } else { &C_PRODUCT_NAMES };
+    let names: &[&str] = &C_PRODUCT_NAMES;
     let mut result = text.to_string();
     for name in names {
         result = replace_all(&result, name, &format!("{prefix}_{name}"));
@@ -857,26 +848,6 @@ fn generator_makefile_custom(
     )
 }
 
-/// 生成 C++17 产物的 Makefile（产物名带 `%namespace` 前缀）。
-fn generator_makefile_cpp17(
-    user_header: bool,
-    copy_sources: &[String],
-    copy_headers: &[String],
-    prefix: &str,
-    mode_label: &str,
-) -> String {
-    let text = render(
-        "Makefile_custom_cpp17",
-        vec![
-            ("mode_name", Value::str(mode_label)),
-            ("user_header", Value::bool(user_header)),
-            ("lib_srcs", strings(copy_sources)),
-            ("hdr_srcs", strings(copy_headers)),
-        ],
-    );
-    rename_product_files(&text, prefix, true)
-}
-
 /// 生成 C 产物的 `CMakeLists.txt`。
 fn generator_cmake_custom(copy_sources: &[String], mode_label: &str) -> String {
     render(
@@ -886,18 +857,6 @@ fn generator_cmake_custom(copy_sources: &[String], mode_label: &str) -> String {
             ("copy_sources", strings(copy_sources)),
         ],
     )
-}
-
-/// 生成 C++17 产物的 `CMakeLists.txt`（产物名带 `%namespace` 前缀）。
-fn generator_cmake_cpp17(copy_sources: &[String], prefix: &str, mode_label: &str) -> String {
-    let text = render(
-        "CMakeLists_custom_cpp17.txt",
-        vec![
-            ("mode_name", Value::str(mode_label)),
-            ("copy_sources", strings(copy_sources)),
-        ],
-    );
-    rename_product_files(&text, prefix, true)
 }
 
 /// 按模板名渲染（占位符名字用 `&str` 摆，内部转成 `String`）。
@@ -949,41 +908,16 @@ fn generator_result_md(
     } else {
         mode_label
     };
-    // 产物语言：python 走 Python 后端；缺省与任何非 "c" 的取值都走 C++17
-    let python = request.lang == "python";
-    let cpp17 = !python && request.lang != "c";
-    let main_file_name = if python {
-        "main.py"
-    } else if cpp17 {
-        "main.cpp"
-    } else {
-        "main.c"
-    };
-    // 「只当解析库用时」那一句：直接用具体文件名拼，免得依赖占位符替换顺序
-    let lib_note = if python {
-        "只当解析库用时 `import parser` 即可：`parser.py` 里词法器、\
-         分析驱动与公开 API 都齐了，没有编译 / 链接步骤。\n"
-            .to_string()
-    } else if cpp17 {
-        format!(
-            "只当解析库用时去掉 `{main_file_name}`；解析器的运行时就是 \
-             `parser.cpp` 一个文件（接口是 `parser.hpp`），链进你的程序\
-             即可，不需要额外链接选项。\n"
-        )
-    } else {
-        format!(
-            "只当解析库用时去掉 `{main_file_name}`；链接时 parser 需要与\n\
-             `parser_token.c` / `parser_table.c` 一起编译。\n"
-        )
-    };
-    // C / C++17 的「编译运行」段：`{{ link_command }}` / `{{ lib_note }}` 由
-    // result_run_section_c_cpp17.md 取值（Python 走自己的那份模板）。
-    let link_command = if cpp17 {
-        "g++ -std=c++17 -Wall -Wextra -O2 parser.cpp main.cpp -lm -o parser_demo"
-    } else {
-        "gcc -std=c99 -Wall -Wextra -O2 *.c -lm -o parser_demo"
-    };
-    // 优先级按 (数值, 名字) 排序，与 Python 的 sorted(key=...) 一致
+    // 产物语言：C99 主路径（Rust 走独立后端，报告档单独走）
+    let main_file_name = "main.c";
+    let lib_note = format!(
+        "只当解析库用时去掉 `{main_file_name}`；链接时 parser 需要与\n\
+         `parser_token.c` / `parser_table.c` 一起编译。\n"
+    );
+    // C 的「编译运行」段：`{{ link_command }}` / `{{ lib_note }}` 由
+    // result_run_section_c.md 取值。
+    let link_command = "gcc -std=c99 -Wall -Wextra -O2 *.c -lm -o parser_demo";
+    // 优先级按 (数值, 名字) 排序
     let mut precedence_order: Vec<(i32, String)> = Vec::new();
     for (name, value) in &analysis.priority.precedence {
         precedence_order.push((*value, name.clone()));
@@ -1018,29 +952,13 @@ fn generator_result_md(
     let has_commits = !lex_spec.commits.is_empty();
     let lex_mode = is_lex_mode(mode);
     // 词法产物的接口在 lexer.h 里，与解析产物的文件不同
-    let api_file_name = if python {
-        "parser.py".to_string()
-    } else if cpp17 {
-        "parser.hpp".to_string()
-    } else if lex_mode {
-        "lexer.h".to_string()
-    } else {
-        "parser.h".to_string()
-    };
-    let loc_api_name = if python {
-        "engine.current_location()".to_string()
-    } else if cpp17 {
-        "Engine::currentLocation()".to_string()
-    } else if lex_mode {
+    let api_file_name = if lex_mode { "lexer.h".to_string() } else { "parser.h".to_string() };
+    let loc_api_name = if lex_mode {
         "Parser_LexCurrentLocation(&lexer)".to_string()
     } else {
         "Parser_CurrentLocation()".to_string()
     };
-    let commit_api_name = if python {
-        "ParserCommit / engine.commits".to_string()
-    } else if cpp17 {
-        "ParserCommit / Engine::commits()".to_string()
-    } else if lex_mode {
+    let commit_api_name = if lex_mode {
         "ParserCommit / Parser_LexGetCommits(&lexer)".to_string()
     } else {
         "ParserCommit / Parser_GetCommits()".to_string()
@@ -1050,8 +968,8 @@ fn generator_result_md(
     } else {
         "Parser_FreeCommits()".to_string()
     };
-    // 「取完要手动释放」那一行只有 C99 需要（另外两档有 RAII / GC）
-    let show_free_commits = !python && !cpp17;
+    // 「取完要手动释放」那一行 C99 需要
+    let show_free_commits = true;
 
     // 正则 Token 一行（空数组时模板里写「未使用」）
     let regex_tokens: Vec<ResultRegexRow> = lex_spec
@@ -1105,13 +1023,7 @@ fn generator_result_md(
         Some(tokens) if !tokens.is_empty() => tokens.to_vec(),
         _ => Vec::new(),
     };
-    let max_errors_name = if python {
-        "Parser.max_errors"
-    } else if cpp17 {
-        "Parser::kMaxErrors"
-    } else {
-        "PARSER_MAX_ERRORS"
-    };
+    let max_errors_name = "PARSER_MAX_ERRORS";
     let is_ll1 = analysis.mode == "ll1";
 
     // 容量宏 / 容量常量：只有文法里写了 %max_stack_depth / %max_errors /
@@ -1119,23 +1031,11 @@ fn generator_result_md(
     let caps_present = request.max_stack_depth.is_some()
         || request.max_errors.is_some()
         || request.error_recovery_tokens.is_some();
-    // C++17 / Python 叫「常量」，C 叫「宏」
-    let caps_const = cpp17 || python;
-    let stack_name = if python {
-        "Parser.max_stack_depth"
-    } else if cpp17 {
-        "Parser::kMaxStackDepth"
-    } else {
-        "PARSER_MAX_STACK_DEPTH"
-    };
+    // C99 叫「宏」
+    let caps_const = false;
+    let stack_name = "PARSER_MAX_STACK_DEPTH";
     let errors_name = max_errors_name;
-    let recovery_name = if python {
-        "Parser.error_recovery_tokens"
-    } else if cpp17 {
-        "Parser::kErrorRecoveryTokens"
-    } else {
-        "PARSER_ERROR_RECOVERY_TOKENS"
-    };
+    let recovery_name = "PARSER_ERROR_RECOVERY_TOKENS";
     let stack_value = request
         .max_stack_depth
         .unwrap_or(if caps_const { 0 } else { MAX_STACK_DEPTH_DEFAULT })
@@ -1164,18 +1064,7 @@ fn generator_result_md(
     // %epilogue / %main：只有文法里写了这两个段时才单列一节
     let main_count = request.main_blocks.map(|blocks| blocks.len()).unwrap_or(0);
     let has_user_sections = request.has_epilogue || main_count > 0;
-    let user_parser_name = if python {
-        "parser.py"
-    } else if cpp17 {
-        "parser.cpp"
-    } else {
-        "parser.c"
-    };
-    let user_namespace = if cpp17 {
-        crate::code_gen_cpp17::namespace_name(request)
-    } else {
-        String::new()
-    };
+    let user_parser_name = "parser.c";
 
     let is_ielr = mode == "ielr";
     let ielr_splits: Vec<ResultIelrSplit> = analysis
@@ -1209,44 +1098,15 @@ fn generator_result_md(
     // 各小节的模板都在自己的 .tmpl 里，RESULT.md 用 {% include %} 拼进来：
     // 名字对应哪一份模板由后端决定，不该出现的名字不放（include 出空串）
     let mut snippets: SnippetTable = SnippetTable::new();
-    put(&mut snippets, "run_section", if python {
-            "result_run_section_python.md"
-        } else {
-            "result_run_section_c_cpp17.md"
-        });
-    put(&mut snippets, "runtime_section", if python {
-            "result_runtime_section_python.md"
-        } else if cpp17 {
-            "result_runtime_section_cpp17.md"
-        } else {
-            "result_runtime_section_custom.md"
-        });
+    put(&mut snippets, "run_section", "result_run_section_c.md");
+    put(&mut snippets, "runtime_section", "result_runtime_section_custom.md");
     if request.tree {
-        put(&mut snippets, "tree_section", if python {
-                "result_tree_section_python.md"
-            } else if cpp17 {
-                "result_tree_section_cpp17.md"
-            } else {
-                "result_tree_section_custom.md"
-            });
-    }
-    // 绘图（语法树 / 语法图）：目前只有 Python 档白名单模式会发这套方法
-    if python && (is_tree_draw_mode(&analysis.mode) || is_glr_mode(&analysis.mode)) {
-        put(&mut snippets, "draw_section", if is_glr_mode(&analysis.mode) {
-                "result_draw_section_python_glr.md"
-            } else {
-                "result_draw_section_python.md"
-            });
+        put(&mut snippets, "tree_section", "result_tree_section_custom.md");
     }
     // 「生成信息」表里那两行（语言中立）
     put(&mut snippets, "info_precedence", "result_info_precedence.md");
     put(&mut snippets, "info_regex", "result_info_regex.md");
     // 语言说明：C 档没有这一段
-    if python {
-        put(&mut snippets, "lang_note_section", "result_lang_note_python.md");
-    } else if cpp17 {
-        put(&mut snippets, "lang_note_section", "result_lang_note_cpp17.md");
-    }
     // 数据驱动小节：有无由模板里的条件判断决定
     put(&mut snippets, "api_section", "result_api_section.md");
     put(&mut snippets, "sync_section", "result_sync_section.md");
@@ -1301,13 +1161,7 @@ fn generator_result_md(
         ("mode_label", Value::str(mode_label_value)),
         (
             "lang_label",
-            Value::str(if python {
-                "Python"
-            } else if cpp17 {
-                "C++17"
-            } else {
-                "C99"
-            }),
+            Value::str("C99"),
         ),
         ("tree_state", Value::str(if request.tree { "启用" } else { "未启用" })),
         ("teach_state", Value::str(teach_state)),
@@ -1323,7 +1177,6 @@ fn generator_result_md(
         // 「生成信息」表里那两行 + 各小节
         ("precedence", Value::Array(precedence_values)),
         ("regex_tokens", Value::Array(regex_values)),
-        ("class_name", Value::str(crate::code_gen_python::class_name(request))),
         ("loc_api", Value::str(loc_api_name)),
         ("loc_file", Value::str(api_file_name.clone())),
         ("has_commits", Value::bool(has_commits)),
@@ -1337,8 +1190,6 @@ fn generator_result_md(
         ("is_ll1", Value::bool(is_ll1)),
         ("caps_present", Value::bool(caps_present)),
         ("caps_const", Value::bool(caps_const)),
-        ("python", Value::bool(python)),
-        ("cpp17", Value::bool(cpp17)),
         ("stack_name", Value::str(stack_name)),
         ("stack_value", Value::str(stack_value)),
         ("stack_source", Value::str(stack_source)),
@@ -1353,7 +1204,7 @@ fn generator_result_md(
         ("main_count", Value::int(main_count as i64)),
         ("parser_name", Value::str(user_parser_name)),
         ("main_name", Value::str(main_file_name)),
-        ("namespace_name", Value::str(user_namespace)),
+        ("namespace_name", Value::str(&request.cpp_namespace)),
         ("is_ielr", Value::bool(is_ielr)),
         ("lalr_state_count", Value::int(i64::from(analysis.ielr_lalr_state_count))),
         ("ielr_state_count", Value::int(analysis.state_count() as i64)),
@@ -1400,8 +1251,8 @@ fn generator_result_md(
     };
     // RESULT.md 里的文件名（产物清单来自 displayFiles，正文里的说明也一起对齐）
     // 前缀由 rename_product_files 自己加下划线（`myapp` -> `myapp_parser.hpp`）
-    let prefix = if cpp17 { request.cpp_namespace.clone() } else { String::new() };
-    rename_product_files(&text, &prefix, cpp17)
+    // C99 产物文件名不带 %prefix 前缀（%prefix 只改公开符号名）。
+    rename_product_files(&text, "")
 }
 
 /// 校验 `%main` 段数并生成插好 #line 的正文。
@@ -1430,7 +1281,6 @@ fn build_main_body(
     }
     let mut out = main_blocks.first().cloned().unwrap_or_default();
     if !line_directives {
-        // Python 产物没有 #line 概念，%main 正文原样贴
         return Ok(out);
     }
     let main_line = match request.lines.as_ref() {
@@ -1456,13 +1306,9 @@ fn build_main_body(
 }
 
 /// 把 `%epilogue` 正文追加到产物源码末尾（同时补 #line）。
-///
-/// C++17 下先补一行 `using namespace <命名空间>;`：`%epilogue` 里的代码常常是
-/// 照 C 产物写的（`Parser_RunText` 这类名字），这样能直接用。
 fn append_epilogue(
     request: &ProjectRequest,
     out_name: &str,
-    outside_namespace: bool,
     content: &mut String,
 ) {
     let Some(epilogue) = request.epilogue else {
@@ -1475,12 +1321,6 @@ fn append_epilogue(
         content.push('\n');
     }
     content.push('\n');
-    if outside_namespace {
-        content.push_str(&format!(
-            "using namespace {};\n\n",
-            crate::code_gen_cpp17::namespace_name(request)
-        ));
-    }
     // %epilogue 前后的 #line（行号先留占位符，下面统一回填）
     let epilogue_line = request
         .lines
@@ -1555,7 +1395,6 @@ fn generate_report_project(request: &ProjectRequest, mode: &str) -> Vec<(String,
     result.push_str("```sh\n");
     result.push_str("HareParse grammar.gram --out-dir out --lang c\n");
     result.push_str("HareParse grammar.gram --out-dir out --lang cpp\n");
-    result.push_str("HareParse grammar.gram --out-dir out --lang python\n");
     result.push_str("HareParse grammar.gram --out-dir out --lang rust\n");
     result.push_str("```\n");
     vec![
@@ -1896,7 +1735,7 @@ fn generate_lex_rust_project(
     out: &mut Vec<(String, String)>,
 ) -> Result<(), Error> {
     let terminals = lex_terminals(request);
-    let mut parser_text = crate::code_gen_rust::lexer_rs(request, &terminals);
+    let mut parser_text = crate::code_gen_rust::lexer_rs(request, &terminals)?;
     let token_text = crate::code_gen_rust::token_rs(request, &terminals);
     let main_body = handwritten_main(request, "src/main.rs", "main.rs", crate::code_gen_rust::with_line_markers)?;
     let mut main_text = crate::code_gen_rust::lexer_main_rs(request, &main_body);
@@ -1943,107 +1782,6 @@ fn generate_lex_rust_project(
 }
 
 
-fn generate_python_project(
-    request: &ProjectRequest,
-    mode: &str,
-    copies: &[CopyEntry],
-    analysis: &AnalysisResult,
-) -> Result<Vec<(String, String)>, Error> {
-    let parser_file = crate::code_gen_python::parser_file_name();
-    let main_file = crate::code_gen_python::main_file_name();
-    let mut parser_text = crate::code_gen_python::parser_py(request, mode, analysis)?;
-    let mut main_body = build_main_body(request, main_file, false)?;
-    // Python 没有 #line：%main 正文前贴一行注释，标明它来自 .gram 的哪一行。
-    // 正文从 %main 标记行的**下一行**开始，所以指向 +1。
-    let main_line = request
-        .lines
-        .as_ref()
-        .and_then(|lines| lines.main_lines.first().copied())
-        .unwrap_or(0);
-    if !main_body.is_empty() && main_line != 0 {
-        main_body = format!(
-            "{}{}",
-            crate::code_gen_python::grammar_line_marker(main_line + 1),
-            main_body
-        );
-    }
-    let main_text = crate::code_gen_python::main_py(request, mode, &main_body);
-    if let Some(epilogue) = request.epilogue {
-        if request.has_epilogue {
-            // %epilogue 在 Python 下同样按缩进规则归一化：正文常常跟着文法缩进写，
-            // 直接贴进模块顶层会是 IndentationError。
-            let epilogue = crate::code_gen_python::normalize_user_code(epilogue);
-            if !epilogue.is_empty() {
-                if !parser_text.ends_with('\n') {
-                    parser_text.push('\n');
-                }
-                parser_text.push_str("\n# ---------- %epilogue（用户正文）----------\n\n");
-                // 同 %main：Python 没有 #line，用一行注释标出 %epilogue 在 .gram
-                // 里的位置（正文从 %epilogue 的下一行开始，所以指向 +1）
-                let epilogue_line = request
-                    .lines
-                    .as_ref()
-                    .map(|lines| lines.epilogue_line)
-                    .unwrap_or(0);
-                if epilogue_line != 0 {
-                    parser_text.push_str(&crate::code_gen_python::grammar_line_marker(
-                        epilogue_line + 1,
-                    ));
-                }
-                parser_text.push_str(&epilogue);
-            }
-        }
-    }
-
-    // Mermaid 状态机图示（与目标语言无关）
-    let empty_token_defs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let empty_lex = LexSpec::default();
-    let mermaid_files = crate::mermaid::Mermaid::project_files(
-        analysis,
-        request.lex_spec.unwrap_or(&empty_lex),
-        request.token_defs.unwrap_or(&empty_token_defs),
-        request.mermaid,
-    )?;
-
-    let grammar_path = grammar_path_of(request);
-    let parser_text = replace_all(
-        &parser_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let main_text = replace_all(
-        &main_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-
-    let mut base_files: Vec<String> = vec![parser_file.to_string(), main_file.to_string()];
-    for (name, _) in &mermaid_files {
-        base_files.push(name.clone());
-    }
-    for entry in copies {
-        base_files.push(entry.name.clone());
-    }
-    base_files.push("RESULT.md".to_string());
-    let result_md = generator_result_md(request, mode, analysis, &base_files);
-
-    let mut out: Vec<(String, String)> = vec![
-        (parser_file.to_string(), parser_text),
-        (main_file.to_string(), main_text),
-    ];
-    for (name, content) in &mermaid_files {
-        out.push((name.clone(), content.clone()));
-    }
-    for entry in copies {
-        out.push((
-            entry.name.clone(),
-            String::from_utf8_lossy(&entry.content).into_owned(),
-        ));
-    }
-    out.push(("RESULT.md".to_string(), result_md));
-    Ok(out)
-}
-
 /// `%union` 正文前后的 `#line`（与 C++ 版的 unionBodyWithLines 同构）。
 fn union_body_with_lines(request: &ProjectRequest<'_>, union_body: &str) -> String {
     let Some(lines) = request.lines.as_ref() else {
@@ -2066,147 +1804,9 @@ fn union_body_with_lines(request: &ProjectRequest<'_>, union_body: &str) -> Stri
     text.push_str(&format!(
         "#line {} \"{}\"\n",
         crate::code_gen::LINE_BACK_PLACEHOLDER,
-        crate::code_gen_cpp17::user_header_name(request)
+        "parser_user.h"
     ));
     text
-}
-
-/// 生成 C++17 产物工程（parser.hpp / parser.cpp / main.cpp）。
-fn generate_cpp17_project(
-    request: &ProjectRequest,
-    mode: &str,
-    copies: &[CopyEntry],
-    analysis: &AnalysisResult,
-    user_code_with_lines: &str,
-    union_body: &str,
-) -> Result<Vec<(String, String)>, Error> {
-    use crate::code_gen_cpp17 as cpp;
-    let hpp_name = cpp::hpp_name(request);
-    let source_name = cpp::parser_source_name(request);
-    let main_name = cpp::main_source_name(request);
-    let user_header_name = cpp::user_header_name(request);
-    let user_header = cpp::user_header(request, user_code_with_lines);
-
-    let main_body = build_main_body(request, &main_name, true)?;
-    let hpp = cpp::parser_hpp(request, mode, analysis, union_body)?;
-    let parser_source = cpp::parser_cpp(request, mode, analysis)?;
-    let hpp = apply_naming_style(&hpp, request, true, "Parser");
-    let mut parser_source = apply_naming_style(&parser_source, request, true, "Parser");
-    // %epilogue 追加在 parser.cpp 末尾：在命名空间外面，前面补 using
-    append_epilogue(request, &source_name, true, &mut parser_source);
-    let mut main_source = cpp::main_cpp(request, mode, &main_body);
-    if main_body.is_empty() {
-        main_source = apply_naming_style(&main_source, request, true, "Parser");
-    }
-
-    let mut copy_sources = copy_names_with_suffix(copies, ".c");
-    copy_sources.extend(copy_names_with_suffix(copies, ".cpp"));
-    let mut copy_headers = copy_names_with_suffix(copies, ".h");
-    copy_headers.extend(copy_names_with_suffix(copies, ".hpp"));
-
-    // 产物清单用「不带前缀」的名字：RESULT.md 正文与清单里的文件名统一由
-    // rename_product_files 按 %namespace 前缀改写
-    let mut base_files: Vec<String> =
-        vec!["parser.hpp".to_string(), "parser.cpp".to_string(), "main.cpp".to_string()];
-    if user_header.is_some() {
-        base_files.push("parser_user.h".to_string());
-    }
-    base_files.push("Makefile".to_string());
-    base_files.push("CMakeLists.txt".to_string());
-    base_files.push("RESULT.md".to_string());
-    let mut files: Vec<String> = vec![hpp_name.clone(), source_name.clone(), main_name.clone()];
-    if user_header.is_some() {
-        files.push(user_header_name.clone());
-    }
-    files.push("Makefile".to_string());
-    files.push("CMakeLists.txt".to_string());
-    files.push("RESULT.md".to_string());
-
-    // Mermaid 状态机图示（与目标语言无关）
-    let empty_token_defs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let empty_lex = LexSpec::default();
-    let mermaid_files = crate::mermaid::Mermaid::project_files(
-        analysis,
-        request.lex_spec.unwrap_or(&empty_lex),
-        request.token_defs.unwrap_or(&empty_token_defs),
-        request.mermaid,
-    )?;
-    for (name, _) in &mermaid_files {
-        files.push(name.clone());
-        base_files.push(name.clone());
-    }
-    for entry in copies {
-        files.push(entry.name.clone());
-        base_files.push(entry.name.clone());
-    }
-
-    let grammar_path = request
-        .lines
-        .as_ref()
-        .map(|lines| lines.grammar_path.clone())
-        .unwrap_or_default();
-    let mut project: Vec<(String, String)> = Vec::new();
-    let mut push = |name: String, content: String| project.push((name, content));
-    push(
-        hpp_name.clone(),
-        crate::code_gen::resolve_line_directives(&hpp, &grammar_path, &hpp_name),
-    );
-    push(
-        source_name.clone(),
-        crate::code_gen::resolve_line_directives(&parser_source, &grammar_path, &source_name),
-    );
-    push(
-        main_name.clone(),
-        crate::code_gen::resolve_line_directives(&main_source, &grammar_path, &main_name),
-    );
-    let mode_label = mode_label_text(mode);
-    push(
-        "Makefile".to_string(),
-        generator_makefile_cpp17(
-            user_header.is_some(),
-            &copy_sources,
-            &copy_headers,
-            &request.cpp_namespace,
-            &mode_label,
-        ),
-    );
-    push(
-        "CMakeLists.txt".to_string(),
-        generator_cmake_cpp17(&copy_sources, &request.cpp_namespace, &mode_label),
-    );
-    for (name, content) in &mermaid_files {
-        push(name.clone(), content.clone());
-    }
-    push(
-        "RESULT.md".to_string(),
-        generator_result_md(request, mode, analysis, &base_files),
-    );
-    if let Some(header) = user_header {
-        // parser_user.h 原样保留，不做空行压缩 / 占位符替换
-        push(
-            user_header_name.clone(),
-            crate::code_gen::resolve_line_directives(&header, &grammar_path, &user_header_name),
-        );
-    }
-
-    let mut out: Vec<(String, String)> = Vec::new();
-    for name in &files {
-        if let Some((_, text)) = project.iter().find(|(key, _)| key == name) {
-            if !out.iter().any(|(key, _)| key == name) {
-                out.push((name.clone(), text.clone()));
-            }
-        }
-    }
-    // %copy 的内容原样写入，不做空行压缩
-    for entry in copies {
-        if !out.iter().any(|(key, _)| key == &entry.name) {
-            out.push((
-                entry.name.clone(),
-                String::from_utf8_lossy(&entry.content).into_owned(),
-            ));
-        }
-    }
-    Ok(out)
 }
 
 /// 词法模式产物的 Makefile（C）。
@@ -2230,39 +1830,8 @@ fn generator_cmake_lex(copy_sources: &[String]) -> String {
     render("CMakeLists_lex.txt", vec![("copy_sources", strings(copy_sources))])
 }
 
-/// 词法模式产物的 C++17 Makefile（产物名带 `%namespace` 前缀）。
-fn generator_makefile_lex_cpp17(
-    user_header: bool,
-    copy_sources: &[String],
-    copy_headers: &[String],
-    prefix: &str,
-) -> String {
-    let text = render(
-        "Makefile_lex_cpp17",
-        vec![
-            ("user_header", Value::bool(user_header)),
-            ("lib_srcs", strings(copy_sources)),
-            ("hdr_srcs", strings(copy_headers)),
-        ],
-    );
-    rename_product_files(&text, prefix, true)
-}
-
-/// 词法模式产物的 C++17 CMakeLists.txt（产物名带 `%namespace` 前缀）。
-fn generator_cmake_lex_cpp17(copy_sources: &[String], prefix: &str) -> String {
-    let text = render(
-        "CMakeLists_lex_cpp17.txt",
-        vec![("copy_sources", strings(copy_sources))],
-    );
-    rename_product_files(&text, prefix, true)
-}
-
 /// 词法模式产物的 RESULT.md：产物清单 + Token 表 + 编译运行说明。
-fn generator_lex_result_md(
-    request: &ProjectRequest,
-    product_files: &[String],
-    lang: &str,
-) -> String {
+fn generator_lex_result_md(request: &ProjectRequest, product_files: &[String]) -> String {
     let terminals = lex_terminals(request);
     let sample = example_input(request);
     let sample_shell = shell_quote(&sample);
@@ -2279,15 +1848,9 @@ fn generator_lex_result_md(
     text.push('\n');
     text.push_str(&token_table_md(request, &terminals));
     text.push_str("## 编译与运行\n\n");
-    if lang == "python" {
-        text.push_str(&format!(
-            "```sh\nprintf '%s\\n' {sample_shell} | python3 main.py\n```\n\n"
-        ));
-    } else {
-        text.push_str(&format!(
+    text.push_str(&format!(
             "```sh\nmake\nprintf '%s\\n' {sample_shell} | ./lexer_demo\n```\n\n"
         ));
-    }
     text.push_str(
         "输出一行一个 Token：`<类型>  \"<词素>\"  <行>:<列>`，最后一行是总数；\n",
     );
@@ -2295,37 +1858,14 @@ fn generator_lex_result_md(
         "认不出来的字符 / 字符串没有闭合会打印一行错误说明并以退出码 1 结束。\n\n",
     );
     text.push_str("## 当库用\n\n");
-    if lang == "python" {
-        text.push_str("```python\nimport parser\n\n");
-        text.push_str(&format!(
-            "lexer = parser.{}()\n",
-            crate::code_gen_python::class_name(request)
-        ));
-        text.push_str(&format!("status, tokens = lexer.tokenize({sample_code})\n"));
-        text.push_str("for token in tokens:\n");
-        text.push_str("    print(parser.token_name(token.type), token.text)\n");
-        text.push_str("```\n");
-    } else if lang == "cpp17" {
-        text.push_str("```cpp\n#include \"lexer.hpp\"\n\n");
-        text.push_str("std::vector<Token> tokens;\n");
-        text.push_str("Engine engine;\n");
-        text.push_str(&format!(
-            "if (engine.tokenize({sample_code}, &tokens) == Status::Ok) {{\n"
-        ));
-        text.push_str("    for (const Token &token : tokens) {\n");
-        text.push_str("        std::cout << tokenName(token.type) << ' '\n");
-        text.push_str("                  << tokenText(token) << '\\n';\n");
-        text.push_str("    }\n}\n```\n");
-    } else {
-        text.push_str("```c\n#include \"lexer.h\"\n\n");
-        text.push_str("ParserLexer_T lexer;\n");
-        text.push_str("ParserToken_T token;\n");
-        text.push_str(&format!("Parser_LexInit(&lexer, {sample_code});\n"));
-        text.push_str("while (Parser_NextToken(&lexer, &token) == PARSER_OK) {\n");
-        text.push_str("    if (token.type == TOKEN_END) { break; }\n");
-        text.push_str("    printf(\"%s\\n\", Parser_TokenName(token.type));\n");
-        text.push_str("}\n```\n");
-    }
+    text.push_str("```c\n#include \"lexer.h\"\n\n");
+    text.push_str("ParserLexer_T lexer;\n");
+    text.push_str("ParserToken_T token;\n");
+    text.push_str(&format!("Parser_LexInit(&lexer, {sample_code});\n"));
+    text.push_str("while (Parser_NextToken(&lexer, &token) == PARSER_OK) {\n");
+    text.push_str("    if (token.type == TOKEN_END) { break; }\n");
+    text.push_str("    printf(\"%s\\n\", Parser_TokenName(token.type));\n");
+    text.push_str("}\n```\n");
     text
 }
 
@@ -2528,7 +2068,7 @@ fn generate_lex_project(
     project.insert("CMakeLists.txt".to_string(), generator_cmake_lex(&copy_sources));
     project.insert(
         "RESULT.md".to_string(),
-        generator_lex_result_md(request, &files, "c"),
+        generator_lex_result_md(request, &files),
     );
     if let Some(header) = &user_header {
         project.insert("parser_user.h".to_string(), header.clone());
@@ -2549,7 +2089,7 @@ fn generate_lex_project(
             text = apply_naming_style(&text, request, false, "Parser");
         }
         if name == "lexer.c" {
-            append_epilogue(request, "lexer.c", false, &mut text);
+            append_epilogue(request, "lexer.c", &mut text);
         }
         let grammar_path = request
             .lines
@@ -2568,197 +2108,6 @@ fn generate_lex_project(
             String::from_utf8_lossy(&entry.content).into_owned(),
         ));
     }
-    Ok(out)
-}
-
-/// 生成词法模式（`%mode lex`）的 Python 产物。
-fn generate_lex_python_project(
-    request: &ProjectRequest,
-    copies: &[CopyEntry],
-) -> Result<Vec<(String, String)>, Error> {
-    let terminals = lex_terminals(request);
-    let mut parser_text = crate::code_gen_python::lexer_py(request, &terminals)?;
-    let mut main_body = build_main_body(request, "main.py", false)?;
-    // Python 没有 #line：%main 正文前贴一行注释，标出它来自 .gram 的哪一行
-    let main_line = request
-        .lines
-        .as_ref()
-        .and_then(|lines| lines.main_lines.first().copied())
-        .unwrap_or(0);
-    if !main_body.is_empty() && main_line != 0 {
-        main_body = format!(
-            "{}{}",
-            crate::code_gen_python::grammar_line_marker(main_line + 1),
-            main_body
-        );
-    }
-    let main_text = crate::code_gen_python::lexer_main_py(request, &main_body);
-    if request.has_epilogue {
-        if let Some(epilogue) = request.epilogue {
-            // %epilogue 在 Python 下按缩进规则归一化后再贴到模块末尾
-            let epilogue = crate::code_gen_python::normalize_user_code(epilogue);
-            if !epilogue.is_empty() {
-                if !parser_text.ends_with('\n') {
-                    parser_text.push('\n');
-                }
-                parser_text.push_str("\n# ---------- %epilogue（用户正文）----------\n\n");
-                let epilogue_line = request
-                    .lines
-                    .as_ref()
-                    .map(|lines| lines.epilogue_line)
-                    .unwrap_or(0);
-                if epilogue_line != 0 {
-                    parser_text.push_str(&crate::code_gen_python::grammar_line_marker(
-                        epilogue_line + 1,
-                    ));
-                }
-                parser_text.push_str(&epilogue);
-            }
-        }
-    }
-    let grammar_path = grammar_path_of(request);
-    let parser_text = replace_all(
-        &parser_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let main_text = replace_all(
-        &main_text,
-        crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-        &grammar_path,
-    );
-    let mut files: Vec<String> = vec!["parser.py".to_string(), "main.py".to_string()];
-    for entry in copies {
-        files.push(entry.name.clone());
-    }
-    files.push("RESULT.md".to_string());
-    let result_md = generator_lex_result_md(request, &files, "python");
-    let mut out: Vec<(String, String)> =
-        vec![("parser.py".to_string(), parser_text), ("main.py".to_string(), main_text)];
-    for entry in copies {
-        out.push((
-            entry.name.clone(),
-            String::from_utf8_lossy(&entry.content).into_owned(),
-        ));
-    }
-    out.push(("RESULT.md".to_string(), result_md));
-    Ok(out)
-}
-
-/// 生成词法模式（`%mode lex`）的 C++17 产物。
-fn generate_lex_cpp17_project(
-    request: &ProjectRequest,
-    copies: &[CopyEntry],
-) -> Result<Vec<(String, String)>, Error> {
-    use crate::code_gen_cpp17 as cpp;
-    // %code ... %endcode / %union 的 #line：与解析产物同一套
-    let mut user_code_with_lines = request.user_code.clone();
-    if let Some(lines) = request.lines.as_ref() {
-        if !lines.user_blocks.is_empty()
-            && lines.user_blocks.len() == lines.user_block_lines.len()
-        {
-            user_code_with_lines.clear();
-            for (index, block) in lines.user_blocks.iter().enumerate() {
-                let line = lines.user_block_lines[index];
-                if line == 0 {
-                    user_code_with_lines.push_str(block);
-                    continue;
-                }
-                user_code_with_lines.push_str(&format!(
-                    "#line {} \"{}\"\n{}",
-                    line,
-                    crate::code_gen::GRAMMAR_FILE_PLACEHOLDER,
-                    block
-                ));
-                if !user_code_with_lines.ends_with('\n') {
-                    user_code_with_lines.push('\n');
-                }
-                user_code_with_lines.push_str(&format!(
-                    "#line {} \"{}\"\n",
-                    crate::code_gen::LINE_BACK_PLACEHOLDER,
-                    cpp::user_header_name(request)
-                ));
-            }
-        }
-    }
-    let union_body = request.union_body.unwrap_or("");
-    let union_body_with_lines = union_body_with_lines(request, union_body);
-    let terminals = lex_terminals(request);
-    let hpp_name = cpp::lexer_hpp_name(request);
-    let source_name = cpp::lexer_source_name(request);
-    let main_name = cpp::main_source_name(request);
-    let hpp_text = cpp::lexer_hpp(request, &terminals, &union_body_with_lines)?;
-    let cpp_text = cpp::lexer_cpp(request, &terminals, &union_body_with_lines)?;
-    let main_body = build_main_body(request, &main_name, true)?;
-    let main_text = cpp::lexer_main_cpp(request, &main_body);
-    let hpp_text = apply_naming_style(&hpp_text, request, true, "Parser");
-    let mut cpp_text = apply_naming_style(&cpp_text, request, true, "Parser");
-    let mut main_text = main_text;
-    if main_body.is_empty() {
-        main_text = apply_naming_style(&main_text, request, true, "Parser");
-    }
-    append_epilogue(request, &source_name, true, &mut cpp_text);
-    let user_header = cpp::user_header(request, &user_code_with_lines);
-    let copy_sources = copy_names_with_suffix(copies, ".c");
-    let copy_headers = copy_names_with_suffix(copies, ".h");
-    let mut files: Vec<String> = vec![hpp_name.clone(), source_name.clone(), main_name.clone()];
-    if user_header.is_some() {
-        files.push(cpp::user_header_name(request));
-    }
-    files.push("Makefile".to_string());
-    files.push("CMakeLists.txt".to_string());
-    files.push("RESULT.md".to_string());
-    for entry in copies {
-        files.push(entry.name.clone());
-    }
-    let grammar_path = request
-        .lines
-        .as_ref()
-        .map(|lines| lines.grammar_path.clone())
-        .unwrap_or_default();
-    let mut project: Vec<(String, String)> = Vec::new();
-    project.push((
-        hpp_name.clone(),
-        crate::code_gen::resolve_line_directives(&hpp_text, &grammar_path, &hpp_name),
-    ));
-    project.push((
-        source_name.clone(),
-        crate::code_gen::resolve_line_directives(&cpp_text, &grammar_path, &source_name),
-    ));
-    project.push((
-        main_name.clone(),
-        crate::code_gen::resolve_line_directives(&main_text, &grammar_path, &main_name),
-    ));
-    if let Some(header) = &user_header {
-        let user_header_name = cpp::user_header_name(request);
-        project.push((
-            user_header_name.clone(),
-            crate::code_gen::resolve_line_directives(header, &grammar_path, &user_header_name),
-        ));
-    }
-    project.push((
-        "Makefile".to_string(),
-        generator_makefile_lex_cpp17(
-            user_header.is_some(),
-            &copy_sources,
-            &copy_headers,
-            &request.cpp_namespace,
-        ),
-    ));
-    project.push((
-        "CMakeLists.txt".to_string(),
-        generator_cmake_lex_cpp17(&copy_sources, &request.cpp_namespace),
-    ));
-    let result_md = generator_lex_result_md(request, &files, "cpp17");
-    let mut out: Vec<(String, String)> = Vec::new();
-    for name in &files {
-        if let Some((_, text)) = project.iter().find(|(key, _)| key == name) {
-            if !out.iter().any(|(key, _)| key == name) {
-                out.push((name.clone(), text.clone()));
-            }
-        }
-    }
-    out.push(("RESULT.md".to_string(), result_md));
     Ok(out)
 }
 
@@ -2795,7 +2144,7 @@ fn generate_custom_project(
     };
     // DD（递归下降）也是「运行时特性」：产物里要有「每个非终结符一个解析函数
     // + 保存 / 恢复词法位置的原语」这一整套回溯运行时。
-    let dd_langs = ["c", "cpp17", "python", "rust"];
+    let dd_langs = ["c", "rust"];
     if is_dd_mode(mode) && !dd_langs.contains(&request.lang.as_str()) {
         return Err(Error::new(
             format!(
@@ -2890,12 +2239,8 @@ fn generate_custom_project(
     );
     let empty_token_defs: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let token_defs = request.token_defs.unwrap_or(&empty_token_defs);
-    // 目标语言在入口处分岔：C++17 / Python 等都有独立的后端与模板
+    // 目标语言在入口处分岔：C++17 / Rust 有独立的后端与模板
     match request.lang.as_str() {
-        "python" => {
-            *out = generate_python_project(request, mode, copies, analysis)?;
-            return Ok(());
-        }
         "rust" => {
             *out = Vec::new();
             let mut files = Vec::new();
@@ -2904,17 +2249,7 @@ fn generate_custom_project(
             return Ok(());
         }
         "c" => {}
-        _ => {
-            *out = generate_cpp17_project(
-                request,
-                mode,
-                copies,
-                analysis,
-                &user_code_with_lines,
-                &union_body_with_lines,
-            )?;
-            return Ok(());
-        }
+        _ => return Err(Error::new(format!("未知的目标语言：{}", request.lang), 0)),
     }
     // 以下两步只服务 C99 产物
     let (lex_decls, lex_tables) = crate::code_gen_c99::lex_dfa(
@@ -3079,7 +2414,7 @@ fn generate_custom_project(
         let mut content = crate::utils::collapse_blank_lines(&text);
         // %epilogue：贴到 parser.c 最后（定义留在全局作用域）
         if name == "parser.c" && !request.snake_case {
-            append_epilogue(request, "parser.c", false, &mut content);
+            append_epilogue(request, "parser.c", &mut content);
         }
         content = apply_c_prefix(&content, request);
         if name == "parser.c"
@@ -3092,7 +2427,7 @@ fn generate_custom_project(
             content = apply_naming_style(&content, request, false, &naming_prefix);
         }
         if name == "parser.c" && request.snake_case {
-            append_epilogue(request, "parser.c", false, &mut content);
+            append_epilogue(request, "parser.c", &mut content);
         }
         // #line 占位符落地：.gram 路径换真实路径，恢复行换最终行号与产物名
         let content = crate::code_gen::resolve_line_directives(&content, &grammar_path, name);
@@ -3380,7 +2715,7 @@ fn remove_managed_files(
 ///
 /// `--no-build-files` 时这些文件不该由生成器写出，也不该被当作过期产物删掉——
 /// 用户可能已经手写了同名文件。只看路径的 basename，覆盖 C / C++ / Rust 的
-/// 构建工程文件（Python 产物没有独立构建文件）。
+/// 构建工程文件。
 pub fn is_build_file_name(relative: &str) -> bool {
     let name = relative.rsplit(['/', '\\']).next().unwrap_or(relative);
     matches!(
@@ -3414,10 +2749,10 @@ fn generate_parser_project_impl(
         ));
     }
     // GLR 家族只在带相应运行时的后端生成；C99 暂不支持。
-    if is_glr_mode(&mode) && !matches!(request.lang.as_str(), "cpp17" | "python" | "rust") {
+    if is_glr_mode(&mode) && request.lang != "rust" {
         return Err(Error::new(
             format!(
-                "{} 只支持 --lang cpp17 / python / rust，当前目标语言是 {}",
+                "{} 只支持 --lang rust，当前目标语言是 {}",
                 mode_label_text(&mode),
                 request.lang
             ),
@@ -3483,12 +2818,8 @@ fn generate_parser_project_impl(
     // 词法模式：产物里只有词法器与「看成什么 Token」的 CLI，没有解析器。
     if is_lex_mode(&mode) {
         let mut entries: Vec<(String, String)> = Vec::new();
-        if request.lang == "python" {
-            entries = generate_lex_python_project(request, &copies)?;
-        } else if request.lang == "rust" {
+        if request.lang == "rust" {
             generate_lex_rust_project(request, &copies, &mut entries)?;
-        } else if request.lang != "c" {
-            entries = generate_lex_cpp17_project(request, &copies)?;
         } else {
             entries = generate_lex_project(request, &copies)?;
         }
@@ -3517,11 +2848,8 @@ pub fn generate_parser_project(
     crate::regex_compatibility::validate(&report, request.strict_regex)?;
     generate_parser_project_impl(request, out)?;
     // 下划线风格是「整份产物统一改写」，RESULT.md 里提到的产物名也要跟着改
-    if request.snake_case &&
-        (request.lang == "c" || request.lang == "cpp17" || request.lang.is_empty())
-    {
-        let cpp = request.lang != "c";
-        let prefix = if !cpp && !is_lex_mode(&request.mode) && !request.c_prefix.is_empty() {
+    if request.snake_case && (request.lang == "c" || request.lang.is_empty()) {
+        let prefix = if !is_lex_mode(&request.mode) && !request.c_prefix.is_empty() {
             request.c_prefix.as_str()
         } else {
             "Parser"
@@ -3529,7 +2857,7 @@ pub fn generate_parser_project(
         let text = out.get("RESULT.md").cloned().unwrap_or_default();
         out.insert(
             "RESULT.md".to_string(),
-            apply_naming_style(&text, request, cpp, prefix),
+            apply_naming_style(&text, request, false, prefix),
         );
     }
     out.entry("RESULT.md".to_string())

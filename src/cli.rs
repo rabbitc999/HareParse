@@ -48,14 +48,12 @@ struct CommandLine {
     mode: Option<String>,
     /// 命令行目标语言
     lang: Option<String>,
-    /// 命令行命名空间（`--namespace`）
+    /// 命令行 C++17 命名空间（已废弃，仍接受以便旧脚本不报错）
     cpp_namespace: Option<String>,
     /// 命令行 C 符号前缀（`--prefix`）
     c_prefix: Option<String>,
     /// 命令行统一词法引擎（`--lexer`）
     lexer: Option<String>,
-    /// 命令行解析器类名（`--class`）
-    python_class: Option<String>,
     /// 教学模式（`--teach` / `--no-teach`）
     teach: Option<bool>,
     /// 状态机图示（`--mermaid` / `--no-mermaid`）
@@ -109,7 +107,6 @@ impl Default for CommandLine {
             cpp_namespace: None,
             c_prefix: None,
             lexer: None,
-            python_class: None,
             teach: None,
             mermaid: None,
             build_files: None,
@@ -352,10 +349,10 @@ fn parse_arguments(arguments: &[String]) -> Option<CommandLine> {
             parsed.snake_case = Some(value == "snake_case");
         } else if arg == "--lexer" || arg.starts_with("--lexer=") {
             let value = take_value(&arg, arguments, &mut index);
-            if value != "std" && value != "dfa" && value != "vm" {
+            if value != "dfa" {
                 write_stderr(&format!(
                     "{}{}{}",
-                    i18n::text("错误：--lexer 只接受 std、dfa 或 vm，实际得到 '"),
+                    i18n::text("错误：--lexer 只接受 dfa，实际得到 '"),
                     value,
                     "'\n"
                 ));
@@ -377,22 +374,6 @@ fn parse_arguments(arguments: &[String]) -> Option<CommandLine> {
                 return None;
             }
             parsed.c_prefix = Some(name);
-        } else if arg.starts_with("--class") {
-            let name = take_value(&arg, arguments, &mut index);
-            // 空串 = 用缺省类名 Parser
-            if !name.is_empty() && !crate::grammar_parser::is_valid_python_class_name(&name) {
-                write_stderr(&format!(
-                    "{}{}{}",
-                    i18n::text(
-                        "错误：--class 的名字必须是标识符（[A-Za-z_][A-Za-z0-9_]*）\
-                         且不能是 Python 关键字，实际得到 '"
-                    ),
-                    name,
-                    "'\n"
-                ));
-                return None;
-            }
-            parsed.python_class = Some(name);
         } else if arg.starts_with("--define") {
             let text = take_value(&arg, arguments, &mut index);
             match Preprocessor::parse_define_argument(&text) {
@@ -781,7 +762,6 @@ pub fn run() -> i32 {
     // 编辑器解析预览只需要词法结果和具体语法树。
     if options.syntax_only {
         config.tree = true;
-        config.cpp_only = false;
         config.user_code.clear();
         config.user_blocks.clear();
         config.user_block_lines.clear();
@@ -984,28 +964,21 @@ pub fn run() -> i32 {
         print_error(&failure);
         return 1;
     }
-    // 目标语言策略同样命令行优先：--lang 覆盖 %lang，缺省 cpp17
+    // 目标语言策略同样命令行优先：--lang 覆盖 %lang，缺省 rust
     let mut lang = if config.lang.is_empty() {
-        "cpp17".to_string()
+        "rust".to_string()
     } else {
         config.lang.clone()
     };
     if let Some(requested) = options.lang.as_ref() {
         lang = requested.clone();
     }
-    // `cpp` 是 `cpp17` 的简写，文法与命令行写法都归一到 cpp17。
-    if lang == "cpp" {
-        lang = "cpp17".to_string();
-    }
-    if !matches!(
-        lang.as_str(),
-        "c" | "cpp17" | "python" | "rust" | "report"
-    ) {
+    if !matches!(lang.as_str(), "c" | "rust" | "report") {
         write_stderr(&format!(
             "{}{}{}",
             i18n::text("错误：未知的目标语言 "),
             lang,
-            i18n::text("（只支持 c / cpp17 / cpp / python / rust / report）\n")
+            i18n::text("（只支持 c / rust / report）\n")
         ));
         return 2;
     }
@@ -1013,8 +986,7 @@ pub fn run() -> i32 {
     let report_target = lang == "report";
     // C 与显式 vm 必须能编译共享正则；原生路径保留诊断提醒
     if !config.regex_diagnostics.is_empty() {
-        let lexer = options.lexer.clone().unwrap_or_else(|| config.lexer.clone());
-        if !options.check && (lang == "c" || (lang == "cpp17" && lexer == "vm")) {
+        if !options.check && lang == "c" {
             print_error(&config.regex_diagnostics[0]);
             return 1;
         }
@@ -1038,112 +1010,12 @@ pub fn run() -> i32 {
             ));
             text.push_str(&lang);
             text.push_str(i18n::text(
-                " 的产物把正则原样交给该语言自带的正则库（C++ 的 std::regex / Python 的 \
-                 re / Rust 的 regex），\n      它不认识不等于目标语言不认——若你对该语言的\
-                 正则语法十分了解、确认这条正则没问题，可以忽略本警告。\n",
+                " 的产物把正则交给生成期 DFA 编译器；\n      它不认识不等于目标语言\
+                 不认——若你对该语言的正则语法十分了解、确认这条正则没问题，\
+                 可以忽略本警告。\n",
             ));
             write_stderr(&text);
         }
-    }
-    if config.cpp_only && lang != "cpp17" && !report_target {
-        let failure = Error::new(
-            format!(
-                "{}{}{}",
-                i18n::text(
-                    "这份文法写了 %cpp_only：只能生成 C++17 产物，不能用 --lang "
-                ),
-                lang,
-                i18n::text("；要么换目标语言，要么删掉文法里的 %cpp_only")
-            ),
-            0,
-        );
-        print_error(&failure);
-        return 1;
-    }
-    if config.cpp_only && report_target {
-        write_stderr(i18n::text(
-            "提示：%cpp_only 约束的是代码生成，--lang report 只导出分析报告，已忽略\n",
-        ));
-    }
-    // Python 产物没有 C 系列的语义值模型：这些写法一律直接报错
-    if lang == "python" {
-        let reject = i18n::text("Python 产物不支持 ");
-        if config.value_type.is_some() {
-            print_error(&Error::new(
-                format!(
-                    "{}{}",
-                    reject,
-                    i18n::text(
-                        "%value_type：Python 的语义值是任意对象（词法器直接给出 str / int / \
-                         float），不需要声明类型"
-                    )
-                ),
-                0,
-            ));
-            return 1;
-        }
-        if config.has_union {
-            print_error(&Error::new(
-                format!(
-                    "{}{}",
-                    reject,
-                    i18n::text(
-                        "%union / %token <成员>：Python 的语义值是任意对象，没有联合体成员这一层"
-                    )
-                ),
-                0,
-            ));
-            return 1;
-        }
-    }
-
-    // `%namespace` / `--namespace` 只对 C++17 产物有效
-    let name_space = options
-        .cpp_namespace
-        .clone()
-        .unwrap_or_else(|| config.cpp_namespace.clone());
-    if lang == "c" && !name_space.is_empty() {
-        print_error(&Error::new(
-            format!(
-                "{}{}{}",
-                i18n::text("命名空间（%namespace / --namespace "),
-                name_space,
-                i18n::text(
-                    "）只对 C++17 产物有效：C 产物没有命名空间，文件名也不带前缀；要么去掉 \
-                     --lang c，要么删掉命名空间设置"
-                )
-            ),
-            0,
-        ));
-        return 1;
-    }
-    // `%class` / `--class` 反过来只对 Python 产物有效
-    let python_class = options
-        .python_class
-        .clone()
-        .unwrap_or_else(|| config.python_class.clone());
-    if lang != "python" && !report_target && !python_class.is_empty() {
-        print_error(&Error::new(
-            format!(
-                "{}{}{}",
-                i18n::text("解析器类名（%class / --class "),
-                python_class,
-                i18n::text(
-                    "）只对 Python 产物有效：C / C++17 产物的接口是固定名字，要改命名空间\
-                     请用 %namespace / --namespace"
-                )
-            ),
-            0,
-        ));
-        return 1;
-    }
-    if report_target && !python_class.is_empty() {
-        write_stderr(&format!(
-            "{}{}{}",
-            i18n::text("提示：解析器类名（%class / --class "),
-            python_class,
-            i18n::text("）只对 Python 产物有效，--lang report 下已忽略\n")
-        ));
     }
     // `%package` / `%import` / `%class_body` 是 Rust 专属指令
     {
@@ -1170,12 +1042,12 @@ pub fn run() -> i32 {
                 i18n::text(" 下已忽略\n")
             ));
         }
-        if (package_like || report_target) && !name_space.is_empty() {
+        if (package_like || report_target) && !config.cpp_namespace.is_empty() {
             write_stderr(&format!(
                 "{}{}{}{}{}",
                 i18n::text("提示：命名空间（%namespace / --namespace "),
-                name_space,
-                i18n::text("）只对 C++17 产物有效，"),
+                config.cpp_namespace,
+                i18n::text("）已废弃（原 C++17 产物专用），当前已忽略，"),
                 lang,
                 i18n::text(" 下已忽略（请改用 %package）\n")
             ));
@@ -1185,7 +1057,7 @@ pub fn run() -> i32 {
             print_error(&Error::new(
                 format!(
                     "{}{}{}",
-                    i18n::text("%destructor 只对 C / C++17 产物有效："),
+                    i18n::text("%destructor 只对 C99 产物有效："),
                     lang,
                     i18n::text(
                         " 的语义值按值拷贝、由所有权回收，不需要手工释放（这条边界写在 \
@@ -1198,7 +1070,7 @@ pub fn run() -> i32 {
         }
         if report_target && !config.destructors.is_empty() {
             write_stderr(i18n::text(
-                "提示：%destructor 只对 C / C++17 产物有效，--lang report 下已忽略\n",
+                "提示：%destructor 只对 C99 产物有效，--lang report 下已忽略\n",
             ));
         }
     }
@@ -1481,19 +1353,14 @@ pub fn run() -> i32 {
     request.lookahead_k = lookahead_k;
     request.lang = lang.clone();
     request.example_input = config.example_input.clone();
-    // 命令行 --namespace 覆盖 %namespace；都没有就是空串（退化成现状）
+    request.snake_case = options.snake_case.unwrap_or(config.snake_case);
+    // Rust 词法只保留生成期 DFA；其它写法统一按 dfa 处理。
+    request.lexer = "dfa".to_string();
+    // %namespace / --namespace 原为 C++17 专用，C++17 后端已删除；保留解析以便旧脚本不报错。
     request.cpp_namespace = options
         .cpp_namespace
         .clone()
         .unwrap_or_else(|| config.cpp_namespace.clone());
-    request.snake_case = options.snake_case.unwrap_or(config.snake_case);
-    // --lexer 覆盖 %lexer，只有这一条入口；vm 仅 C++17 支持，Rust / Python 回退 std。
-    let lexer = options.lexer.clone().unwrap_or_else(|| config.lexer.clone());
-    request.lexer = if (lang == "rust" || lang == "python") && lexer == "vm" {
-        "std".to_string()
-    } else {
-        lexer
-    };
     request.c_prefix = options
         .c_prefix
         .clone()
@@ -1507,11 +1374,6 @@ pub fn run() -> i32 {
         ));
         request.c_prefix.clear();
     }
-    // 命令行 --class 覆盖 %class；都没有就是空串（缺省类名 Parser）
-    request.python_class = options
-        .python_class
-        .clone()
-        .unwrap_or_else(|| config.python_class.clone());
     // %package / %import / %class_body：只对 --lang rust 生效
     request.package_name = config.package_name.clone();
     request.imports = Some(&config.imports);

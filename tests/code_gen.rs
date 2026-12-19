@@ -45,7 +45,7 @@ a := a NUM { $$ = $1 + $2; }
 #[test]
 fn action_cases_slr_matches_cpp_product() {
     let analysis = analyze_text_with_mode(G_SLR_ACTIONS, "slr");
-    let output = action_cases(&analysis, "slr", None, false).expect("动作翻译失败");
+    let output = action_cases(&analysis, "slr", None).expect("动作翻译失败");
 
     let expected = "        case 0u:
         {
@@ -115,7 +115,7 @@ fn g2_symbol_member() -> BTreeMap<String, String> {
 fn action_cases_ll_union_matches_cpp_product() {
     let analysis = analyze_text_with_mode(G_LL_UNION, "ll1");
     let member = g2_symbol_member();
-    let output = action_cases(&analysis, "ll1", Some(&member), false).expect("动作翻译失败");
+    let output = action_cases(&analysis, "ll1", Some(&member)).expect("动作翻译失败");
 
     let expected = "        case 0u:
         {
@@ -151,7 +151,7 @@ fn action_cases_error_fills_action_line() {
     // $3 越界（右部只有 1 个符号）
     let text = "%mode slr\n%token NUM \"123\"\n%start s\ns := NUM { $$ = $3; } ;\n";
     let analysis = analyze_text_with_mode(text, "slr");
-    let error = action_cases(&analysis, "slr", None, false).expect_err("动作应当报错");
+    let error = action_cases(&analysis, "slr", None).expect_err("动作应当报错");
     assert_eq!(error.line, 4);
     assert!(error.message.contains("$3"), "错误说明应提到越界的 $n：{}", error.message);
 }
@@ -161,7 +161,7 @@ fn action_cases_error_fills_action_line() {
 fn action_cases_skips_left_empty() {
     let analysis = analyze_text_with_mode(G_LL_UNION, "ll1");
     let member = g2_symbol_member();
-    let output = action_cases(&analysis, "ll1", Some(&member), false).expect("动作翻译失败");
+    let output = action_cases(&analysis, "ll1", Some(&member)).expect("动作翻译失败");
     assert!(!output.contains("case 3u"), "空尾规则不应出现：{}", output);
 }
 

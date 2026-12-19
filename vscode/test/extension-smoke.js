@@ -378,7 +378,7 @@ async function main() {
     api.window.activeTextEditor = {
       document: { languageId: 'hareparse', uri: api.Uri.file(path.join(repoRoot, 'example', 'calculator', 'calc.gram')), isDirty: false },
     };
-    state.selections.push('cpp17');
+    state.selections.push('rust');
     await state.commands.get('hareparse.generate')();
     check('生成菜单列出 Earley / CYK', state.quickPicks.some((items) =>
       ['earley', 'cyk'].every((mode) => items.includes(mode))));

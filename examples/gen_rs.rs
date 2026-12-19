@@ -146,7 +146,7 @@ fn main() {
             }
         }
         terminals.push("END".to_string());
-        let parser = lexer_rs(&mut request, &terminals);
+        let parser = lexer_rs(&mut request, &terminals).expect("词法 parser.rs 生成失败");
         let token = token_rs(&request, &terminals);
         let main = lexer_main_rs(&request, &main_body());
         finish(parser, token, main)

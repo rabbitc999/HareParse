@@ -1,11 +1,13 @@
 # 15 显示语言、内嵌资产与发布
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
 
-HareParse 命令行支持中文和英文。代码生成目标仍由 `--lang cpp17` 等选项控制；显示语言使用独立的 `--ui-lang`。
+
+HareParse 命令行支持中文和英文。代码生成目标由 `--lang c|rust|report` 控制；显示语言使用独立的 `--ui-lang`。
 
 ```sh
 HareParse --help --ui-lang zh
 HareParse --help --ui-lang en
-HareParse example/calculator/calc.gram --lang cpp17 --out-dir build/calc --ui-lang en
+HareParse example/calculator/calc.gram --lang rust --out-dir build/calc --ui-lang en
 ```
 
 显示语言的优先级为显式 `--ui-lang`、`HAREPARSE_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`，最后查询 Windows 用户 UI 语言。中文区域选择中文，其他区域选择英文；`auto` 忽略工具环境中的固定选择并重新检测区域。支持 `zh_CN.UTF-8` 等区域串；`C` / `POSIX` 选择英文。
@@ -33,7 +35,7 @@ HareParse man --lang en 12        # 正文语言：zh / en / auto（缺省自动
 | 要点 | 说明 |
 | --- | --- |
 | 数据来源 | `doc/*.md` + `doc/en/*.md` + `example/manifest.tsv`；**不含** `04-build-and-test.md`（那是仓库自己的构建与测试记录，不该随安装在别处的编译器一起发出去） |
-| 重新内联 | 改完 `doc/` 后跑 `make -C source manual`（等价 `python tools/embed_manual.py`），再编译 |
+| 重新内联 | 改完 `doc/` 后跑 `python tools/embed_manual.py`，再编译 |
 | 体积 | 约 1.3 MB Markdown 由 `include_str!` 直接嵌进可执行文件；不压缩，省掉解压与压缩工具链 |
 | 中英对照 | 有英文版的页在目录里标 `[en]`，页脚写 `来源：doc/<名字>` / `英文版：doc/en/<名字>`；`--lang en` 或有英文版且区域是英文时取英文正文 |
 | 分页与颜色 | 正文超过一屏且找得到 `less` 时用 `less -R` 分页；重定向或设了 `NO_COLOR` 时不出 ANSI 颜色 |

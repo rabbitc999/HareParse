@@ -1453,7 +1453,7 @@ fn generator_dd_runtime_c(
     tree: bool,
     symbol_member: Option<&BTreeMap<String, String>>,
 ) -> Result<String> {
-    let action_cases = action_cases(analysis, "dd", symbol_member, false)?;
+    let action_cases = action_cases(analysis, "dd", symbol_member)?;
     // 右部符号表与 %tree 的非终结符名表也在这一份里发（DD 不走 LL 的建树模板）
     let mut nonterm_ids: BTreeMap<String, i32> = BTreeMap::new();
     for (index, name) in analysis.nonterms.iter().enumerate() {
@@ -1541,7 +1541,7 @@ fn generator_custom_runtime_c(
         return generator_dd_runtime_c(analysis, tree, symbol_member);
     }
     if is_lr_mode(mode) {
-        let action_cases = action_cases(analysis, &analysis.mode, symbol_member, false)?;
+        let action_cases = action_cases(analysis, &analysis.mode, symbol_member)?;
         let has_discard_stack = tree || has_destructors;
         let text = render_template_internal(
             "c99_custom_lr_runtime.c",
@@ -1574,7 +1574,7 @@ fn generator_custom_runtime_c(
         nonterm_ids.insert(name.clone(), index as i32);
     }
     let expand_cases = generator_expand_cases(analysis, &analysis.terminals, &nonterm_ids);
-    let action_cases = action_cases(analysis, "ll1", symbol_member, false)?;
+    let action_cases = action_cases(analysis, "ll1", symbol_member)?;
     let start_id = nonterm_ids
         .get(&analysis.grammar.start)
         .copied()

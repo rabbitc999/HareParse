@@ -2,7 +2,7 @@
   "name": "hareparse",
   "displayName": "HareParse 文法编辑器",
   "description": "编辑 HareParse 文法定义文件；自带编译器与内嵌语言服务器，支持诊断、补全、Token 与语法树预览、一键生成解析器。",
-  "version": "1.6.0",
+  "version": "1.8.1",
   "publisher": "rabbitc999",
   "author": {
     "name": "小兔糖糖OvO",
@@ -143,7 +143,7 @@
         "hareparse.pythonPath": {
           "type": "string",
           "default": "",
-          "description": "解析预览使用的 Python 3 命令或可执行文件路径；留空时依次尝试 python、python3、py -3。"
+          "description": "已废弃：预览已改为 Rust 产物，不再需要 Python 3。"
         },
         "hareparse.defaultMode": {
           "type": "string",
@@ -170,12 +170,9 @@
         },
         "hareparse.defaultLang": {
           "type": "string",
-          "default": "cpp17",
+          "default": "rust",
           "enum": [
             "c",
-            "cpp17",
-            "cpp",
-            "python",
             "rust",
             "report"
           ],
@@ -242,9 +239,6 @@
                 "type": "string",
                 "enum": [
                   "c",
-                  "cpp17",
-                  "cpp",
-                  "python",
                   "rust",
                   "report"
                 ]
@@ -261,11 +255,9 @@
               "lexer": {
                 "type": "string",
                 "enum": [
-                  "std",
-                  "dfa",
-                  "vm"
+                  "dfa"
                 ],
-                "description": "词法引擎；命令行 --lexer。vm 只对 C++17 有效"
+                "description": "词法引擎；Rust 词法器固定使用生成期 DFA（只接受 dfa）"
               },
               "strictRegex": {
                 "type": "boolean"

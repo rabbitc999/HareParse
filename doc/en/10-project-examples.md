@@ -1,6 +1,8 @@
 > This is the English edition. The Chinese edition is the default and is the one maintained first — see [中文文档](../README.md)。
 
 # 10 Complete Project Example: From Grammar to a Runnable Program
+> **Backend status (updated 2026-12)**: the only code-generation targets are C99 and Rust; `report` exports analysis only. The Rust lexer always uses a generation-time DFA and has no standard-library regex or `regex` crate dependency. Any mentions of C++17, Python, or `--lexer std|vm` below are historical descriptions of removed backends and do not describe current capabilities. See [13 Languages and Products](../13-languages-and-products.md) and [14 Support Matrix](../14-language-mode-support.md) as the source of truth.
+
 
 [`project/pl0-ir/`](../../project/pl0-ir/) is a **complete C++17 project**: it uses HareParse
 to generate a PL/0 parser, then uses it to compile PL/0 programs into **triples** or

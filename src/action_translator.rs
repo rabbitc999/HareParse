@@ -100,15 +100,6 @@ fn binary_precedence(op: &str) -> Option<i32> {
     Some(precedence)
 }
 
-/// Python 产物的二元运算符优先级表（在 C 表上补 and / or）。
-fn python_binary_precedence(op: &str) -> Option<i32> {
-    match op {
-        "or" => Some(1),
-        "and" => Some(2),
-        _ => binary_precedence(op),
-    }
-}
-
 fn is_digit_char(ch: u8) -> bool {
     ch.is_ascii_digit()
 }
@@ -227,7 +218,7 @@ pub struct Token {
     pub end: usize,
 }
 
-/// 词法分析一条动作文本（对应 Python 的 _TOKEN_RE.finditer）。
+/// 词法分析一条动作文本。
 pub fn tokenize_action(action: &str) -> Vec<Token> {
     let bytes = action.as_bytes();
     let size = bytes.len();
@@ -412,8 +403,6 @@ pub struct ActionTranslator<'a> {
     pos: usize,
     union_spec: Option<&'a UnionValueSpec<'a>>,
     union: bool,
-    cpp17: bool,
-    python: bool,
     csharp: bool,
     rust: bool,
     go: bool,
@@ -426,8 +415,6 @@ impl<'a> ActionTranslator<'a> {
         action: String,
         mode: String,
         union_spec: Option<&'a UnionValueSpec<'a>>,
-        cpp17: bool,
-        python: bool,
         csharp_style: bool,
         rust_style: bool,
         go_style: bool,
@@ -446,8 +433,6 @@ impl<'a> ActionTranslator<'a> {
             pos: 0,
             union_spec,
             union,
-            cpp17,
-            python,
             csharp: csharp_style,
             rust: rust_style,
             go: go_style,
@@ -581,8 +566,8 @@ impl<'a> ActionTranslator<'a> {
             return String::new();
         }
         let mut code;
-        if self.python || self.csharp || self.rust || self.go {
-            // Python / C# / Rust / Go 产物：LR 归约时动作看到的是「右部语义值切片」
+        if self.csharp || self.rust || self.go {
+            // C# / Rust / Go 产物：LR 归约时动作看到的是「右部语义值切片」
             // （下标 0 对应 $1），LL 则沿用与 C 目标一致的 1 起下标（帧里第 0 个
             // 槽位留空）
             code = if self.slr_mode {
@@ -680,8 +665,6 @@ impl<'a> ActionTranslator<'a> {
                 if self.failed() {
                     return String::new();
                 }
-            } else if self.python {
-                statement = lhs.code;
             } else {
                 statement = format!("{};", lhs.code);
             }
@@ -730,14 +713,6 @@ impl<'a> ActionTranslator<'a> {
             return String::new();
         }
         let is_err_ok = ident == "yyerrok";
-        if self.python {
-            // Python 产物里它们是解析器的方法（动作代码就写在 Parser 类里）
-            return if is_err_ok {
-                "self._yy_err_ok()".to_string()
-            } else {
-                "self._yy_clearin()".to_string()
-            };
-        }
         if self.csharp {
             // C# 产物里它们同样是解析器类的方法（动作代码就写在类里）
             return if is_err_ok {
@@ -760,14 +735,6 @@ impl<'a> ActionTranslator<'a> {
                 "p.YyErrOk()".to_string()
             } else {
                 "p.YyClearIn()".to_string()
-            };
-        }
-        if self.cpp17 {
-            // C++17 产物里它们是 Engine::Private 的成员函数
-            return if is_err_ok {
-                "yyErrOk();".to_string()
-            } else {
-                "yyClearIn();".to_string()
             };
         }
         if is_err_ok {
@@ -825,12 +792,7 @@ impl<'a> ActionTranslator<'a> {
                 Some(value) => value.to_string(),
                 None => break,
             };
-            let table = if self.python {
-                python_binary_precedence
-            } else {
-                binary_precedence
-            };
-            let prec = match table(&op) {
+            let prec = match binary_precedence(&op) {
                 Some(value) => value,
                 None => break,
             };
@@ -844,13 +806,13 @@ impl<'a> ActionTranslator<'a> {
         left
     }
 
-    /// 一元前缀：! - + ~（Python 额外接受 not）
+    /// 一元前缀：! - + ~
     fn parse_unary(&mut self) -> ExprNode {
         let op = match self.peek() {
             Some(value) => value.to_string(),
             None => return self.parse_postfix(),
         };
-        if op == "!" || op == "-" || op == "+" || op == "~" || (self.python && op == "not") {
+        if op == "!" || op == "-" || op == "+" || op == "~" {
             self.pos += 1;
             let node = self.parse_unary();
             return self.make_unary(&op, node);
@@ -948,69 +910,55 @@ impl<'a> ActionTranslator<'a> {
             // grammar_loader 的生成期校验里查（那里能看到右部符号表）
             let code = match name.as_str() {
                 "line" => {
-                    if self.python {
-                        "self.current_location().line"
-                    } else if self.rust {
+                    if self.rust {
                         "self.current_line()"
                     } else if self.go {
                         "p.CurrentLine()"
                     } else if self.csharp {
                         "currentLine()"
-                    } else if self.cpp17 {
-                        "currentLocation().line"
                     } else {
                         "pCtx->current.line"
                     }
                 }
                 "column" => {
-                    if self.python {
-                        "self.current_location().column"
-                    } else if self.rust {
+                    if self.rust {
                         "self.current_column()"
                     } else if self.go {
                         "p.CurrentColumn()"
                     } else if self.csharp {
                         "currentColumn()"
-                    } else if self.cpp17 {
-                        "currentLocation().column"
                     } else {
                         "pCtx->current.column"
                     }
                 }
                 "token" => {
-                    if self.python {
-                        "(self._current.text or \"\")"
-                    } else if self.rust {
+                    if self.rust {
                         "self.current_token_text()"
                     } else if self.go {
                         "p.CurrentTokenText()"
-                    } else if self.csharp || self.cpp17 {
+                    } else if self.csharp {
                         "currentTokenText()"
                     } else {
                         "Parser_CurrentTokenText(pCtx)"
                     }
                 }
                 "code" => {
-                    if self.python {
-                        "(self._errors[-1].code if self._errors else 0)"
-                    } else if self.rust {
+                    if self.rust {
                         "self.last_error_code()"
                     } else if self.go {
                         "p.LastErrorCode()"
-                    } else if self.csharp || self.cpp17 {
+                    } else if self.csharp {
                         "lastErrorCode()"
                     } else {
                         "Parser_GetLastError()->code"
                     }
                 }
                 "message" => {
-                    if self.python {
-                        "(self._errors[-1].message if self._errors else \"\")"
-                    } else if self.rust {
+                    if self.rust {
                         "self.last_error_message()"
                     } else if self.go {
                         "p.LastErrorMessage()"
-                    } else if self.csharp || self.cpp17 {
+                    } else if self.csharp {
                         "lastErrorMessage()"
                     } else {
                         "Parser_GetLastError()->message"
@@ -1249,11 +1197,7 @@ impl<'a> ActionTranslator<'a> {
             ));
             return String::new();
         }
-        if self.python {
-            format!("{} = {}", lhs.code, rhs.code)
-        } else {
-            format!("{} = {};", lhs.code, rhs.code)
-        }
+        format!("{} = {};", lhs.code, rhs.code)
     }
 }
 
@@ -1263,15 +1207,13 @@ impl<'a> ActionTranslator<'a> {
 ///   "lalrk" / "slrk" / "dd"。
 /// * `rhs_length`：右部长度（仅 LR 模式有意义）。
 /// * `union_spec`：%union 成员表；没写 %union 时传 `None`。
-/// * `cpp17` / `python` / `csharp_style` / `rust_style` / `go_style`：
+/// * `csharp_style` / `rust_style` / `go_style`：
 ///   目标语言风格（互斥）。
 pub fn translate_action(
     action: &str,
     mode: &str,
     rhs_length: i32,
     union_spec: Option<&UnionValueSpec<'_>>,
-    cpp17: bool,
-    python: bool,
     csharp_style: bool,
     rust_style: bool,
     go_style: bool,
@@ -1280,8 +1222,6 @@ pub fn translate_action(
         action.to_string(),
         mode.to_string(),
         union_spec,
-        cpp17,
-        python,
         csharp_style,
         rust_style,
         go_style,

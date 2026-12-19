@@ -4,7 +4,7 @@
  * 模板嵌套的两个右尖括号写成 > >；不提供右移运算符。
  */
 %mode glr
-%lang cpp17
+%lang rust
 %tree
 %start translation_unit
 %example "template<class T> class Box { public: T value; }; int main() { auto f = [](int x) -> int { return x + 1; }; for (auto x : values) { f(x); } return nullptr == nullptr; }"

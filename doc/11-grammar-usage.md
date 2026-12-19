@@ -1,4 +1,6 @@
 # 11 用文法定义文件写文法（用户手册）
+> **后端状态（2026-12 更新）**：当前代码生成目标只有 C99 / Rust，`report` 只导出分析报告；Rust 词法器固定使用生成期 DFA，不依赖标准库正则 / `regex` crate。本文若仍出现 C++17、Python 或 `--lexer std|vm`，均为已移除后端的历史说明，不代表当前可用能力；以 [13 语言与产物](13-languages-and-products.md) 和 [14 支持矩阵](14-language-mode-support.md) 为准。
+
 
 本章从 [`README.md`](../README.md) 拆出：文法定义文件（文法文件）的指令表、语义动作、语义值类型与用户代码注入、
 冲突消解、错误恢复、条件编译（`%if`）、自定义入口（`%main` / `%epilogue`）与报错定位（`#line`）。
@@ -33,12 +35,10 @@ initializer := assignment_expression        { $$ = $1; }
 | `%space "空白字符集"` | 取 Token 前跳过哪些空白（缺省 `"\b"` = 全部空白；`%space ""` = 一个都不跳过）。`\b` 写在 `%token` 里是「一个空白字符」的通配，写在 `%space` 里代表全部空白 |
 | `%start name` | 起始非终结符（缺省取第一条规则的左部） |
 | `%example "文本"` | 生成文档所用的示例输入；最多一次，支持 `\\`、`\"`、`\n`、`\t` 等字符串转义，`\0` 因无法通过命令行传递而拒绝。四种代码后端的 `RESULT.md` 会在命令行与 API 示例中使用它；没写时显示 `<符合文法的语言>` |
-| `%lang c \| cpp17 \| python \| rust \| report` | 产物语言；命令行 `--lang` 优先，缺省 `cpp17`；`cpp` 是 `cpp17` 的简写；`report` 只导出分析报告 |
+| `%lang c \| rust \| report` | 产物语言；命令行 `--lang` 优先，缺省 `rust`；`report` 只导出分析报告 |
 | `%lookahead N`（或写进模式名 `LL(2)`；命令行 `--lookahead N`） | 展望符长度 k，取 0..INT_MAX、缺省 2；只对 `lrk` / `lalrk` / `slrk` / `llk` / `ll0` 有意义（别的模式写了直接报错）。N = 1 时分别等价于 `lr1` / `lalr` / `slr` / `ll1`。**没有策略上限**，但 k 一大 `FIRST_k` / `FOLLOW_k` 与列数就指数级膨胀（列编码放不进 64 位时生成期会报错并给出本文法上限） |
 | `%teach` | 打开[教学模式](12-modes.md#教学模式教学提示与教学对照)；等价于命令行 `--teach`（`--no-teach` 可反向覆盖），缺省**关闭** |
 | `%mermaid` | 生成 [Mermaid 状态机图](12-modes.md#状态机图示mermaid)；等价于命令行 `--mermaid`（`--no-mermaid` 可反向覆盖），缺省**关闭**；与 `%teach` 相互独立 |
-| `%class NAME` | Python 产物的解析器类名（等价于 `--class`，命令行优先；缺省 `Parser`）；NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 Python 关键字；只对 `--lang python` 有效，配 C / C++17 会报错 |
-| `%namespace NAME` | C++17 产物的命名空间名与文件名前缀（等价于 `--namespace`，命令行优先；缺省不传 = 命名空间 `Parser`、文件名不带前缀）；NAME 取 `[A-Za-z_][A-Za-z0-9_]*`、不能是 C++ 关键字；只对 `--lang cpp17` 有效，配 `--lang c` 会报错 |
 
 ### 语义值、类型绑定与清理
 
@@ -67,18 +67,18 @@ initializer := assignment_expression        { $$ = $1; }
 | `%error_context` | 错误记录里多一段「出错那一行原文 + `^` 指示」（`ParserError_T::context`，长度 `PARSER_ERROR_CONTEXT_LENGTH` 缺省 120）。等价于编译期 `-DPARSER_ERROR_CONTEXT`；**缺省关闭**（有内存开销，且只有 `Parser_RunText` 这类文本模式拿得到源文） |
 | `%empty` | 产生式右部写 `%empty` 表示空产生式（等价于右部什么都不写，但更显眼） |
 | `%if` / `%elif` / `%else` / `%endif` | 条件编译：按 `--define` 决定哪些行进产物，见[条件编译](#条件编译if) |
-| `%epilogue` | 段标记：之后的正文原样贴到 `parser.c`（C++17 是 `parser.cpp`，Python 是 `parser.py`）末尾；Python 下会先按 Python 缩进规则归一化，见[自定义入口与 epilogue](#自定义入口与-epiloguemain--epilogue) |
-| `%main` | 段标记：之后的正文替换产物 `main.c`（C++17 是 `main.cpp`，Python 是 `main.py` 的演示体）里的内建 demo main；多段时用 `%if` 保证只有一段生效 |
+| `%epilogue` | 段标记：之后的正文原样贴到 `parser.c`（Rust 是 `parser.rs`）末尾 |
+| `%main` | 段标记：之后的正文替换产物 `main.c`（Rust 是 `main.rs`）里的内建 demo main；多段时用 `%if` 保证只有一段生效 |
 | `%tree` | 生成通用语法树 API（除 `%mode lex` 外的所有模式都支持，`lex` 下被忽略并提示一句） |
 | `%left` / `%right` / `%nonassoc` | 声明 Token 的结合性与优先级，行内自左向右递增，后声明的行更高 |
 | `%prec TOKEN` | 写在产生式右部末尾，覆盖该产生式的优先级来源 |
 | `%expect N` | 允许保留 N 个未消解的移进/归约冲突 |
 | `%token regex NAME "正则"` | 用正则定义 Token（C 使用 DFA 或共享有序运行时；C++ 支持 `std` / `dfa` / `vm`，Unicode 规则使用共享运行时；其他目标使用原生库。逐规则选择见 [兼容性报告](20-regex-compatibility.md)） |
-| `%naming_style legacy\|snake_case` | 选择 C99 / C++17 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
-| `%lexer std\|dfa\|vm` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。`std` 使用目标语言的标准正则库；`dfa` 把已证明等价的 ASCII 子集编译成生成期 DFA 表（C++17 / Rust / Python），其余正则整份回退；`vm` 仅 C++17 支持，Rust / Python 写 `vm` 时静默回退 `std`。报告档与 C99 不使用该指令。 |
-| `--lexer std\|dfa\|vm` | 命令行覆盖 `%lexer`，是唯一的词法引擎入口；`vm` 只对 C++17 有效，Rust / Python 回退 `std`。 |
+| `%naming_style legacy\|snake_case` | 选择 C99 产物的命名风格，默认 `legacy`，命令行 `--naming-style` 优先，只能声明一次。 |
+| `%lexer dfa` | 唯一的词法引擎指令（命令行 `--lexer` 可覆盖）。Rust 词法器固定使用生成期 DFA，不依赖标准库正则；旧的 `std` / `vm` 已移除。报告档与 C99 不使用该指令。 |
+| `--lexer dfa` | 命令行覆盖 `%lexer`，是唯一的词法引擎入口；只接受 `dfa`。 |
 | `%identifier "正则"` | 声明标识符正则，生成标识符识别与关键字查表接口 |
-| `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**四档都支持**（C99 / C++17 / Python / Rust），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |
+| `%commit [类型] "模式"` / `%commit skip "模式"` | 把「识别但不进语法层」的文本收进容器（元素 `{line, type, text}`）；类型缺省 `default`，`skip` 匹配即丢。模式按正则编译，与 `%token` 同一份最长匹配顺序（同长度按声明先后）；见 [`%commit`](#commit把识别但不进语法层的文本收进容器)。**两档都支持**（C99 / Rust），各档的容器类型与所有权见 [`08-generated-code.md`](08-generated-code.md) |
 | `%trivia keep "模式"` | 保留注释匹配的完整原文和输入位置，语法分析仍跳过它 |
 | `%trivia "模式"` | 匹配即丢：不进容器、不进语法层。与 `%commit skip "模式"` 完全等价（两种写法生成的词法表逐字相同），推荐用 `%trivia` 表达 trivia；排序与冲突规则同 `%commit` |
 | `%copy [file\|dir] 路径` | 把文法目录下的库文件 / 目录拷进产物目录；缺省 `file`，拷进来的 `.c`/`.h` 会进 `Makefile` / `CMakeLists.txt` |

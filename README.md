@@ -3,12 +3,12 @@
 <img src="image/hareparse-256.png" alt="HareParse 解析器生成器图标" width="120" align="right" />
 
 HareParse 从一份**文法定义文件**（文法文件）生成词法器、解析器和可构建的工程，并附上分析报告。它面向语言前端、
-配置格式与教学示例：**四种目标语言**、**十六种分析模式**，C++17 与 Rust 另提供增量 API。
+配置格式与教学示例：**两种目标语言**、**十六种分析模式**，Rust 另提供增量 API。
 一份文法同时是语法定义与文档——`%token`、`%identifier`、`%trivia` 这些声明就是词法规则，
 产生式里点得出关键字、块与命令，而不是靠一个大正则去"提取词素"。
 
-当前只保留四种代码生成目标：C99、C++17、Rust、Python；其他语言后端已移除。
-`--lang cpp` 是 `--lang cpp17` 的简写，`--lang report` 只导出分析报告。
+当前只保留两种代码生成目标：C99 与 Rust；其他语言后端已移除。
+`--lang report` 只导出分析报告。Rust 词法器固定使用生成期 DFA，不依赖标准库正则。
 
 [生成器完整手册](doc/11-grammar-usage.md) · [文档导航](doc/README.md) · [English](README.en.md) / [English docs](doc/en/README.md)
 
@@ -16,11 +16,11 @@ HareParse 从一份**文法定义文件**（文法文件）生成词法器、解
 
 ```sh
 sh build.sh    # cargo build --release，产物复制到 build/bin/HareParse（Windows 下 .exe）
-./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang cpp17 --out-dir build/examples/calc-parser
-make -C build/examples/calc-parser
+./build/bin/HareParse --grammar-file example/calculator/calc.gram --mode ielr --lang rust --out-dir build/examples/calc-parser
+cargo run --manifest-path build/examples/calc-parser/Cargo.toml
 ```
 
-Windows 上可执行文件为 `build/bin/HareParse.exe`。默认目标语言是 C++17，默认分析模式是 IELR(1)；
+Windows 上可执行文件为 `build/bin/HareParse.exe`。默认目标语言是 Rust，默认分析模式是 IELR(1)；
 命令行的 `--lang`、`--mode` 可覆盖文法里的 `%lang`、`%mode`。生成目录中有源码、构建文件和
 `RESULT.md` 分析报告——状态数、冲突、可解析性都在里面（默认是简化版，要末尾那份完整
 报告加 `--full-report`）。文法定义文件的写法与全部命令行选项见
@@ -31,14 +31,14 @@ Windows 上可执行文件为 `build/bin/HareParse.exe`。默认目标语言是 
 | 输出 | 支持范围 |
 | --- | --- |
 | C99 | 13 种模式 |
-| C++17（`cpp` / `cpp17`）、Rust、Python | 各 16 种模式 |
+| Rust | 16 种模式 |
 | `--lang report` | 只导出分析报告，覆盖全部 16 种模式 |
 
-C++17 / Rust / Python 共用 `--lexer std|dfa`（也可用 `%lexer` 指定）：`dfa` 把等价
-ASCII 子集编译成生成期表，产物不依赖原生正则库；C++17 另有 `vm`。
+Rust 词法器固定使用生成期 DFA（`--lexer dfa` / `%lexer dfa`），零外部依赖；
+旧的 `std` / `vm` 已移除。C99 在生成期自动选择共享 DFA 或有序 VM。
 
 十六种模式包括 LL、LR、GLR、Earley、CYK、递归下降 DD 和仅生成词法器的 `lex`。各模式的准确支持
-范围、限制和 C++17 / Rust 增量 API 以[支持矩阵](doc/14-language-mode-support.md)为准。
+范围、限制和 Rust 增量 API 以[支持矩阵](doc/14-language-mode-support.md)为准。
 
 ## 实现结构
 

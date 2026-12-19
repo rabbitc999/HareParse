@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const engine = require('./hareParse');
 const MODES = ['ll1', 'lr0', 'slr', 'lalr', 'lr1', 'ielr', 'lrk', 'lalrk', 'slrk', 'llk', 'll0', 'glr', 'earley', 'cyk', 'dd', 'lex'];
-const LANGUAGES = ['c', 'cpp17', 'cpp', 'python', 'rust', 'report'];
+const LANGUAGES = ['c', 'rust', 'report'];
 
 /** @brief 按目标支持矩阵筛选模式。@param {string} lang 目标。@returns {string[]} 可用模式。 */
 function allowedModes(lang) {
@@ -16,7 +16,7 @@ function allowedModes(lang) {
  * @returns {object} 可传给生成器的配置；错误时抛出说明。
  */
 function resolveProfile(profile, grammarFile, root) {
-  const mode = profile.mode || 'ielr', lang = profile.lang || 'cpp17';
+  const mode = profile.mode || 'ielr', lang = profile.lang || 'rust';
   if (!MODES.includes(mode) || !LANGUAGES.includes(lang)) throw new Error('生成模式或目标语言无效');
   if (lang === 'c' && ['glr', 'earley', 'cyk'].includes(mode))
     throw new Error('C 目标不支持 glr、earley、cyk');
@@ -24,7 +24,7 @@ function resolveProfile(profile, grammarFile, root) {
   const result = { ...profile, grammarFile, mode, lang,
     outputDir: path.resolve(base, profile.outputDir || engine.defaultOutputDir(grammarFile, lang)) };
   if (profile.cacheDir) result.cacheDir = path.resolve(base, profile.cacheDir);
-  if (profile.lexer && !['std', 'dfa', 'vm'].includes(profile.lexer)) throw new Error('词法引擎无效');
+  if (profile.lexer && profile.lexer !== 'dfa') throw new Error('词法引擎只支持 dfa');
   return result;
 }
 
