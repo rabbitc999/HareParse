@@ -609,6 +609,76 @@ fn lex_mode_skips_unused_warnings() {
     assert!(has_code(&doc, "unused-token"));
 }
 
+/// 大型文法（如 lepus.gram）里到处是多行块注释与跨行语义动作；LSP 语义 token
+/// 不允许跨行，拆行时每一行都必须有覆盖，否则编辑器里整块高亮会丢失。
+const MULTILINE_HIGHLIGHT_GRAMMAR: &str = r#"/* 第一段块注释
+ * 第二行
+ * 第三行 */
+%mode lalr
+%start expr
+expr := expr PLUS term { $$ = $1 + $3;
+                       $$ = $$ + 1; }
+      | term { $$ = $1; };
+/* 尾部多行注释
+   同样要着色 */
+"#;
+
+#[test]
+fn semantic_tokens_never_cross_lines() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(MULTILINE_HIGHLIGHT_GRAMMAR);
+    for token in doc.semantic_tokens() {
+        assert_eq!(
+            token.range.start.line, token.range.end.line,
+            "语义 token 跨行了：{:?} {:?}",
+            token.range, token.type_name
+        );
+        assert!(
+            token.range.end.column > token.range.start.column,
+            "语义 token 长度为 0：{:?} {:?}",
+            token.range,
+            token.type_name
+        );
+    }
+}
+
+#[test]
+fn semantic_tokens_cover_multiline_comments_and_actions() {
+    let mut doc = GrammarDocument::new();
+    doc.set_text(MULTILINE_HIGHLIGHT_GRAMMAR);
+    let covered = |line: usize, column: usize| -> bool {
+        doc.semantic_tokens()
+            .iter()
+            .any(|t| t.range.contains(Position::new(line, column)))
+    };
+    // 块注释的每一行（含中间行）都要有 comment 高亮。
+    assert!(covered(0, 3), "块注释首行未着色");
+    assert!(covered(1, 3), "块注释中间行未着色");
+    assert!(covered(2, 3), "块注释末行未着色");
+    // 跨行语义动作的第二行也要有代码高亮。
+    assert!(covered(6, 25), "跨行语义动作第二行未着色");
+    // 尾部多行注释中间行。
+    assert!(covered(9, 4), "尾部块注释中间行未着色");
+}
+
+/// 中文按 UTF-16 计 1 列、行末列取真实宽度；拆行后每段都要有正长度且落在本行内。
+#[test]
+fn semantic_tokens_split_uses_utf16_line_width() {
+    let mut doc = GrammarDocument::new();
+    // 首行注释里有中文，第二行更长；确定列宽换算不会把行末算短导致丢高亮。
+    doc.set_text("/* 中文注释开头\n   第二行 中文 也更长 */\n%mode lalr\n");
+    let tokens = doc.semantic_tokens();
+    let comment: Vec<_> = tokens.iter().filter(|t| t.type_name == "comment").collect();
+    assert_eq!(comment.len(), 2, "两行块注释应拆成两个 token");
+    for t in &comment {
+        assert_eq!(t.range.start.line, t.range.end.line);
+        assert!(t.range.end.column > t.range.start.column);
+    }
+    // 末行注释结束列要覆盖到 `*/` 末尾（\"也更长 */\" 这段）。
+    let last = comment[1];
+    assert!(last.range.end.column >= 14, "末行行末列偏小：{:?}", last.range);
+}
+
 #[test]
 fn uri_directory_decodes_file_urls() {
     // 间接覆盖：`%include` 的补全要靠它把 URI 变成目录。

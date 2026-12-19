@@ -811,6 +811,53 @@ fn normalize_path(path: &Path) -> PathBuf {
     out
 }
 
+/// 把一个可能跨行的 token 区间按行拆成单行语义 token。
+///
+/// LSP 的语义 token 用 `deltaLine / deltaStart / length` 编码，区间不能跨行；
+/// 跨行区间会被编码端当成 `length = 0` 跳过，导致多行块注释、跨行语义动作这类
+/// token 整块丢失高亮。这里按行切开：首行从起点列到行末，中间行取整行，末行
+/// 从行首到终点列。行末列取该行真实 UTF-16 宽度，保证 `length` 为正。
+fn push_token_lines(
+    out: &mut Vec<SemanticToken>,
+    line_widths: &[usize],
+    range: Range,
+    type_name: &str,
+) {
+    let width_at = |line: usize| -> usize {
+        line_widths.get(line).copied().unwrap_or(0)
+    };
+    let start_line = range.start.line;
+    let end_line = range.end.line;
+    if start_line == end_line {
+        // 单行：原样保留（长度必须为正）。
+        if range.end.column > range.start.column {
+            out.push(SemanticToken {
+                range,
+                type_name: type_name.to_string(),
+            });
+        }
+        return;
+    }
+    for line in start_line..=end_line {
+        let start_col = if line == start_line {
+            range.start.column
+        } else {
+            0
+        };
+        let end_col = if line == end_line {
+            range.end.column
+        } else {
+            width_at(line)
+        };
+        if end_col > start_col {
+            out.push(SemanticToken {
+                range: Range::new(Position::new(line, start_col), Position::new(line, end_col)),
+                type_name: type_name.to_string(),
+            });
+        }
+    }
+}
+
 /// 一块文法文档：一次 [`GrammarDocument::set_text`] 会重扫并重算诊断。
 #[derive(Clone, Debug, Default)]
 pub struct GrammarDocument {
@@ -1475,8 +1522,18 @@ impl GrammarDocument {
     }
 
     /// 语义高亮的 token 列表（类型名是 LSP 语义类型）。
+    ///
+    /// LSP 语义 token 不允许跨行：客户端按 `deltaLine / deltaStart / length` 编码，
+    /// 跨行区间会被当成 `length = 0` 整块丢弃。像 lepus.gram 这类文法里有大量
+    /// 多行块注释与跨行语义动作，必须逐行拆开，否则高亮会整块消失。
     pub fn semantic_tokens(&self) -> Vec<SemanticToken> {
         let rule_names: BTreeSet<&str> = self.rules.iter().map(|rule| rule.name.as_str()).collect();
+        // 每行的 UTF-16 列宽（LSP 列按 UTF-16 代码单元计），供拆行时取行末列。
+        let line_widths: Vec<usize> = self
+            .text
+            .split('\n')
+            .map(|line| line.encode_utf16().count())
+            .collect();
         let mut out: Vec<SemanticToken> = Vec::new();
         for token in &self.scan.tokens {
             let type_name = match token.kind {
@@ -1487,32 +1544,7 @@ impl GrammarDocument {
                 Raw::Dollar => Some("variable"),
                 Raw::Member => Some("parameter"),
                 Raw::Assign => Some("operator"),
-                Raw::Code => {
-                    // 语义 token 不能跨行：多行区块按行拆开。
-                    for line in token.range.start.line..=token.range.end.line {
-                        let start = if line == token.range.start.line {
-                            token.range.start
-                        } else {
-                            Position::new(line, 0)
-                        };
-                        let mut end = if line == token.range.end.line {
-                            token.range.end
-                        } else {
-                            Position::new(line + 1, 0)
-                        };
-                        if end.line != line {
-                            end = Position::new(line, 0);
-                        }
-                        if end < start {
-                            continue;
-                        }
-                        out.push(SemanticToken {
-                            range: Range::new(start, end),
-                            type_name: "macro".to_string(),
-                        });
-                    }
-                    None
-                }
+                Raw::Code => Some("macro"),
                 Raw::Ident => {
                     // `%token` 的行内关键字（include / alias）按关键字着色。
                     if self.is_inline_keyword(token.range) {
@@ -1526,10 +1558,7 @@ impl GrammarDocument {
                 Raw::Punct => None,
             };
             if let Some(type_name) = type_name {
-                out.push(SemanticToken {
-                    range: token.range,
-                    type_name: type_name.to_string(),
-                });
+                push_token_lines(&mut out, &line_widths, token.range, type_name);
             }
         }
         out.sort_by_key(|token| token.range.start);
