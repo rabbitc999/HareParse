@@ -62,6 +62,9 @@ function tempDir() {
 function openAndWait(client, uri, text, languageId = 'hareparse') {
   return new Promise((resolve) => {
     // 1. 先订阅：只认当前文档的第一次推送。
+    /**
+     * 接收并处理诊断事件。
+     */
     const onDiagnostics = (event) => {
       if (event.uri !== uri) return;
       client.off('diagnostics', onDiagnostics);

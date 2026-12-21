@@ -13,6 +13,7 @@ use crate::templates_data::embedded_template;
 /// 模板缓存（进程内共享；键为模板名）。
 static TEMPLATE_CACHE: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
 
+/// 返回进程级的「模板名 → 内容」缓存。
 fn template_cache() -> &'static Mutex<HashMap<String, &'static str>> {
     TEMPLATE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
@@ -92,6 +93,7 @@ impl CowStr {
 }
 
 impl AsRef<str> for CowStr {
+    /// 以字符串切片形式借用内容。
     fn as_ref(&self) -> &str {
         self.as_str()
     }
@@ -151,6 +153,7 @@ mod tests {
     use super::*;
 
     #[test]
+    /// 测试：C 字符串字面量的转义规则（引号、反斜杠、控制字符）。
     fn var_c_string_escapes() {
         assert_eq!(var_c_string("abc"), "\"abc\"");
         assert_eq!(var_c_string("a\"b"), "\"a\\\"b\"");
@@ -160,6 +163,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：连续三个及以上换行被压缩为两个。
     fn collapse_blank_lines_compresses() {
         assert_eq!(collapse_blank_lines("a\n\n\n\nb"), "a\n\nb");
         assert_eq!(collapse_blank_lines("a\n\nb"), "a\n\nb");
@@ -167,6 +171,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：能从内联模板表里取到模板。
     fn loads_embedded_template() {
         // 内联表里必有一份 RESULT.md 模板；名字取不到才是错误。
         assert!(load_template("RESULT.md").as_str().contains("RESULT") || {

@@ -74,6 +74,9 @@ function createVscodeStub(workspacePath) {
    * @returns {{dispose: Function}} 可丢弃对象。
    */
   const disposable = () => ({
+    /**
+     * 释放对象持有的资源。
+     */
     dispose() {
       state.disposables += 1;
     },
@@ -105,6 +108,9 @@ function createVscodeStub(workspacePath) {
         this.character = character;
       }
 
+      /**
+       * 返回位置偏移后的新位置（测试桩）。
+       */
       translate(lineDelta, characterDelta) {
         return new api.Position(this.line + lineDelta, this.character + characterDelta);
       }
@@ -175,8 +181,17 @@ function createVscodeStub(workspacePath) {
 
     window: {
       createOutputChannel: () => ({
+        /**
+         * 向输出通道追加一行（测试桩）。
+         */
         appendLine() {},
+        /**
+         * 在界面上显示目标面板。
+         */
         show() {},
+        /**
+         * 释放对象持有的资源。
+         */
         dispose() {},
       }),
       createStatusBarItem: () => {
@@ -185,7 +200,13 @@ function createVscodeStub(workspacePath) {
           text: '',
           tooltip: '',
           command: '',
+          /**
+           * 在界面上显示目标面板。
+           */
           show() {},
+          /**
+           * 释放对象持有的资源。
+           */
           dispose() {},
         };
         state.statusBar = item;
@@ -207,10 +228,16 @@ function createVscodeStub(workspacePath) {
             panel.disposeHandler = handler;
             return disposable();
           },
+          /**
+           * 释放对象持有的资源。
+           */
           dispose() {
             panel.disposed = true;
             if (panel.disposeHandler) panel.disposeHandler();
           },
+          /**
+           * 在界面中显示目标（测试桩）。
+           */
           reveal() {},
         };
         state.webviews.push(panel);
@@ -257,9 +284,15 @@ function createVscodeStub(workspacePath) {
         set(uri, items) {
           state.diagnosticsByUri.set(uri.toString(), items);
         },
+        /**
+         * 删除指定资源（测试桩）。
+         */
         delete(uri) {
           state.diagnosticsByUri.delete(uri.toString());
         },
+        /**
+         * 释放对象持有的资源。
+         */
         dispose() {},
       }),
       registerHoverProvider: (selector, provider) => {

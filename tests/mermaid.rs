@@ -177,31 +177,37 @@ fn check(case: &str, text: &str) {
     }
 }
 
+/// 测试 lalr grammar and lexer 的行为。
 #[test]
 fn lalr_grammar_and_lexer() {
     check("lalr", G_LALR);
 }
 
+/// 测试 ll1 only lexer 的行为。
 #[test]
 fn ll1_only_lexer() {
     check("ll", G_LL);
 }
 
+/// 测试 slr escapes and unicode cells 的行为。
 #[test]
 fn slr_escapes_and_unicode_cells() {
     check("slr", G_SLR);
 }
 
+/// 测试 context regex is skipped 的行为。
 #[test]
 fn context_regex_is_skipped() {
     check("context", G_CONTEXT);
 }
 
+/// 测试 cell space and many classes 的行为。
 #[test]
 fn cell_space_and_many_classes() {
     check("cells", G_CELLS);
 }
 
+/// 测试 oversize diagram is placeholder 的行为。
 #[test]
 fn oversize_diagram_is_placeholder() {
     check("big", &big_grammar());

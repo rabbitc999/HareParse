@@ -67,60 +67,71 @@ fn check(case: &str, args: &[&str]) {
     );
 }
 
+/// 测试 index lists every entry 的行为。
 #[test]
 fn index_lists_every_entry() {
     check("index_zh", &["--lang", "zh"]);
 }
 
+/// 测试 index json matches cpp product 的行为。
 #[test]
 fn index_json_matches_cpp_product() {
     check("index_json_zh", &["--json", "--lang", "zh"]);
 }
 
+/// 测试 help text matches cpp product 的行为。
 #[test]
 fn help_text_matches_cpp_product() {
     check("help_zh", &["--help", "--lang", "zh"]);
     check("help_en", &["--help", "--lang", "en"]);
 }
 
+/// 测试 directive listing matches cpp product 的行为。
 #[test]
 fn directive_listing_matches_cpp_product() {
     check("directives_zh", &["directives", "--lang", "zh"]);
 }
 
+/// 测试 mode listing in english matches cpp product 的行为。
 #[test]
 fn mode_listing_in_english_matches_cpp_product() {
     check("modes_en", &["modes", "--lang", "en"]);
 }
 
+/// 测试 language listing matches cpp product 的行为。
 #[test]
 fn language_listing_matches_cpp_product() {
     check("languages_zh", &["languages", "--lang", "zh"]);
 }
 
+/// 测试 example listing matches cpp product 的行为。
 #[test]
 fn example_listing_matches_cpp_product() {
     check("examples_zh", &["examples", "--lang", "zh"]);
 }
 
+/// 测试 detail views match cpp product 的行为。
 #[test]
 fn detail_views_match_cpp_product() {
     check("token_zh", &["%token", "--lang", "zh"]);
     check("mode_lalr_zh", &["lalr", "--lang", "zh"]);
 }
 
+/// 测试 page bodies match cpp product 的行为。
 #[test]
 fn page_bodies_match_cpp_product() {
     check("page_05_zh", &["05", "--lang", "zh"]);
     check("page_05_en", &["05", "--lang", "en"]);
 }
 
+/// 测试 search matches cpp product 的行为。
 #[test]
 fn search_matches_cpp_product() {
     check("search_zh", &["--search", "展望符", "--lang", "zh"]);
     check("search_miss_zh", &["--search", "zzzznotfound", "--lang", "zh"]);
 }
 
+/// 测试 error paths match cpp product 的行为。
 #[test]
 fn error_paths_match_cpp_product() {
     check("unknown_zh", &["zzzz", "--lang", "zh"]);

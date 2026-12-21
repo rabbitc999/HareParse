@@ -79,6 +79,7 @@ fn detect() -> Language {
     Language::En
 }
 
+/// 返回当前选定的显示语言；未显式设置时按运行环境探测。
 fn selected() -> Language {
     match SELECTED.load(Ordering::Relaxed) {
         1 => Language::Zh,
@@ -208,6 +209,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：`--ui-lang` 参数被正确识别、消费并生效。
     fn ui_lang参数解析() {
         set_selected(Language::Auto);
         let mut args = vec![

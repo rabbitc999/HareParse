@@ -395,6 +395,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：`parse_grammar` 的完整管线产出含正确开始符的配置。
     fn parse_grammar_完整管线() {
         let config = GrammarLoader::parse_grammar(
             "%mode lalr\n%token A \"a\"\n%start s\ns := A { $$ = $1; } ;\n",
@@ -443,6 +444,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：文件不存在时给出固定格式的错误与行号 0。
     fn load_grammar_file_缺文件报错格式() {
         let error = GrammarLoader::load_grammar_file("no_such_file.gram").expect_err("应当报错");
         assert_eq!(error.message, "无法打开文法文件: no_such_file.gram");
@@ -458,6 +460,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：行首 `%include` 指令的形态识别（含引号写法与干扰项）。
     fn parse_top_level_include_形态() {
         assert_eq!(
             parse_top_level_include("%include \"a.gram\""),
@@ -475,6 +478,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：路径按词法规则消解 `.` 与 `..` 段。
     fn lexically_normal_消解点段() {
         assert_eq!(lexically_normal(Path::new("a/b/./c")), PathBuf::from("a/b/c"));
         assert_eq!(lexically_normal(Path::new("a/b/../c")), PathBuf::from("a/c"));

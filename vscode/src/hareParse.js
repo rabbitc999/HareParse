@@ -33,6 +33,9 @@ function runProcess(exe, args, options = {}) {
   const started = Date.now();
   return new Promise((resolve) => {
     let child, timer, cancellation, timedOut = false, settled = false;
+    /**
+     * 收尾并交付结果。
+     */
     const finish = (code, output) => {
       if (settled) return;
       settled = true;
@@ -40,11 +43,17 @@ function runProcess(exe, args, options = {}) {
       options.signal?.removeEventListener('abort', abort);
       resolve({ code, output, cancelled: !!cancellation, timedOut, durationMs: Date.now() - started });
     };
+    /**
+     * 中止当前进行中的操作。
+     */
     const abort = () => {
       if (settled || cancellation || timedOut) return;
       cancellation = true;
       terminate();
     };
+    /**
+     * 强制终止底层进程。
+     */
     const terminate = () => {
       if (!child || child.exitCode !== null) return;
       if (process.platform === 'win32') {

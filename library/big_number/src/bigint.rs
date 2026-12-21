@@ -244,12 +244,24 @@ fn pack_base15(digits: &[u64]) -> Vec<u32> {
     limbs
 }
 
+/// 去掉 limb 向量末尾多余的高位零，保证规范表示。
+///
+/// # 参数
+/// - `limbs`：&mut Vec<u32> 类型的输入。
 fn trim_limbs(limbs: &mut Vec<u32>) {
     while limbs.last() == Some(&0) {
         limbs.pop();
     }
 }
 
+/// 按 2^32 进位逐 limb 相加，返回结果 limb 向量。
+///
+/// # 参数
+/// - `left`：&[u32] 类型的输入。
+/// - `right`：&[u32] 类型的输入。
+///
+/// # 返回
+/// 返回 `Vec<u32>` 类型的结果。
 fn add_limbs(left: &[u32], right: &[u32]) -> Vec<u32> {
     let mut out = vec![0u32; left.len().max(right.len()) + 1];
     let mut carry = 0u64;
@@ -286,12 +298,22 @@ fn sub_limbs(left: &[u32], right: &[u32]) -> Vec<u32> {
     out
 }
 
+/// 用小学竖式算法计算两个 limb 向量的乘积。
+///
+/// # 参数
+/// - `left`：&[u32] 类型的输入。
+/// - `right`：&[u32] 类型的输入。
+///
+/// # 返回
+/// 返回 `Vec<u32>` 类型的结果。
 fn schoolbook_multiply(left: &[u32], right: &[u32]) -> Vec<u32> {
     if left.is_empty() || right.is_empty() {
         return Vec::new();
     }
+    // 多开一个 limb 容纳最高位乘法产生的进位，避免末尾 Carry 溢出。
     let mut out = vec![0u32; left.len() + right.len() + 1];
     for (index, &left_limb) in left.iter().enumerate() {
+        // 用 u64 累加：两个 u32 limb 相乘最大接近 2^64，加上旧值与进位也不会丢位。
         let mut carry = 0u64;
         for (inner, &right_limb) in right.iter().enumerate() {
             let value = left_limb as u64 * right_limb as u64 + out[index + inner] as u64 + carry;
@@ -310,6 +332,12 @@ fn schoolbook_multiply(left: &[u32], right: &[u32]) -> Vec<u32> {
     out
 }
 
+/// 将 value 按 shift 个 limb 左移后累加到 target。
+///
+/// # 参数
+/// - `target`：&mut Vec<u32> 类型的输入。
+/// - `value`：&[u32] 类型的输入。
+/// - `shift`：usize 类型的输入。
 fn add_shifted(target: &mut Vec<u32>, value: &[u32], shift: usize) {
     if value.is_empty() {
         return;
@@ -335,6 +363,15 @@ fn add_shifted(target: &mut Vec<u32>, value: &[u32], shift: usize) {
     }
 }
 
+/// 用 Karatsuba 分治算法计算大整数乘法。
+///
+/// # 参数
+/// - `left`：&[u32] 类型的输入。
+/// - `right`：&[u32] 类型的输入。
+/// - `threshold`：usize 类型的输入。
+///
+/// # 返回
+/// 返回 `Vec<u32>` 类型的结果。
 fn karatsuba_multiply(left: &[u32], right: &[u32], threshold: usize) -> Vec<u32> {
     if left.is_empty() || right.is_empty() {
         return Vec::new();
@@ -351,6 +388,8 @@ fn karatsuba_multiply(left: &[u32], right: &[u32], threshold: usize) -> Vec<u32>
 
     let low_product = karatsuba_multiply(left_low, right_low, threshold);
     let high_product = karatsuba_multiply(left_high, right_high, threshold);
+    // Karatsuba 关键：用 (a+b)(c+d) 减掉低位与高位乘积得到中间项，
+    // 把原本四次子乘法压成三次，递归深度相同时 asymptotically 更快。
     let left_sum = add_limbs(left_low, left_high);
     let right_sum = add_limbs(right_low, right_high);
     let mut middle_product = karatsuba_multiply(&left_sum, &right_sum, threshold);
@@ -1239,6 +1278,7 @@ impl_arithmetic!(Rem, rem, core_rem, RemAssign, rem_assign);
 impl Neg for BigInt {
     type Output = BigInt;
 
+    /// 实现一元取负运算。
     fn neg(mut self) -> BigInt {
         self.sign = -self.sign;
         self
@@ -1248,12 +1288,14 @@ impl Neg for BigInt {
 impl Neg for &BigInt {
     type Output = BigInt;
 
+    /// 实现一元取负运算。
     fn neg(self) -> BigInt {
         -self.clone()
     }
 }
 
 impl PartialEq for BigInt {
+    /// 判断两个值是否相等。
     fn eq(&self, other: &BigInt) -> bool {
         self.compare(other) == 0
     }
@@ -1262,12 +1304,14 @@ impl PartialEq for BigInt {
 impl Eq for BigInt {}
 
 impl PartialOrd for BigInt {
+    /// 偏序比较，返回两个值的大小关系（不可比较时为 None）。
     fn partial_cmp(&self, other: &BigInt) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
 impl Ord for BigInt {
+    /// 全序比较，返回两个值的大小关系。
     fn cmp(&self, other: &BigInt) -> Ordering {
         match self.compare(other) {
             -1 => Ordering::Less,
@@ -1324,6 +1368,7 @@ macro_rules! impl_from_integer {
     ($($type:ty => $method:ident),+ $(,)?) => {
         $(
             impl From<$type> for BigInt {
+                /// 从输入参数构造当前类型的值。
                 fn from(value: $type) -> BigInt {
                     BigInt::$method(value as _)
                 }

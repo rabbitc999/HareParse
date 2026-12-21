@@ -241,6 +241,7 @@ pub struct AnalysisResult {
 }
 
 impl Default for AnalysisResult {
+    /// 构造空的分析结果：默认带 FOLLOW 集（SLR/LL/DD 用），各状态表留空。
     fn default() -> Self {
         AnalysisResult {
             mode: String::new(),

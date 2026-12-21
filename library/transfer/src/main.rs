@@ -7,6 +7,7 @@ use quad_transfer::{
     write_quads, Target,
 };
 
+/// 程序入口。
 fn main() -> Result<(), String> {
     let default_path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("example/minimal.quad");

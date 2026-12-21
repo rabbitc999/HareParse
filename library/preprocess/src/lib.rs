@@ -341,6 +341,7 @@ pub struct Options {
 }
 
 impl Default for Options {
+    /// 返回该类型的默认值。
     fn default() -> Self {
         Options {
             syntax: Syntax::Auto,
@@ -407,6 +408,7 @@ pub struct Diagnostic {
 }
 
 impl Default for Diagnostic {
+    /// 返回该类型的默认值。
     fn default() -> Self {
         Diagnostic {
             severity: Severity::Error,
@@ -447,6 +449,7 @@ impl Diagnostic {
 }
 
 impl fmt::Display for Diagnostic {
+    /// 实现格式化输出特质，把当前值写入格式化器。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.to_text())
     }
@@ -691,6 +694,7 @@ impl Preprocessor {
 mod tests {
     use super::*;
 
+    /// 测试前缀指令与文法语法保持一致。
     #[test]
     fn prefixes_follow_syntax() {
         let mut options = Options::default();
@@ -704,6 +708,7 @@ mod tests {
         assert_eq!(options.prefixes(), "@");
     }
 
+    /// 测试合法名称的解析规则。
     #[test]
     fn valid_names() {
         assert!(Preprocessor::is_valid_name("DEBUG"));
@@ -713,6 +718,7 @@ mod tests {
         assert!(!Preprocessor::is_valid_name("a-b"));
     }
 
+    /// 测试宏定义的双向解析。
     #[test]
     fn defines_parse_both_ways() {
         let mut define = Define::default();
@@ -731,6 +737,7 @@ mod tests {
         assert_eq!(error.code, "bad-name");
     }
 
+    /// 测试布尔真值的解析。
     #[test]
     fn truth_values() {
         for falsy in ["", "0", "off", "False", "no", " 0 "] {
@@ -741,6 +748,7 @@ mod tests {
         }
     }
 
+    /// 测试通过公开 API 处理表达式。
     #[test]
     fn expressions_through_public_api() {
         let preprocessor = Preprocessor::default();
@@ -770,6 +778,7 @@ mod tests {
         assert_eq!(error.column, 5);
     }
 
+    /// 测试文本一致性与行号映射。
     #[test]
     fn text_identity_and_line_map() {
         let preprocessor = Preprocessor::default();
@@ -781,6 +790,7 @@ mod tests {
         assert_eq!(result.lines_out, 4);
     }
 
+    /// 测试诊断信息的展示文本。
     #[test]
     fn diagnostic_display() {
         let diagnostic = Diagnostic {

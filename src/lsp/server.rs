@@ -284,6 +284,7 @@ impl Server {
         let id = message.get("id");
         let method = message.get_string("method", "");
         let params = message.get("params");
+        // JSON-RPC 里带 id 的才是请求（要回复），没有 id 的是通知（只处理、不回）。
         let is_request = !id.is_null();
         if method.is_empty() {
             return String::new();
@@ -337,6 +338,8 @@ impl Server {
             }
             "exit" => {
                 self.exit_requested = true;
+                // 协议约定：先 shutdown 再 exit 才是正常退出（0）；跳过 shutdown 直接
+                // exit 视为异常终止（1），让编辑器能察觉服务器不是被干净关掉的。
                 self.exit_code = if self.shutdown { 0 } else { 1 };
                 return String::new();
             }

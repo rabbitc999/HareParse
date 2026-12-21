@@ -854,6 +854,7 @@ struct Replacement {
 /// C++ `std::filesystem::weakly_canonical` 的近似实现：能规范化多少就
 /// 规范化多少（文件不存在时对已存在的父目录做规范化，再拼上文件名）。
 fn weakly_canonical(path: &Path) -> PathBuf {
+    /// 去掉 Windows 路径Canonicalize 产生的 `\?\` 前缀，贴近 C++ 版输出。
     fn strip_verbatim(path: PathBuf) -> PathBuf {
         // Windows 的 canonicalize 会给出 `\\?\` 前缀，剥掉以贴近 C++ 的输出
         let text = path.as_os_str().to_string_lossy().into_owned();
@@ -1289,6 +1290,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：`%token ... include` 把手写字面量与 CSV 字面量合并去重。
     fn include_展开合并手写与_csv_字面量() {
         let dir = make_temp_dir("merge");
         let csv = dir.join("words.csv");
@@ -1308,6 +1310,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：`include` 展开时保留 `<value>` 等 union 成员标签。
     fn include_保留_union_成员标签() {
         let dir = make_temp_dir("tag");
         fs::write(dir.join("c.csv"), "KW,\"hi\"\n").expect("写 CSV 失败");
@@ -1355,6 +1358,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：CSV 各列格式错误逐条给出精确的行列提示。
     fn csv_格式错误逐一报() {
         let dir = make_temp_dir("format");
         let base = dir.to_str().expect_internal("路径非法");
@@ -1393,6 +1397,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：CSV 中没有对应行时删除 `%include` 行。
     fn csv_里没有对应行时删除_include_行() {
         let dir = make_temp_dir("empty");
         fs::write(dir.join("c.csv"), "OTHER,\"x\"\n").expect("写 CSV 失败");

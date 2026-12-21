@@ -45,6 +45,10 @@
 macro_rules! json_model {
     ($model:ty, $( $name:literal => $field:ident ),+ $(,)?) => {
         impl $crate::JsonModel for $model {
+            /// 返回结构体所有字段名组成的静态切片。
+            ///
+            /// # 返回
+            /// 返回 `&'static [&'static str]` 类型的结果。
             fn field_names() -> &'static [&'static str] {
                 &[ $( $name ),+ ]
             }
@@ -102,12 +106,14 @@ macro_rules! json_model {
         }
 
         impl $crate::ToJson for $model {
+            /// 把当前类型序列化为 JSON 值。
             fn to_json(&self) -> $crate::Value {
                 <Self as $crate::JsonModel>::to_json_object(self)
             }
         }
 
         impl $crate::FromJson for $model {
+            /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
             fn from_json(
                 value: &$crate::Value,
                 ctx: &mut $crate::Context<'_>,
@@ -205,6 +211,7 @@ macro_rules! json_enum {
 
         /// 缺省值 = 第一个变体（对应 C++ 版枚举值 0 的习惯写法）。
         impl ::std::default::Default for $name {
+            /// 返回该类型的默认值。
             fn default() -> Self {
                 <$name>::$first
             }
@@ -218,6 +225,7 @@ macro_rules! json_enum {
         }
 
         impl $crate::FromJson for $name {
+            /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
             fn from_json(
                 value: &$crate::Value,
                 ctx: &mut $crate::Context<'_>,

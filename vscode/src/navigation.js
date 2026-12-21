@@ -14,6 +14,9 @@ async function fileKey(file) {
 
 /** @brief 判断 UTF-16 位置是否在左闭右开范围内。 */
 function contains(range, position) {
+  /**
+   * 比较两个位置，判断 a 是否排在 b 之前。
+   */
   const before = (a, b) => a.line < b.line || (a.line === b.line && a.character < b.character);
   return !before(position, range.start) && before(position, range.end);
 }
@@ -190,6 +193,9 @@ function registerNavigation(context, deps) {
   const index = new NavigationIndex(deps);
   const range = item => new vscode.Range(new vscode.Position(item.start.line, item.start.character),
     new vscode.Position(item.end.line, item.end.character));
+  /**
+   * 运行指定的程序或流程。
+   */
   const run = async (document, position, token, operation, rename = false) => {
     try {
       const snapshot = await index.gather(document, token);

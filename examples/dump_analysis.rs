@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use hareparse::analysis;
 use hareparse::grammar_loader::GrammarLoader;
 
+/// 程序入口。
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut mode_override: Option<String> = None;

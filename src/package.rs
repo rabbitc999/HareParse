@@ -30,6 +30,7 @@ struct ScriptCleanup {
 }
 
 impl Drop for ScriptCleanup {
+    /// 离开作用域时清理临时映像文件与目录（忽略清理失败）。
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.file);
         let _ = fs::remove_dir(&self.directory);

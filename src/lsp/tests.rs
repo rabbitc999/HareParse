@@ -133,6 +133,7 @@ fn has_label(items: &[super::types::CompletionItem], label: &str) -> bool {
 }
 
 #[test]
+/// 测试：LSP 报文按 `Content-Length` 成帧与解析，含长度不符的报错。
 fn frames_messages_with_content_length() {
     let payload = "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}";
     let framed = frame_message(payload);
@@ -151,6 +152,7 @@ fn frames_messages_with_content_length() {
 }
 
 #[test]
+/// 测试：干净文法不产生错误级诊断，token/规则数量符合预期。
 fn clean_grammar_has_no_errors() {
     let mut doc = GrammarDocument::new();
     doc.set_text(CLEAN_GRAMMAR);
@@ -195,6 +197,7 @@ fn clean_grammar_has_no_errors() {
 }
 
 #[test]
+/// 测试：带 include 尾缀的区块指令不需要结束标记。
 fn section_markers_with_include_tail_need_no_terminator() {
     let mut doc = GrammarDocument::new();
     doc.set_text(
@@ -219,6 +222,7 @@ fn section_markers_with_include_tail_need_no_terminator() {
 }
 
 #[test]
+/// 测试：已禁用的旧代码块写法被诊断，且不进入补全候选。
 fn rejects_disabled_legacy_code_block() {
     let mut doc = GrammarDocument::new();
     doc.set_text("%{{\nint legacy;\n}}%\n");
@@ -233,6 +237,7 @@ fn rejects_disabled_legacy_code_block() {
 }
 
 #[test]
+/// 测试：区块类指令被正确识别（回归 `%endcode`/`%endbody` 误报）。
 fn section_directives_are_known() {
     let mut doc = GrammarDocument::new();
     doc.set_text(SECTION_GRAMMAR);
@@ -268,6 +273,7 @@ fn section_directives_are_known() {
 }
 
 #[test]
+/// 测试：token include 只追加别名，不把 `include` 本身当成 token。
 fn token_include_only_appends_aliases() {
     let mut doc = GrammarDocument::new();
     doc.set_text(TOKEN_INCLUDE_GRAMMAR);
@@ -367,6 +373,7 @@ fn token_include_only_appends_aliases() {
 }
 
 #[test]
+/// 测试：残缺文法逐项报出全部问题及可用的快速修复。
 fn broken_grammar_reports_every_problem() {
     let mut doc = GrammarDocument::new();
     doc.set_text(BROKEN_GRAMMAR);
@@ -391,6 +398,7 @@ fn broken_grammar_reports_every_problem() {
 }
 
 #[test]
+/// 测试：新分析模式与 `%glr_max_results` 指令被识别。
 fn new_modes_and_glr_directive_are_known() {
     // 1. %mode glr + %glr_max_results：一条错误诊断都不该有。
     let mut glr = GrammarDocument::new();
@@ -433,6 +441,7 @@ fn new_modes_and_glr_directive_are_known() {
 }
 
 #[test]
+/// 测试：`%example` 指令被识别，可悬停与补全。
 fn example_directive_is_known() {
     let mut doc = GrammarDocument::new();
     doc.set_text("%example \"say \\\"hi\\\"\\nnext\"\n%tree\n%start text\ntext := STRING;\n");
@@ -444,6 +453,7 @@ fn example_directive_is_known() {
 }
 
 #[test]
+/// 测试：`%include`/`%build_files` 等指令被识别并可补全。
 fn include_and_build_directives_are_known() {
     let mut doc = GrammarDocument::new();
     doc.set_text(
@@ -506,6 +516,7 @@ fn includes_are_credit_to_the_main_document() {
 }
 
 #[test]
+/// 测试：LSP 服务器从初始化到处理请求的端到端流程。
 fn server_session_works_end_to_end() {
     let mut server = Server::new();
     let init = server.handle_message(
@@ -561,6 +572,7 @@ fn server_session_works_end_to_end() {
 }
 
 #[test]
+/// 测试：符号索引给出工作区重命名所需的全部出现位置。
 fn symbol_index_feeds_workspace_rename() {
     let mut server = Server::new();
     let text = "%token A \"a\"\n%start top\ntop := A;\n";
@@ -577,6 +589,7 @@ fn symbol_index_feeds_workspace_rename() {
 }
 
 #[test]
+/// 测试：未闭合的区块、语义动作与注释被分别诊断。
 fn reports_broken_section_markers() {
     let mut doc = GrammarDocument::new();
     doc.set_text("%code\nint x;\n");
@@ -596,6 +609,7 @@ fn reports_broken_section_markers() {
 }
 
 #[test]
+/// 测试：lex 模式不提示「未使用的 Token」，解析模式则提示。
 fn lex_mode_skips_unused_warnings() {
     // `%mode lex` 只有词法、没有规则，谈不上「没用到的 Token」。
     let mut doc = GrammarDocument::new();
@@ -624,6 +638,7 @@ expr := expr PLUS term { $$ = $1 + $3;
 "#;
 
 #[test]
+/// 测试：语义 token 不跨行且长度为正。
 fn semantic_tokens_never_cross_lines() {
     let mut doc = GrammarDocument::new();
     doc.set_text(MULTILINE_HIGHLIGHT_GRAMMAR);
@@ -643,6 +658,7 @@ fn semantic_tokens_never_cross_lines() {
 }
 
 #[test]
+/// 测试：多行注释与跨行语义动作都被完整高亮。
 fn semantic_tokens_cover_multiline_comments_and_actions() {
     let mut doc = GrammarDocument::new();
     doc.set_text(MULTILINE_HIGHLIGHT_GRAMMAR);
@@ -680,6 +696,7 @@ fn semantic_tokens_split_uses_utf16_line_width() {
 }
 
 #[test]
+/// 测试：没有基础目录时 include 补全给出占位候选。
 fn uri_directory_decodes_file_urls() {
     // 间接覆盖：`%include` 的补全要靠它把 URI 变成目录。
     let mut doc = GrammarDocument::new();

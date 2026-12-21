@@ -10,11 +10,17 @@ const preview = require('./preview');
 
 let currentPanel = null;
 
+/**
+ * 把一个值转义为 CSV 单元格文本。
+ */
 function csvCell(value) {
   const text = String(value == null ? '' : value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/**
+ * 把词法单元列表渲染为 CSV 文本。
+ */
 function tokenCsv(tokens) {
   const lines = ['类型,词素,行,列'];
   for (const token of tokens) {
@@ -44,6 +50,9 @@ class PreviewPanel {
     );
   }
 
+  /**
+   * 根据新选项刷新显示内容。
+   */
   update(options) {
     this.options = options;
     this.panel.title = `HareParse 解析预览 - ${path.basename(options.grammarFile)}`;
@@ -54,6 +63,9 @@ class PreviewPanel {
     });
   }
 
+  /**
+   * 处理预览面板发来的消息。
+   */
   async onMessage(message) {
     if (!message || typeof message.type !== 'string') return;
     if (message.type === 'run') {
@@ -83,6 +95,9 @@ class PreviewPanel {
     }
   }
 
+  /**
+   * 保存词法单元到文件。
+   */
   async saveTokens() {
     if (!this.result || !this.result.tokens.length) {
       void this.vscode.window.showInformationMessage('HareParse：当前没有可保存的 Token。');
@@ -99,6 +114,9 @@ class PreviewPanel {
     void this.vscode.window.showInformationMessage(`HareParse：Token 表已保存到 ${target.fsPath}`);
   }
 
+  /**
+   * 选择语法树导出目标文件。
+   */
   async chooseTreeTarget() {
     if (!this.result || !this.result.trees.length) {
       void this.vscode.window.showInformationMessage('HareParse：当前没有可保存的语法树。');
@@ -125,6 +143,9 @@ class PreviewPanel {
     await this.panel.webview.postMessage({ type: 'exportTree', requestId, format: choice.format });
   }
 
+  /**
+   * 把语法树内容写入目标文件。
+   */
   async writeTreeExport(message) {
     const target = this.exportTargets.get(message.requestId);
     if (!target) return;
@@ -145,6 +166,9 @@ class PreviewPanel {
     }
   }
 
+  /**
+   * 释放对象持有的资源。
+   */
   dispose() {
     if (currentPanel === this) currentPanel = null;
     this.exportTargets.clear();
@@ -155,6 +179,9 @@ class PreviewPanel {
   }
 }
 
+/**
+ * 创建并显示语法树预览面板。
+ */
 function showPreview(vscode, options) {
   if (currentPanel) {
     currentPanel.update(options);
@@ -170,6 +197,9 @@ function showPreview(vscode, options) {
   return currentPanel;
 }
 
+/**
+ * 释放当前预览面板。
+ */
 function disposePreview() {
   if (!currentPanel) return;
   const instance = currentPanel;
@@ -178,6 +208,9 @@ function disposePreview() {
   try { instance.panel.dispose(); } catch { /* 扩展宿主可能已先释放面板。 */ }
 }
 
+/**
+ * 生成预览面板的 HTML 内容。
+ */
 function getHtml(webview, grammarName) {
   const nonce = crypto.randomBytes(16).toString('base64');
   const safeName = grammarName.replace(/[&<>"']/g, (character) => ({
@@ -258,12 +291,18 @@ function getHtml(webview, grammarName) {
     let treeWidth = 0;
     let treeHeight = 0;
 
+    /**
+     * 对 HTML 特殊字符进行转义。
+     */
     function esc(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, function(character) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character];
       });
     }
 
+    /**
+     * 返回语法树节点的显示标签。
+     */
     function nodeLabel(node) {
       let label = String(node.name || '?');
       if (node.text) label += '  "' + String(node.text).replace(/\\n/g, '\\\\n') + '"';
@@ -271,11 +310,17 @@ function getHtml(webview, grammarName) {
       return label;
     }
 
+    /**
+     * 把标签截断到指定宽度。
+     */
     function shortLabel(label, width) {
       const limit = Math.max(10, Math.floor((width - 18) / 7));
       return label.length > limit ? label.slice(0, Math.max(1, limit - 1)) + '…' : label;
     }
 
+    /**
+     * 把语法树渲染为 SVG 文本。
+     */
     function buildTreeSvg(trees) {
       if (!trees.length) return '';
       const root = trees.length === 1 ? trees[0] : {
@@ -287,6 +332,9 @@ function getHtml(webview, grammarName) {
       const margin = 22;
       let maxDepth = 0;
 
+      /**
+       * 测量子树布局所需的尺寸。
+       */
       function measure(node, depth) {
         const children = Array.isArray(node.children) ? node.children.map(function(child) {
           return measure(child, depth + 1);
@@ -302,6 +350,9 @@ function getHtml(webview, grammarName) {
       const layoutRoot = measure(root, 0);
       const nodes = [];
       const edges = [];
+      /**
+       * 计算子树中各节点的坐标。
+       */
       function place(node, left) {
         const center = left + node.width / 2;
         const y = margin + node.depth * (nodeHeight + verticalGap);
@@ -338,6 +389,9 @@ function getHtml(webview, grammarName) {
         + '" viewBox="0 0 ' + treeWidth + ' ' + treeHeight + '">' + body + '</svg>';
     }
 
+    /**
+     * 把词法单元渲染为 HTML 表格。
+     */
     function renderTokens(tokens) {
       tokenBody.textContent = '';
       for (const token of tokens) {
@@ -351,11 +405,17 @@ function getHtml(webview, grammarName) {
       }
     }
 
+    /**
+     * 切换预览面板中的分页。
+     */
     function showPane(id) {
       document.querySelectorAll('.pane').forEach(function(item) { item.classList.toggle('active', item.id === id); });
       document.querySelectorAll('.tab').forEach(function(item) { item.classList.toggle('active', item.dataset.pane === id); });
     }
 
+    /**
+     * 执行预览面板的命令处理流程。
+     */
     function run() {
       runButton.disabled = true;
       saveTokens.disabled = true;
@@ -399,6 +459,9 @@ function getHtml(webview, grammarName) {
       if (message.type === 'exportTree') exportTree(message);
     });
 
+    /**
+     * 把语法树导出为文件。
+     */
     function exportTree(message) {
       if (!currentSvg) {
         vscode.postMessage({ type: 'treeExport', requestId: message.requestId, error: '没有可导出的语法树' });

@@ -12,6 +12,7 @@ use hareparse::grammar_loader::GrammarLoader;
 use hareparse::grammar_types::LexSpec;
 use hareparse::utils::collapse_blank_lines;
 
+/// 读取并返回测试夹具文本内容。
 fn fixture(name: &str) -> String {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name);
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("读取 fixture {} 失败：{}", name, error))
@@ -26,6 +27,7 @@ a := a NUM { $$ = $1 + $2; }
   | NUM { $$ = $1; } ;
 ";
 
+/// 从文法配置中提取词法规格。
 fn lex_spec_of(config: &hareparse::grammar_types::GrammarConfig) -> LexSpec {
     LexSpec {
         regex: config.regex_defs.clone(),

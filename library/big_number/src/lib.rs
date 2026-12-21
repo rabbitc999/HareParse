@@ -77,6 +77,7 @@ pub enum NumberError {
 }
 
 impl fmt::Display for NumberError {
+    /// 把错误类型写成与 C++ 版一致中文文案。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             NumberError::DivisionByZero => "除以零",

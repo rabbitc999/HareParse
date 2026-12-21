@@ -20,12 +20,14 @@ impl Position {
 }
 
 impl PartialOrd for Position {
+    /// 借助 `Ord` 的全序实现偏序比较。
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
     }
 }
 
 impl Ord for Position {
+    /// 位置比较：先比行号，行号相同再比列号。
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.line
             .cmp(&other.line)

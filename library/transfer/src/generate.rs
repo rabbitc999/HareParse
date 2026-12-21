@@ -1,5 +1,12 @@
 // 目标代码生成（由 lib.rs 用 include! 拼进同一模块）。
 
+/// 判断名字是否形如寄存器。
+///
+/// # 参数
+/// - `name`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn register_like(name: &str) -> bool {
     if name.is_empty() {
         return false;
@@ -19,6 +26,14 @@ fn register_like(name: &str) -> bool {
         && name[1..].chars().all(|c| c.is_ascii_digit())
 }
 
+/// 返回指定类型的默认加载模板。
+///
+/// # 参数
+/// - `target`：Target 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn default_load(target: Target, ty: &str) -> String {
     let bits = type_bits(ty);
     let unsigned = is_unsigned_type(ty);
@@ -52,6 +67,14 @@ fn default_load(target: Target, ty: &str) -> String {
     }
 }
 
+/// 返回指定类型的默认存储模板。
+///
+/// # 参数
+/// - `target`：Target 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn default_store(target: Target, ty: &str) -> String {
     let bits = type_bits(ty);
     if is_float_type(ty) {
@@ -84,6 +107,14 @@ fn default_store(target: Target, ty: &str) -> String {
     }
 }
 
+/// 返回目标平台对应的分支指令助记符。
+///
+/// # 参数
+/// - `target`：Target 类型的输入。
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `&'static str` 类型的结果。
 fn branch_mnemonic(target: Target, base: &str) -> &'static str {
     let condition = match base {
         "==" => "EQ",
@@ -119,10 +150,15 @@ struct Generator<'a> {
 }
 
 impl<'a> Generator<'a> {
+    /// 返回当前指令的字索引。
+    ///
+    /// # 返回
+    /// 返回 `u32` 类型的结果。
     fn word(&self) -> u32 {
         self.config.word_bits
     }
 
+    /// 生成一条目标代码或指令。
     fn emit(&mut self, text: String) {
         self.out.push_str(&format!("    {text}\n"));
     }
@@ -173,18 +209,41 @@ impl<'a> Generator<'a> {
         self.type_of(operand)
     }
 
+    /// 判断类型是否需要多个字。
+    ///
+    /// # 参数
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     fn wide(&self, ty: &str) -> bool {
         !is_float_type(ty) && type_bits(ty) > self.word()
     }
 
+    /// 返回类型占用的字数。
+    ///
+    /// # 参数
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `u32` 类型的结果。
     fn words_of(&self, ty: &str) -> u32 {
         (type_bits(ty) + self.word() - 1) / self.word()
     }
 
+    /// 返回指定名字的类型。
     fn type_of(&self, name: &str) -> String {
         self.types.get(name).cloned().unwrap_or_else(|| default_type().into())
     }
 
+    /// 推断操作数的源类型。
+    ///
+    /// # 参数
+    /// - `operand`：&str 类型的输入。
+    /// - `quad`：&Quad 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn source_type(&self, operand: &str, quad: &Quad) -> String {
         if is_numeric_literal(operand) {
             operation_type(quad, &self.declared)
@@ -193,14 +252,35 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// 判断名字是否为寄存器。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     fn is_register(&self, name: &str) -> bool {
         self.registers.contains_key(name) || register_like(name)
     }
 
+    /// 把名字映射为目标平台寄存器。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn map_register(&self, name: &str) -> String {
         self.registers.get(name).cloned().unwrap_or_else(|| name.to_string())
     }
 
+    /// 返回指定类型的加载模板。
+    ///
+    /// # 参数
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn load_template(&self, ty: &str) -> String {
         if ty == default_type() {
             command(self.config, "memory_load", "LH {dst}, {name}")
@@ -209,6 +289,13 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// 返回指定类型的存储模板。
+    ///
+    /// # 参数
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn store_template(&self, ty: &str) -> String {
         if ty == default_type() {
             command(self.config, "memory_store", "SH {src}, {name}")
@@ -217,6 +304,12 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// 把操作数加载到指定寄存器。
+    ///
+    /// # 参数
+    /// - `reg`：&str 类型的输入。
+    /// - `operand`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
     fn load_to(&mut self, reg: &str, operand: &str, ty: &str) {
         if self.is_register(operand) {
             let resolved = self.map_register(operand);
@@ -235,6 +328,12 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// 把寄存器值存储到目标位置。
+    ///
+    /// # 参数
+    /// - `destination`：&str 类型的输入。
+    /// - `reg`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
     fn store_to(&mut self, destination: &str, reg: &str, ty: &str) {
         if self.is_register(destination) {
             let resolved = self.map_register(destination);
@@ -260,6 +359,12 @@ impl<'a> Generator<'a> {
         self.emit_lines(&store, ["", "", "", "", &reg, &destination, ""], target_type);
     }
 
+    /// 加载变量的指定字到寄存器。
+    ///
+    /// # 参数
+    /// - `reg`：&str 类型的输入。
+    /// - `variable`：&str 类型的输入。
+    /// - `index`：u32 类型的输入。
     fn load_word(&mut self, reg: &str, variable: &str, index: u32) {
         let template = self.load_template(&self.word_type.clone());
         let word_type = self.word_type.clone();
@@ -267,6 +372,12 @@ impl<'a> Generator<'a> {
         self.emit_lines(&template, [reg, "", "", "", "", &name, ""], &word_type);
     }
 
+    /// 把寄存器值存储到变量的指定字。
+    ///
+    /// # 参数
+    /// - `variable`：&str 类型的输入。
+    /// - `index`：u32 类型的输入。
+    /// - `reg`：&str 类型的输入。
     fn store_word(&mut self, variable: &str, index: u32, reg: &str) {
         let template = self.store_template(&self.word_type.clone());
         let word_type = self.word_type.clone();
@@ -274,6 +385,13 @@ impl<'a> Generator<'a> {
         self.emit_lines(&template, ["", "", "", "", reg, &name, ""], &word_type);
     }
 
+    /// 加载操作数的指定字到寄存器。
+    ///
+    /// # 参数
+    /// - `reg`：&str 类型的输入。
+    /// - `operand`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    /// - `index`：u32 类型的输入。
     fn load_word_operand(&mut self, reg: &str, operand: &str, ty: &str, index: u32) {
         if !is_numeric_literal(operand) {
             self.load_word(reg, operand, index);

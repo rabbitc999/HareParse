@@ -194,6 +194,7 @@ struct ConditionParser<'a> {
 }
 
 impl<'a> ConditionParser<'a> {
+    /// 用原文 `text` 与宏表 `defines` 构造条件表达式解析器，位置置于开头。
     fn new(text: &'a str, defines: &'a DefineMap) -> ConditionParser<'a> {
         ConditionParser {
             text,
@@ -203,10 +204,12 @@ impl<'a> ConditionParser<'a> {
         }
     }
 
+    /// 是否已经记录了解析错误。
     fn failed(&self) -> bool {
         self.error.is_some()
     }
 
+    /// 记录第一条错误 `message`；已有错误时不覆盖。
     fn fail(&mut self, message: String) {
         if self.error.is_none() {
             self.error = Some(Error::new(message, 0));
@@ -228,6 +231,7 @@ impl<'a> ConditionParser<'a> {
         Some(value)
     }
 
+    /// 跳过当前位置的空格、制表符与回车。
     fn skip_space(&mut self) {
         let bytes = self.text.as_bytes();
         while self.pos < bytes.len()
@@ -248,6 +252,7 @@ impl<'a> ConditionParser<'a> {
         }
     }
 
+    /// 记录「运算符缺少操作数」的错误。
     fn fail_missing_operand(&mut self) {
         self.fail(
             "条件表达式里运算符缺操作数（'&&' / '||' / '!' 两侧都要有变量或括号)".to_string(),
@@ -671,6 +676,7 @@ body();
     }
 
     #[test]
+    /// 测试：`%define` 名字/取值参数解析成布尔标志的规则。
     fn define参数解析() {
         assert!(Preprocessor::parse_define_argument("DEBUG").unwrap().1);
         assert!(!Preprocessor::parse_define_argument("DEBUG=0").unwrap().1);

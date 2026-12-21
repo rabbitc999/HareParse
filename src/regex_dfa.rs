@@ -105,6 +105,7 @@ pub struct RegexNode {
 }
 
 impl RegexNode {
+    /// 创建一个指定类型的正则 AST 节点，其余字段取中性默认值。
     fn new(kind: NodeKind) -> Box<RegexNode> {
         Box::new(RegexNode {
             kind,
@@ -121,12 +122,14 @@ impl RegexNode {
         })
     }
 
+    /// 构造一元节点，把 `child` 挂到左子节点。
     fn unary(kind: NodeKind, child: Box<RegexNode>) -> Box<RegexNode> {
         let mut node = RegexNode::new(kind);
         node.left = Some(child);
         node
     }
 
+    /// 构造二元节点，把 `left`、`right` 分别挂到左右子节点。
     fn binary(kind: NodeKind, left: Box<RegexNode>, right: Box<RegexNode>) -> Box<RegexNode> {
         let mut node = RegexNode::new(kind);
         node.left = Some(left);
@@ -379,6 +382,7 @@ struct RegexParser {
 }
 
 impl RegexParser {
+    /// 用模式串构造正则解析器，先把文本解码成码点序列以便按码点匹配。
     fn new(pattern: &str) -> RegexParser {
         RegexParser {
             unicode: false,
@@ -391,6 +395,7 @@ impl RegexParser {
         }
     }
 
+    /// 是否已经记录了语法错误。
     fn failed(&self) -> bool {
         self.error.is_some()
     }
@@ -402,6 +407,7 @@ impl RegexParser {
         }
     }
 
+    /// 查看当前位置往后 `offset` 个码点；越界返回 `NONE`。
     fn peek(&self, offset: usize) -> u32 {
         let index = self.pos + offset;
         if index < self.points.len() {
@@ -420,6 +426,7 @@ impl RegexParser {
         render_point(point)
     }
 
+    /// 取出当前码点并前进一位；到末尾返回 `NONE`。
     fn next(&mut self) -> u32 {
         let point = self.peek(0);
         if point != NONE {
@@ -428,16 +435,19 @@ impl RegexParser {
         point
     }
 
+    /// 判断码点是否为十进制数字。
     fn is_digit(point: u32) -> bool {
         (b'0' as u32..=b'9' as u32).contains(&point)
     }
 
+    /// 判断码点是否为十六进制数字（大小写均可）。
     fn is_hex_digit(point: u32) -> bool {
         (b'0' as u32..=b'9' as u32).contains(&point)
             || (b'a' as u32..=b'f' as u32).contains(&point)
             || (b'A' as u32..=b'F' as u32).contains(&point)
     }
 
+    /// 把十六进制数字码点转换成 0～15 的数值。
     fn hex_value(point: u32) -> u32 {
         if (b'0' as u32..=b'9' as u32).contains(&point) {
             return point - b'0' as u32;
@@ -470,6 +480,8 @@ impl RegexParser {
                 }
             }
             if self.peek(0) != b')' as u32 {
+                // 不是完整的 (?flags) 前缀（比如 (?i 后没右括号）就整体回退，
+                // 交给后面的组解析器当普通分组处理并给出对应错误。
                 self.pos = begin;
                 break;
             }
@@ -478,6 +490,8 @@ impl RegexParser {
             self.unicode = unicode;
         }
         let node = self.parse_alt();
+        // 反向引用解析时只记录“见过最大的编号”，等整条正则建完、分组总数确定后
+        // 再统一校验，否则前向引用会被误判为越界。
         if self.max_reference > self.capture_count {
             self.fail("反向引用编号超过捕获组数量".to_string());
         }
@@ -529,6 +543,7 @@ impl RegexParser {
         }
         Some(node)
     }
+    /// 解析因子：一个原子后接 `*`、`+`、`?` 等量词。
     fn parse_factor(&mut self) -> Option<Box<RegexNode>> {
         let mut node = self.parse_atom()?;
         while !self.failed() {
@@ -1213,6 +1228,7 @@ struct RegexNfa {
 }
 
 impl RegexNfa {
+    /// 用字符类单元格表 `cells` 构造 NFA 构建器。
     fn new(cells: Vec<RegexCell>) -> RegexNfa {
         RegexNfa {
             cells,
@@ -1224,12 +1240,14 @@ impl RegexNfa {
         }
     }
 
+    /// 由 AST 构建 NFA，并记录起点状态与接受状态。
     fn build(&mut self, ast: &RegexNode) {
         let (start, accept) = self.build_node(ast);
         self.start = start;
         self.accept = accept;
     }
 
+    /// 分配一个新状态编号并初始化其转移表与 ε 边表，返回该编号。
     fn new_state(&mut self) -> i32 {
         let state = self.state_count;
         self.state_count += 1;
@@ -1249,6 +1267,7 @@ impl RegexNfa {
         symbols.into_iter().collect()
     }
 
+    /// 为 `start` 到 `end` 添加覆盖给定码点区间的全部字符类转移边。
     fn add_class_edges(&mut self, start: i32, end: i32, ranges: &[(u32, u32)]) {
         for symbol in self.symbols_of(ranges) {
             self.trans
@@ -1640,6 +1659,7 @@ pub fn char_classes(class_sets: &[Vec<(u32, u32)>]) -> (Vec<RegexCell>, Vec<i32>
         range_lists.push(ranges);
     }
     let bounds: Vec<u32> = starts.into_iter().collect();
+    /// 按「所属码点区间签名」对码点轴分段时的一个片段：签名、起止码点。
     struct Segment {
         signature: Vec<bool>,
         first: u32,

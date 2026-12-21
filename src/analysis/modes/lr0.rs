@@ -85,6 +85,7 @@ pub fn lr0_build_tables(
                     }
                     continue;
                 }
+                // 增广起始产生式完整即为接受态，优先于下面的「全终结符归约」。
                 if item.lhs == start {
                     recorder.record(
                         state_id as i32,

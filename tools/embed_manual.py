@@ -145,6 +145,7 @@ def directives():
     found = {}
 
     def collect(path, key):
+        """按 key 收集指定文件中的条目。"""
         for _, cells in tables(path):
             if len(cells) < 2 or "%" not in cells[0]:
                 continue
@@ -164,6 +165,7 @@ def directives():
 
 
 def mode_matrix(path):
+    """解析模式矩阵表。"""
     r"""读支持矩阵：表头给目标语言，行给模式。
 
     返回（语言表, 模式名 -> 算法或用途）。表头那一行的数据行（`ll0`）也要

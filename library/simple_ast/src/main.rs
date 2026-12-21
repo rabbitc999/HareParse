@@ -1,5 +1,6 @@
 use simple_ast::{generate, Function, Node, Program, Type};
 
+/// 程序入口。
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let prefix = std::env::args()
         .nth(1)

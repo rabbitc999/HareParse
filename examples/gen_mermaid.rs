@@ -13,6 +13,7 @@ use hareparse::grammar_loader::GrammarLoader;
 use hareparse::grammar_types::LexSpec;
 use hareparse::mermaid::Mermaid;
 
+/// 程序入口。
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() != 2 {

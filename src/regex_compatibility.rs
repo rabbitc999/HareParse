@@ -474,6 +474,7 @@ mod tests {
     use super::*;
 
     #[test]
+    /// 测试：导出目标不执行正则，报告标记为「不适用」。
     fn report_export_skips_execution() {
         let mut lex = LexSpec::default();
         lex.regex.insert("NUM".to_string(), "[0-9]+".to_string());
@@ -485,6 +486,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：C 目标使用共享 DFA 与预算，报告标记预算可配置。
     fn c_uses_shared_dfa_and_budget() {
         let mut lex = LexSpec::default();
         lex.regex.insert("NUM".to_string(), "[0-9]+".to_string());
@@ -496,6 +498,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：Rust 原生正则拒绝前瞻断言（不支持）。
     fn rust_rejects_lookahead() {
         let mut lex = LexSpec::default();
         lex.regex.insert("A".to_string(), "a(?=b)".to_string());
@@ -505,6 +508,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：严格模式拒绝原生正则引擎，宽松模式放行。
     fn strict_rejects_native() {
         let mut lex = LexSpec::default();
         lex.regex.insert("A".to_string(), "\\w+".to_string());
@@ -515,6 +519,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：Markdown 报告列出规则并对特殊字符做转义。
     fn markdown_lists_rules_and_escapes() {
         let mut lex = LexSpec::default();
         lex.regex.insert("PIPE".to_string(), "a|b".to_string());
@@ -525,6 +530,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：没有显式正则规则时报告给出「未声明」提示。
     fn empty_report_says_none() {
         let report = analyze(&LexSpec::default(), "rust", "dfa");
         assert!(report.rules.is_empty());

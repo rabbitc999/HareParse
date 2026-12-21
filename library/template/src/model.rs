@@ -88,6 +88,7 @@ impl EncodedModel {
 }
 
 impl Model for EncodedModel {
+    /// 按键从模型取值，未找到返回空值。
     fn get(&self, key: &str) -> Value {
         match self.value.as_object().and_then(|members| members.get(key)) {
             Some(member) => member.clone(),
@@ -123,6 +124,7 @@ impl<'a> ValueModel<'a> {
 }
 
 impl Model for ValueModel<'_> {
+    /// 按键从模型取值，未找到返回空值。
     fn get(&self, key: &str) -> Value {
         match self.value.and_then(|value| value.as_object()).and_then(|members| members.get(key)) {
             Some(member) => member.clone(),
@@ -201,6 +203,7 @@ impl MapModel {
 }
 
 impl Model for MapModel {
+    /// 按键从模型取值，未找到返回空值。
     fn get(&self, key: &str) -> Value {
         match self.entries.iter().find(|(name, _)| name == key) {
             Some((_, value)) => value.clone(),

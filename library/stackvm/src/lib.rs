@@ -9,6 +9,13 @@ pub struct Quad {
     pub args: Vec<String>,
 }
 impl Quad {
+    /// 返回第 i 个调用参数对应的字符串。
+    ///
+    /// # 参数
+    /// - `i`：usize 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `&str` 类型的结果。
     pub fn arg(&self, i: usize) -> &str {
         self.args
             .get(i)
@@ -29,11 +36,19 @@ pub struct QuadFile {
     pub diagnostics: Vec<String>,
 }
 impl QuadFile {
+    /// 检查当前对象是否处于有效状态。
     pub fn ok(&self) -> bool {
         self.diagnostics.is_empty()
     }
 }
 
+/// 按逗号拆分参数文本并去除首尾空白。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Vec<String>` 类型的结果。
 fn split_args(text: &str) -> Vec<String> {
     let mut result = Vec::new();
     let mut start = 0;
@@ -69,6 +84,14 @@ fn split_args(text: &str) -> Vec<String> {
     result
 }
 
+/// 把四元式文本解析为 QuadFile。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+/// - `label`：impl Into<String> 类型的输入。
+///
+/// # 返回
+/// 返回 `QuadFile` 类型的结果。
 pub fn parse_quads(text: &str, label: impl Into<String>) -> QuadFile {
     let mut file = QuadFile {
         path: label.into(),
@@ -113,6 +136,13 @@ pub fn parse_quads(text: &str, label: impl Into<String>) -> QuadFile {
     }
     file
 }
+/// 从磁盘加载四元式文件。
+///
+/// # 参数
+/// - `path`：impl AsRef<Path> 类型的输入。
+///
+/// # 返回
+/// 返回 `QuadFile` 类型的结果。
 pub fn load_quad_file(path: impl AsRef<Path>) -> QuadFile {
     let path = path.as_ref();
     let name = path.to_string_lossy().into_owned();
@@ -134,6 +164,7 @@ pub struct TypeInfo {
     pub float: bool,
     pub size: usize,
 }
+/// 返回指定名字对应的类型信息。
 pub fn type_of(name: &str) -> TypeInfo {
     let name = if name.is_empty() { "i16" } else { name };
     let bits = name[1..].parse::<u8>().unwrap_or(16);
@@ -160,6 +191,7 @@ pub struct Program {
     pub stack_labels: BTreeMap<String, usize>,
 }
 impl Program {
+    /// 检查当前对象是否处于有效状态。
     pub fn ok(&self) -> bool {
         self.diagnostics.is_empty()
     }
@@ -172,6 +204,7 @@ pub struct Instruction {
     pub literal: Option<Value>,
 }
 impl Instruction {
+    /// 构造一个无附加名称的普通指令。
     fn plain(op: &str) -> Self {
         Self {
             op: op.into(),
@@ -179,6 +212,7 @@ impl Instruction {
             literal: None,
         }
     }
+    /// 构造一个带附加名称的指令。
     fn named(op: &str, name: &str) -> Self {
         Self {
             op: op.into(),
@@ -186,6 +220,10 @@ impl Instruction {
             literal: None,
         }
     }
+    /// 把指令还原为可读文本。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     pub fn to_text(&self) -> String {
         if let Some(value) = &self.literal {
             return format!("{} {}", self.op, value.display());
@@ -198,6 +236,11 @@ impl Instruction {
     }
 }
 
+/// 把单个操作数 token 解析并压入指令。
+///
+/// # 参数
+/// - `code`：&mut Vec<Instruction> 类型的输入。
+/// - `token`：&str 类型的输入。
 fn push_operand(code: &mut Vec<Instruction>, token: &str) {
     if let Ok(n) = token.parse::<i64>() {
         code.push(Instruction {
@@ -222,6 +265,11 @@ fn push_operand(code: &mut Vec<Instruction>, token: &str) {
     }
 }
 
+/// 把四元式文件降级为栈式指令程序。
+///
+/// # 参数
+/// - `file`：&QuadFile 类型的输入。
+/// - `program`：&mut Program 类型的输入。
 fn lower_to_stack(file: &QuadFile, program: &mut Program) {
     let code = &mut program.instructions;
     for quad in &file.quads {
@@ -380,6 +428,13 @@ fn lower_to_stack(file: &QuadFile, program: &mut Program) {
     }
 }
 
+/// 把四元式文件汇编为可执行程序。
+///
+/// # 参数
+/// - `file`：&QuadFile 类型的输入。
+///
+/// # 返回
+/// 返回 `Program` 类型的结果。
 pub fn assemble(file: &QuadFile) -> Program {
     let mut program = Program {
         name: file.name.clone(),
@@ -443,11 +498,23 @@ pub struct OptimizationReport {
     pub trace: Vec<String>,
 }
 impl OptimizationReport {
+    /// 返回优化报告中的总优化次数。
+    ///
+    /// # 返回
+    /// 返回 `usize` 类型的结果。
     pub fn total(&self) -> usize {
         self.constants_folded + self.algebraic_simplified + self.dead_branches + self.dead_code
     }
 }
 
+/// 对四元式文件执行多轮优化并返回报告。
+///
+/// # 参数
+/// - `file`：&mut QuadFile 类型的输入。
+/// - `max_rounds`：usize 类型的输入。
+///
+/// # 返回
+/// 返回 `OptimizationReport` 类型的结果。
 pub fn optimize(file: &mut QuadFile, max_rounds: usize) -> OptimizationReport {
     let mut report = OptimizationReport::default();
     for _ in 0..max_rounds {
@@ -605,11 +672,20 @@ pub struct DataArea {
     pub sizes: BTreeMap<String, usize>,
 }
 impl DataArea {
+    /// 从二进制与布局文件加载数据区。
     pub fn load(binary: impl AsRef<Path>, layout: impl AsRef<Path>) -> Result<Self, String> {
         let binary = std::fs::read(binary).map_err(|e| e.to_string())?;
         let layout = std::fs::read_to_string(layout).map_err(|e| e.to_string())?;
         Self::from_parts(binary, &layout)
     }
+    /// 从二进制字节与布局文本构造数据区。
+    ///
+    /// # 参数
+    /// - `binary`：Vec<u8> 类型的输入。
+    /// - `layout`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<Self, String>` 类型的结果。
     pub fn from_parts(binary: Vec<u8>, layout: &str) -> Result<Self, String> {
         let mut data = Self {
             binary,
@@ -639,6 +715,14 @@ impl DataArea {
         }
         Ok(data)
     }
+    /// 从指定地址读取以 NUL 结尾的 C 字符串。
+    ///
+    /// # 参数
+    /// - `address`：usize 类型的输入。
+    /// - `limit`：usize 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Option<String>` 类型的结果。
     pub fn read_c_string(&self, address: usize, limit: usize) -> Option<String> {
         if address >= self.binary.len() {
             return None;
@@ -648,11 +732,26 @@ impl DataArea {
         let nul = slice.iter().position(|b| *b == 0).unwrap_or(slice.len());
         Some(String::from_utf8_lossy(&slice[..nul]).into_owned())
     }
+    /// 从指定地址读取 64 位整数。
+    ///
+    /// # 参数
+    /// - `address`：usize 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Option<i64>` 类型的结果。
     pub fn read_int(&self, address: usize) -> Option<i64> {
         Some(i64::from_le_bytes(
             self.binary.get(address..address + 8)?.try_into().ok()?,
         ))
     }
+    /// 向指定地址写入 64 位整数。
+    ///
+    /// # 参数
+    /// - `address`：usize 类型的输入。
+    /// - `value`：i64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     pub fn write_int(&mut self, address: usize, value: i64) -> bool {
         if let Some(bytes) = self.binary.get_mut(address..address + 8) {
             bytes.copy_from_slice(&value.to_le_bytes());
@@ -661,9 +760,24 @@ impl DataArea {
             false
         }
     }
+    /// 从指定地址读取双精度浮点数。
+    ///
+    /// # 参数
+    /// - `address`：usize 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Option<f64>` 类型的结果。
     pub fn read_double(&self, address: usize) -> Option<f64> {
         self.read_int(address).map(|n| f64::from_bits(n as u64))
     }
+    /// 向指定地址写入双精度浮点数。
+    ///
+    /// # 参数
+    /// - `address`：usize 类型的输入。
+    /// - `value`：f64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     pub fn write_double(&mut self, address: usize, value: f64) -> bool {
         self.write_int(address, value.to_bits() as i64)
     }
@@ -683,6 +797,13 @@ pub struct NativeContext<'a> {
     text: &'a mut String,
 }
 impl NativeContext<'_> {
+    /// 按句柄读取字符串值。
+    ///
+    /// # 参数
+    /// - `address`：i64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<String, String>` 类型的结果。
     pub fn read_string(&self, address: i64) -> Result<String, String> {
         read_string(
             self.data.as_deref(),
@@ -691,9 +812,20 @@ impl NativeContext<'_> {
             self.heap_base,
         )
     }
+    /// 在堆上创建字符串值。
+    ///
+    /// # 参数
+    /// - `value`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Value` 类型的结果。
     pub fn make_string(&mut self, value: &str) -> Value {
         alloc_string(self.heap, value, self.heap_base)
     }
+    /// 把文本写入虚拟机输出。
+    ///
+    /// # 参数
+    /// - `value`：&str 类型的输入。
     pub fn write_text(&mut self, value: &str) {
         self.text.push_str(value);
     }
@@ -707,9 +839,11 @@ pub struct NativeRegistry {
     entries: BTreeMap<String, (usize, NativeCallback)>,
 }
 impl NativeRegistry {
+    /// 构造一个新实例。
     pub fn new() -> Self {
         Self::default()
     }
+    /// 实现加法运算。
     pub fn add(
         &mut self,
         name: impl Into<String>,
@@ -729,6 +863,10 @@ impl NativeRegistry {
     }
 }
 impl Value {
+    /// 返回当前值作为整数的表示。
+    ///
+    /// # 返回
+    /// 返回 `i64` 类型的结果。
     pub fn int(&self) -> i64 {
         match self {
             Self::Int(n) => *n,
@@ -736,6 +874,10 @@ impl Value {
             Self::Text(s) => s.parse().unwrap_or(0),
         }
     }
+    /// 返回当前值作为浮点数的表示。
+    ///
+    /// # 返回
+    /// 返回 `f64` 类型的结果。
     pub fn float(&self) -> f64 {
         match self {
             Self::Int(n) => *n as f64,
@@ -743,12 +885,20 @@ impl Value {
             Self::Text(s) => s.parse().unwrap_or(0.0),
         }
     }
+    /// 按虚拟机规则判断当前值的真假。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     fn truthy(&self) -> bool {
         match self {
             Self::Text(s) => !s.is_empty(),
             _ => self.float() != 0.0,
         }
     }
+    /// 返回当前值的可读文本表示。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn display(&self) -> String {
         match self {
             Self::Int(n) => n.to_string(),
@@ -757,6 +907,7 @@ impl Value {
         }
     }
 }
+/// 按虚拟机规则把浮点数格式化为文本。
 fn format_float(n: f64) -> String {
     let mut s = n.to_string();
     if s.ends_with(".0") {
@@ -834,6 +985,7 @@ struct Heap {
     peak: usize,
 }
 impl Heap {
+    /// 在内存池中分配指定大小的空间。
     fn alloc(&mut self, size: usize, base: usize) -> usize {
         let size = size.max(1).div_ceil(8) * 8;
         // A stale pointer must never become valid again within the same run.
@@ -845,6 +997,14 @@ impl Heap {
         self.peak = self.peak.max(self.blocks.values().sum());
         address
     }
+    /// 检查地址区间是否落在数据区范围内。
+    ///
+    /// # 参数
+    /// - `address`：usize 类型的输入。
+    /// - `count`：usize 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Option<usize>` 类型的结果。
     fn range(&self, address: usize, count: usize) -> Option<usize> {
         self.blocks
             .iter()
@@ -856,9 +1016,14 @@ impl Heap {
             })
             .map(|(start, _)| *start)
     }
+    /// 释放指定地址对应的内存块。
     fn free(&mut self, address: usize) -> bool {
         self.blocks.remove(&address).is_some()
     }
+    /// 返回堆上仍存活的字节总数。
+    ///
+    /// # 返回
+    /// 返回 `usize` 类型的结果。
     fn live_bytes(&self) -> usize {
         self.blocks.values().sum()
     }
@@ -871,17 +1036,20 @@ enum Key {
     Text(String),
 }
 impl PartialEq for Key {
+    /// 判断两个值是否相等。
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other).is_eq()
     }
 }
 impl Eq for Key {}
 impl PartialOrd for Key {
+    /// 偏序比较，返回两个值的大小关系（不可比较时为 None）。
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
     }
 }
 impl Ord for Key {
+    /// 全序比较，返回两个值的大小关系。
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         use std::cmp::Ordering;
         match (self, other) {
@@ -907,17 +1075,26 @@ struct ObjectStore {
     items: BTreeMap<i64, Object>,
 }
 impl ObjectStore {
+    /// 实现加法运算。
     fn add(&mut self, value: Object) -> i64 {
         let id = 1_000_000_000_000 + self.next;
         self.next += 1;
         self.items.insert(id, value);
         id
     }
+    /// 按键或下标获取对应的值。
     fn get(&self, id: i64) -> Result<&Object, String> {
         self.items
             .get(&id)
             .ok_or_else(|| format!("对象句柄无效或已释放：{id}"))
     }
+    /// 按 id 获取对象的可变引用，不存在时返回错误。
+    ///
+    /// # 参数
+    /// - `id`：i64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<&mut Object, String>` 类型的结果。
     fn get_mut(&mut self, id: i64) -> Result<&mut Object, String> {
         self.items
             .get_mut(&id)
@@ -934,6 +1111,7 @@ pub struct Machine {
     native_registry: NativeRegistry,
 }
 impl Machine {
+    /// 构造一个新实例。
     pub fn new(trace: bool) -> Self {
         Self {
             trace,
@@ -944,15 +1122,25 @@ impl Machine {
             native_registry: NativeRegistry::new(),
         }
     }
+    /// 设置虚拟机的数据区。
+    ///
+    /// # 参数
+    /// - `data`：DataArea 类型的输入。
     pub fn set_data(&mut self, data: DataArea) {
         self.data = Some(data)
     }
+    /// 设置宿主机提供的时钟回调。
+    ///
+    /// # 参数
+    /// - `callback`：impl FnMut() -> u64 + 'static 类型的输入。
     pub fn set_time_callback(&mut self, callback: impl FnMut() -> u64 + 'static) {
         self.time_callback = Some(Box::new(callback));
     }
+    /// 清除时钟回调。
     pub fn clear_time_callback(&mut self) {
         self.time_callback = None;
     }
+    /// 设置每条指令执行前的钩子。
     pub fn set_instruction_hook(
         &mut self,
         interval: usize,
@@ -961,13 +1149,19 @@ impl Machine {
         self.hook_interval = interval;
         self.instruction_hook = Some(Box::new(hook));
     }
+    /// 清除指令钩子。
     pub fn clear_instruction_hook(&mut self) {
         self.hook_interval = 0;
         self.instruction_hook = None;
     }
+    /// 设置宿主原生函数注册表。
+    ///
+    /// # 参数
+    /// - `registry`：NativeRegistry 类型的输入。
     pub fn set_native_registry(&mut self, registry: NativeRegistry) {
         self.native_registry = registry;
     }
+    /// 运行指定的程序或流程。
     pub fn run(&mut self, program: &Program, input: &[String], step_limit: usize) -> RunResult {
         let mut result = RunResult::default();
         if let Some(clock) = self.time_callback.as_mut() {
@@ -997,8 +1191,10 @@ impl Machine {
         let mut current_coroutine = 0usize;
         let mut input_pos = 0usize;
         let data_len = self.data.as_ref().map(|d| d.binary.len()).unwrap_or(0);
+        // 堆从数据区末尾向上对齐到 8 字节处开始，确保指针地址不与静态数据重叠。
         let heap_base = (data_len + 7).div_ceil(8) * 8;
         let mut failure = None;
+        // 协程轮转：从当前下标之后环形查找下一个可运行者，保证公平且不饿死。
         let next_runnable = |contexts: &[CoroutineContext], after: usize| -> Option<usize> {
             (1..=contexts.len())
                 .map(|offset| (after + offset) % contexts.len())
@@ -1010,6 +1206,7 @@ impl Machine {
                 })
         };
         while pc < program.code.len() {
+            // 步数上限是死循环的最后防线：宿主可限制不确定程序的执行量。
             if result.steps >= step_limit {
                 failure = Some("超过执行步数上限".to_string());
                 break;
@@ -1639,6 +1836,7 @@ impl Machine {
     }
 }
 
+/// 按目标类型把值规范化。
 fn normalize(value: Value, ty: &TypeInfo) -> Value {
     if ty.float {
         return Value::Float(if ty.bits == 32 {
@@ -1658,6 +1856,7 @@ fn normalize(value: Value, ty: &TypeInfo) -> Value {
     }
     Value::Int(n)
 }
+/// 把字符串中的转义序列还原。
 fn unescape(text: &str) -> String {
     let mut out = String::new();
     let mut chars = text.chars();
@@ -1678,6 +1877,7 @@ fn unescape(text: &str) -> String {
     }
     out
 }
+/// 从数据区读取指定数量字节到缓冲区。
 fn read_memory(
     data: Option<&DataArea>,
     heap: &Heap,
@@ -1697,6 +1897,7 @@ fn read_memory(
     }
     Err(format!("堆越界读或数据区越界读：地址 {address}"))
 }
+/// 把缓冲区字节写入数据区指定位置。
 fn write_memory(
     data: Option<&mut DataArea>,
     heap: &mut Heap,
@@ -1720,6 +1921,7 @@ fn write_memory(
     clippy::too_many_arguments,
     reason = "native functions share the VM's run state"
 )]
+/// 调用一个宿主原生函数。
 fn native_call(
     name: &str,
     args: &[(String, Value)],
@@ -1758,11 +1960,21 @@ fn native_call(
     Err(format!("函数入口不存在：{name}"))
 }
 
+/// 取第 index 个参数，缺失时返回错误。
+///
+/// # 参数
+/// - `args`：&'a [(String, Value)] 类型的输入。
+/// - `index`：usize 类型的输入。
+/// - `name`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<&'a Value, String>` 类型的结果。
 fn need<'a>(args: &'a [(String, Value)], index: usize, name: &str) -> Result<&'a Value, String> {
     args.get(index)
         .map(|(_, v)| v)
         .ok_or_else(|| format!("{name} 需要 {} 个参数", index + 1))
 }
+/// 从指定地址读取字节序列。
 fn read_bytes(
     data: Option<&DataArea>,
     heap: &Heap,
@@ -1780,6 +1992,7 @@ fn read_bytes(
     }
     Err(format!("内存地址 {address} 不在有效块内"))
 }
+/// 向指定地址写入字节序列。
 fn write_bytes(
     data: Option<&mut DataArea>,
     heap: &mut Heap,
@@ -1799,6 +2012,7 @@ fn write_bytes(
     }
     Err(format!("内存地址 {address} 不在有效块内"))
 }
+/// 按句柄读取字符串值。
 fn read_string(
     data: Option<&DataArea>,
     heap: &Heap,
@@ -1818,6 +2032,15 @@ fn read_string(
     }
     Err("字符串没有结尾的 NUL".into())
 }
+/// 在堆上分配字符串并返回其值。
+///
+/// # 参数
+/// - `heap`：&mut Heap 类型的输入。
+/// - `text`：&str 类型的输入。
+/// - `base`：usize 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn alloc_string(heap: &mut Heap, text: &str, base: usize) -> Value {
     let address = heap.alloc(text.len() + 1, base);
     let offset = address - base;
@@ -1829,6 +2052,7 @@ fn alloc_string(heap: &mut Heap, text: &str, base: usize) -> Value {
     clippy::too_many_arguments,
     reason = "native functions share the VM's run state"
 )]
+/// 实现宿主原生大整数运算函数。
 fn native_bigint(
     name: &str,
     args: &[(String, Value)],
@@ -1899,6 +2123,7 @@ fn native_bigint(
     Ok(Value::Int(objects.add(Object::Big(result))))
 }
 
+/// 把值转换为对象的键。
 fn object_key(
     value: &Value,
     is_text: bool,
@@ -1919,6 +2144,15 @@ fn object_key(
         _ => Ok(Key::Int(value.int())),
     }
 }
+/// 按键与堆构造容器条目的值。
+///
+/// # 参数
+/// - `key`：Key 类型的输入。
+/// - `heap`：&mut Heap 类型的输入。
+/// - `base`：usize 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn key_value(key: Key, heap: &mut Heap, base: usize) -> Value {
     match key {
         Key::Int(n) => Value::Int(n),
@@ -1926,6 +2160,7 @@ fn key_value(key: Key, heap: &mut Heap, base: usize) -> Value {
         Key::Text(text) => alloc_string(heap, &text, base),
     }
 }
+/// 实现宿主原生对象/容器操作函数。
 fn native_object(
     name: &str,
     args: &[(String, Value)],
@@ -2141,6 +2376,7 @@ fn native_object(
     clippy::too_many_arguments,
     reason = "native functions share the VM's run state"
 )]
+/// 实现宿主原生字符串操作函数。
 fn native_string(
     name: &str,
     args: &[(String, Value)],
@@ -2268,6 +2504,7 @@ fn native_string(
     Ok(result)
 }
 
+/// 实现原生 format 函数。
 fn format_native(
     format: &str,
     args: &[(String, Value)],

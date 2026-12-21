@@ -48,12 +48,20 @@ fn analyze_text_err(text: &str, mode: &str, lookahead: i32) -> hareparse::error:
     .expect_err("分析应当报错")
 }
 
+/// 读取并返回测试夹具文本内容。
 fn fixture(name: &str) -> String {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name);
     std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("读取 fixture {} 失败：{}", name, error))
 }
 
+/// 把文法分析结果渲染为可比较的报告文本。
+///
+/// # 参数
+/// - `result`：&AnalysisResult 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn report_of(result: &AnalysisResult) -> String {
     match result.mode.as_str() {
         "slr" => analysis::format_slr_report(result),
@@ -170,6 +178,7 @@ p := J_TOK { $$ = 3; };
 q := J_TOK { $$ = 4; };
 ";
 
+/// 测试 slr 报告自动机表格与 cpp 一致 的场景。
 #[test]
 fn slr_报告自动机表格与_cpp_一致() {
     let result = analyze_text(G_SLR);
@@ -184,6 +193,7 @@ fn slr_报告自动机表格与_cpp_一致() {
     );
 }
 
+/// 测试 lr0 报告与 cpp 一致 的场景。
 #[test]
 fn lr0_报告与_cpp_一致() {
     let result = analyze_text(G_LR0);
@@ -195,12 +205,14 @@ fn lr0_报告与_cpp_一致() {
     );
 }
 
+/// 测试 lalr 报告与 cpp 一致 的场景。
 #[test]
 fn lalr_报告与_cpp_一致() {
     let result = analyze_text(G_LALR);
     assert_eq!(report_of(&result), fixture("cpp_lalr_report.txt"));
 }
 
+/// 测试 lr1 报告表格与 cpp 一致 的场景。
 #[test]
 fn lr1_报告表格与_cpp_一致() {
     let result = analyze_text(G_LR1);
@@ -214,6 +226,7 @@ fn lr1_报告表格与_cpp_一致() {
     assert!(automaton.contains("[e -> e . PLUS e, PLUS]"), "{}", automaton);
 }
 
+/// 测试 优先级消解 报告与 cpp 一致 的场景。
 #[test]
 fn 优先级消解_报告与_cpp_一致() {
     let result = analyze_text(G_CONFLICT);
@@ -227,6 +240,7 @@ fn 优先级消解_报告与_cpp_一致() {
     assert_eq!(result.resolutions.len(), 4);
 }
 
+/// 测试 教学模式 报告与 cpp 一致 的场景。
 #[test]
 fn 教学模式_报告与_cpp_一致() {
     let result = analyze_text(G_TEACH);
@@ -235,6 +249,7 @@ fn 教学模式_报告与_cpp_一致() {
     assert!(!result.unresolved.is_empty());
 }
 
+/// 测试 未消解冲突 报错文本与 cpp 一致 的场景。
 #[test]
 fn 未消解冲突_报错文本与_cpp_一致() {
     let config = GrammarLoader::load_grammar_text(G_SLR_CONFLICT).expect("文法加载失败");
@@ -253,6 +268,7 @@ fn 未消解冲突_报错文本与_cpp_一致() {
     );
 }
 
+/// 测试 expect 放行 报告与 cpp 一致 的场景。
 #[test]
 fn expect_放行_报告与_cpp_一致() {
     let result = analyze_text(G_EXPECT);
@@ -262,6 +278,7 @@ fn expect_放行_报告与_cpp_一致() {
     assert_eq!(result.priority.expect_conflicts, Some(1));
 }
 
+/// 测试 ielr 状态拆分 报告与 cpp 一致 的场景。
 #[test]
 fn ielr_状态拆分_报告与_cpp_一致() {
     let result = analyze_text(G_IELR_SPLIT);
@@ -286,6 +303,7 @@ fn ielr_状态拆分_报告与_cpp_一致() {
     assert_eq!(result.ielr_lalr_state_count, 24);
 }
 
+/// 测试 状态数与产生式编号 的场景。
 #[test]
 fn 状态数与产生式编号() {
     let result = analyze_text(G_SLR);
@@ -416,6 +434,7 @@ X := E ;
 Y := E ;
 ";
 
+/// 测试 lrk 报告 自动机 表格与 cpp 一致 的场景。
 #[test]
 fn lrk_报告_自动机_表格与_cpp_一致() {
     let result = analyze_text(G_LRK);
@@ -438,6 +457,7 @@ fn lrk_报告_自动机_表格与_cpp_一致() {
     assert_eq!(result.lookahead_columns.len(), 3);
 }
 
+/// 测试 lalrk 报告 自动机 表格 警告与 cpp 一致 的场景。
 #[test]
 fn lalrk_报告_自动机_表格_警告与_cpp_一致() {
     let result = analyze_text(G_LALRK);
@@ -461,6 +481,7 @@ fn lalrk_报告_自动机_表格_警告与_cpp_一致() {
     );
 }
 
+/// 测试 slrk 报告 自动机 表格与 cpp 一致 的场景。
 #[test]
 fn slrk_报告_自动机_表格与_cpp_一致() {
     let result = analyze_text(G_SLRK);
@@ -479,6 +500,7 @@ fn slrk_报告_自动机_表格与_cpp_一致() {
     assert!(result.unresolved.is_empty());
 }
 
+/// 测试 lrk k1 表格与 cpp 一致 的场景。
 #[test]
 fn lrk_k1_表格与_cpp_一致() {
     // k = 1 时走 LALR(1) 同一条建表路径
@@ -490,6 +512,7 @@ fn lrk_k1_表格与_cpp_一致() {
     );
 }
 
+/// 测试 slrk k3 表格与 cpp 一致 的场景。
 #[test]
 fn slrk_k3_表格与_cpp_一致() {
     let result = analyze_text(G_SLRK_K3);
@@ -547,6 +570,7 @@ e := e PLUS e { $$ = $1; }
   | NUM { $$ = $1; } ;
 ";
 
+/// 测试 ll1 报告与 cpp 一致 的场景。
 #[test]
 fn ll1_报告与_cpp_一致() {
     let result = analyze_text_with_mode(G_LL0_DEMO, "ll1", 0);
@@ -558,12 +582,14 @@ fn ll1_报告与_cpp_一致() {
     assert!(result.has_follow);
 }
 
+/// 测试 ll1 冲突报错文本与 cpp 一致 的场景。
 #[test]
 fn ll1_冲突报错文本与_cpp_一致() {
     let error = analyze_text_err(G_LLK_DEMO, "ll1", 0);
     assert_eq!(error.message, fixture("cpp_ll1_error.txt").trim_end_matches('\n'));
 }
 
+/// 测试 llk 报告与 cpp 一致 的场景。
 #[test]
 fn llk_报告与_cpp_一致() {
     let result = analyze_text_with_mode(G_LLK_DEMO, "llk", 2);
@@ -575,6 +601,7 @@ fn llk_报告与_cpp_一致() {
     );
 }
 
+/// 测试 ll0 报告与 cpp 一致 的场景。
 #[test]
 fn ll0_报告与_cpp_一致() {
     let result = analyze_text_with_mode(G_LL0_DEMO, "ll0", 0);
@@ -585,6 +612,7 @@ fn ll0_报告与_cpp_一致() {
     );
 }
 
+/// 测试 ll 直接左递归被消除 间接左递归被拒绝 的场景。
 #[test]
 fn ll_直接左递归被消除_间接左递归被拒绝() {
     // 直接左递归：改写成 tail 规则后 LL(1) 可以分析（与 C++ 行为一致）
@@ -616,6 +644,7 @@ t := s X { $$ = 0; } ;
     assert!(error.message.starts_with("文法包含间接左递归：s -> t -> s"), "{}", error.message);
 }
 
+/// 测试 dd 报告与 cpp 一致 的场景。
 #[test]
 fn dd_报告与_cpp_一致() {
     let result = analyze_text_with_mode(G_DD_EXPR, "dd", 0);
@@ -630,6 +659,7 @@ fn dd_报告与_cpp_一致() {
     );
 }
 
+/// 测试 dd 左递归环路文本 的场景。
 #[test]
 fn dd_左递归环路文本() {
     let error = analyze_text_err(G_LEFT_RECURSIVE, "dd", 0);
@@ -638,6 +668,7 @@ fn dd_左递归环路文本() {
     assert!(error.message.contains("检测到的环路（跳过可空前缀后）：e ⇒ e"));
 }
 
+/// 测试 glr 无冲突文法 表与 lalr 一致 的场景。
 #[test]
 fn glr_无冲突文法_表与_lalr_一致() {
     // C++ 注释：无冲突文法的 GLR ACTION/GOTO 表与 LALR 逐项一致
@@ -656,6 +687,7 @@ fn glr_无冲突文法_表与_lalr_一致() {
     assert!(!glr.resolutions.is_empty());
 }
 
+/// 测试 glr 冲突保留到 gss 运行时 的场景。
 #[test]
 fn glr_冲突保留到_gss_运行时() {
     let glr = analyze_text_with_mode(G_SLR_CONFLICT, "glr", 0);
@@ -682,6 +714,7 @@ fn glr_冲突保留到_gss_运行时() {
     assert!(glr.unresolved[0].text.contains("按产生式 1（e -> e PLUS e）归约"));
 }
 
+/// 测试 图表文法 计数与 cpp 报告一致 的场景。
 #[test]
 fn 图表文法_计数与_cpp_报告一致() {
     // C++ 在 earley / cyk 报告里给出图表文法计数（cpp_earley_report.txt /

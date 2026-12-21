@@ -108,6 +108,7 @@ struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
+    /// 用文本构造词法游标，行列计数均从 0 开始。
     fn new(text: &'a str) -> Self {
         Cursor {
             text,
@@ -118,6 +119,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    /// 游标是否已到文本末尾。
     fn eof(&self) -> bool {
         self.index >= self.bytes.len()
     }
@@ -161,10 +163,12 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    /// 返回游标当前所处的行列位置。
     fn position(&self) -> Position {
         Position::new(self.line, self.column)
     }
 
+    /// 返回游标当前的字节偏移。
     fn offset(&self) -> usize {
         self.index
     }
@@ -226,6 +230,7 @@ fn scan_text(text: &str) -> ScanResult {
     let mut last_token_line = usize::MAX;
     let mut last_directive = String::new();
 
+    /// 把一个原始 token 追加到扫描结果，并按需更新「本行首 token」信息。
     fn emit(
         result: &mut ScanResult,
         last_token_line: &mut usize,
@@ -245,6 +250,7 @@ fn scan_text(text: &str) -> ScanResult {
         });
     }
 
+    /// 向扫描结果追加一条错误级诊断。
     fn error(result: &mut ScanResult, range: Range, code: &str, message: String) {
         result.diagnostics.push(Diagnostic {
             range,
@@ -966,6 +972,7 @@ impl GrammarDocument {
         LANGUAGE_NAMES
     }
 
+    /// 用新文本重建整份文档状态；`stack` 记录 `%include` 栈以阻断循环包含。
     fn load_with_stack(&mut self, text: String, stack: &mut Vec<String>) {
         self.text = text;
         self.scan = ScanResult::default();
@@ -1042,6 +1049,7 @@ impl GrammarDocument {
         }
     }
 
+    /// 向文档追加一条指定级别的诊断。
     fn add_diagnostic(&mut self, range: Range, severity: Severity, code: &str, message: String) {
         self.diagnostics.push(Diagnostic {
             range,
@@ -1051,14 +1059,17 @@ impl GrammarDocument {
         });
     }
 
+    /// 按名字查找已声明的 token。
     fn find_token(&self, name: &str) -> Option<&TokenDecl> {
         self.tokens.iter().find(|token| token.name == name)
     }
 
+    /// 按名字查找已声明的产生式。
     fn find_rule(&self, name: &str) -> Option<&RuleDecl> {
         self.rules.iter().find(|rule| rule.name == name)
     }
 
+    /// 判断给定位置是否为内联关键字（用于抑制重复诊断）。
     fn is_inline_keyword(&self, range: Range) -> bool {
         self.inline_keywords.iter().any(|keyword| {
             keyword.start.line == range.start.line && keyword.start.column == range.start.column

@@ -410,6 +410,7 @@ function publishDiagnostics(event) {
  * @param {vscode.ExtensionContext} context 扩展上下文。
  */
 function registerCommands(context) {
+  // 把每个命令注册句柄都放进 subscriptions：插件停用时 VSCode 会统一 dispose，避免重复注册残留。
   context.subscriptions.push(
     vscode.commands.registerCommand('hareparse.check', () => checkActiveGrammar()),
     vscode.commands.registerCommand('hareparse.generate', () => generateForActiveGrammar()),
@@ -598,6 +599,9 @@ async function executeGeneration(document, profile) {
     };
     const target = `${options.lang} / ${options.mode}`;
     let completed = 0;
+    /**
+     * 处理生成进度回调并更新状态栏。
+     */
     const onProgress = (percent, stage) => {
       if (controller.signal.aborted || percent < completed) return;
       progress.report({ increment: percent - completed, message: `${stages[stage]} · ${target} · ${percent}%` });

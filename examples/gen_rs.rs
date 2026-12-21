@@ -13,6 +13,7 @@ use hareparse::grammar_loader::GrammarLoader;
 use hareparse::grammar_types::LexSpec;
 use hareparse::project::{LineInfo, ProjectRequest};
 
+/// 从文法配置中提取词法规格。
 fn lex_spec_of(config: &hareparse::grammar_types::GrammarConfig) -> LexSpec {
     LexSpec {
         regex: config.regex_defs.clone(),
@@ -25,6 +26,7 @@ fn lex_spec_of(config: &hareparse::grammar_types::GrammarConfig) -> LexSpec {
     }
 }
 
+/// 演示从文法生成 Rust 代码。
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mode = args[1].clone();

@@ -119,6 +119,7 @@ pub struct DecodeOptions {
 }
 
 impl Default for DecodeOptions {
+    /// 返回该类型的默认值。
     fn default() -> Self {
         DecodeOptions { strict_missing: true, strict_unknown: false, allow_string_numbers: true }
     }
@@ -175,6 +176,7 @@ impl<T> DecodeResult<T> {
 }
 
 impl<T: fmt::Debug> fmt::Debug for DecodeResult<T> {
+    /// 实现格式化输出特质，把当前值写入格式化器。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("DecodeResult")
@@ -312,6 +314,7 @@ impl ToJson for Value {
 ///
 /// 有了它，`&str` 这样的借用字段也能直接编码（`&&str` 会被这条实现接住）。
 impl<T: ToJson + ?Sized> ToJson for &T {
+    /// 把当前类型序列化为 JSON 值。
     fn to_json(&self) -> Value {
         (**self).to_json()
     }
@@ -325,12 +328,14 @@ impl FromJson for Value {
 }
 
 impl ToJson for bool {
+    /// 把当前类型序列化为 JSON 值。
     fn to_json(&self) -> Value {
         Value::Bool(*self)
     }
 }
 
 impl FromJson for bool {
+    /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
     fn from_json(value: &Value, ctx: &mut Context<'_>) -> Result<Self, ()> {
         match value.as_bool() {
             Some(flag) => Ok(flag),
@@ -351,12 +356,14 @@ macro_rules! impl_integer_binding {
     ($($name:ty),+ $(,)?) => {
         $(
             impl ToJson for $name {
+                /// 把当前类型序列化为 JSON 值。
                 fn to_json(&self) -> Value {
                     Value::Int(*self as i64)
                 }
             }
 
             impl FromJson for $name {
+                /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
                 fn from_json(value: &Value, ctx: &mut Context<'_>) -> Result<Self, ()> {
                     if let Some(number) = value.as_int() {
                         return Ok(number as $name);
@@ -380,24 +387,28 @@ macro_rules! impl_integer_binding {
 impl_integer_binding!(i8, i16, i32, i64, u8, u16, u32, usize);
 
 impl ToJson for f32 {
+    /// 把当前类型序列化为 JSON 值。
     fn to_json(&self) -> Value {
         Value::Double(f64::from(*self))
     }
 }
 
 impl ToJson for f64 {
+    /// 把当前类型序列化为 JSON 值。
     fn to_json(&self) -> Value {
         Value::Double(*self)
     }
 }
 
 impl FromJson for f32 {
+    /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
     fn from_json(value: &Value, ctx: &mut Context<'_>) -> Result<Self, ()> {
         f64::from_json(value, ctx).map(|number| number as f32)
     }
 }
 
 impl FromJson for f64 {
+    /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
     fn from_json(value: &Value, ctx: &mut Context<'_>) -> Result<Self, ()> {
         if let Some(number) = value.as_double() {
             return Ok(number);
@@ -417,18 +428,21 @@ impl FromJson for f64 {
 
 /// 字符串：`str` 只用于**编码**（Rust 里想解码到"借用"是做不到的，得用 `String`）。
 impl ToJson for str {
+    /// 把当前类型序列化为 JSON 值。
     fn to_json(&self) -> Value {
         Value::String(self.to_string())
     }
 }
 
 impl ToJson for String {
+    /// 把当前类型序列化为 JSON 值。
     fn to_json(&self) -> Value {
         Value::String(self.clone())
     }
 }
 
 impl FromJson for String {
+    /// 从 JSON 值反序列化为当前类型（ctx 提供错误上下文）。
     fn from_json(value: &Value, ctx: &mut Context<'_>) -> Result<Self, ()> {
         match value.as_str() {
             Some(text) => Ok(text.to_string()),

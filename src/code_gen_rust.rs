@@ -625,6 +625,7 @@ fn rust_lex_rules(
     terminals: &[String],
     token_lex_order: &BTreeMap<String, i32>,
 ) -> Vec<Value> {
+    /// 词法规则收集项：字面量、token 名、字面量长度与顺序信息。
     struct Rule {
         literal: String,
         token_name: String,
@@ -1043,6 +1044,7 @@ fn rust_action_cases(
     request: &ProjectRequest<'_>,
     file_name: &str,
 ) -> Result<String> {
+    /// 去掉字符串首尾的空格、制表、换行及 C 控制字符（垂直制表、换页）。
     fn trim(text: &str) -> &str {
         text.trim_matches([' ', '\t', '\n', '\r', '\u{0b}', '\u{0c}'])
     }

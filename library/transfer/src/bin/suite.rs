@@ -7,6 +7,7 @@ use quad_transfer::{
     optimize_detailed, render_output, resolve_config_path, simulate, Target,
 };
 
+/// 程序入口。
 fn main() -> Result<(), String> {
     // 示例数据已随 Rust crate 一起维护，不再依赖已删除的 C++ 库目录。
     let crate_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

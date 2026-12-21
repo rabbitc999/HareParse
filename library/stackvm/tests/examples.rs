@@ -1,5 +1,6 @@
 use stackvm::{assemble, load_quad_file, Machine};
 
+/// 测试 bundled examples match expected 的行为。
 #[test]
 fn bundled_examples_match_expected() {
     let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/examples");
@@ -43,6 +44,7 @@ fn bundled_examples_match_expected() {
     }
 }
 
+/// 把文本汇编为程序并运行，返回运行结果。
 fn run(text: &str) -> stackvm::RunResult {
     let file = stackvm::parse_quads(text, "test");
     assert!(file.ok(), "{:?}", file.diagnostics);
@@ -51,6 +53,7 @@ fn run(text: &str) -> stackvm::RunResult {
     Machine::new(false).run(&program, &[], 1000)
 }
 
+/// 测试 heap errors and bounds checks 的行为。
 #[test]
 fn heap_errors_and_bounds_checks() {
     let freed=run("(decl, i64, global, p)\n(alloc, 8, _, p)\n(free, p, _, _)\n(load:i32, p, _, x)\n(halt, _, _, _)");
@@ -65,6 +68,7 @@ fn heap_errors_and_bounds_checks() {
     assert!(!unknown.ok && unknown.error.contains("函数入口不存在"));
 }
 
+/// 测试 unsigned wide output matches cpp 的行为。
 #[test]
 fn unsigned_wide_output_matches_cpp() {
     let result = run(
@@ -74,6 +78,7 @@ fn unsigned_wide_output_matches_cpp() {
     assert_eq!(result.output, "18446744073709551615");
 }
 
+/// 测试 negative bigint converts to signed int 的行为。
 #[test]
 fn negative_bigint_converts_to_signed_int() {
     let source="(param, -17, _, x)\n(call, __vm_bint_from_int, _, big)\n(param, big, _, value)\n(call, __vm_bint_to_int, _, out)\n(write, out, _, _)\n(param, big, _, handle)\n(call, __vm_object_free, _, _)\n(halt, _, _, _)";
@@ -82,6 +87,7 @@ fn negative_bigint_converts_to_signed_int() {
     assert_eq!(result.output, "-17");
 }
 
+/// 测试 optimization keeps control flow and parameters 的行为。
 #[test]
 fn optimization_keeps_control_flow_and_parameters() {
     let mut simple = stackvm::parse_quads(
@@ -116,6 +122,7 @@ fn optimization_keeps_control_flow_and_parameters() {
     assert_eq!(a.output, b.output);
 }
 
+/// 测试 indirect call uses decl order 的行为。
 #[test]
 fn indirect_call_uses_decl_order() {
     let text="(call, entry, _, _)\n(halt, _, _, _)\n(decl, i32, local, x)\n(label, _, _, f)\n(*:i32, x, 2, t)\n(ret, t, _, _)\n(label, _, _, entry)\n(addr, fname, _, p)\n(param, 21, _, ignored)\n(callptr, p, _, r)\n(write, r, _, _)\n(halt, _, _, _)";
@@ -135,6 +142,7 @@ fn indirect_call_uses_decl_order() {
     assert_eq!(result.output, "42");
 }
 
+/// 测试 coroutines yield resume and report contexts 的行为。
 #[test]
 fn coroutines_yield_resume_and_report_contexts() {
     let text = "(addr, task_a_name, _, task_a_ptr)\n\
@@ -178,6 +186,7 @@ task_b_name offset=15 size=7 stride=8 type=string",
         .all(|context| context.state == "done"));
 }
 
+/// 测试 host clock and instruction hook are precise 的行为。
 #[test]
 fn host_clock_and_instruction_hook_are_precise() {
     let program = assemble(&stackvm::parse_quads(
@@ -209,6 +218,7 @@ fn host_clock_and_instruction_hook_are_precise() {
     assert!(calls.iter().all(|info| !info.opcode.is_empty()));
 }
 
+/// 测试 assembly exposes stack instructions 的行为。
 #[test]
 fn assembly_exposes_stack_instructions() {
     let file = stackvm::parse_quads(
@@ -227,6 +237,7 @@ fn assembly_exposes_stack_instructions() {
     );
 }
 
+/// 测试 native strings bigints and containers 的行为。
 #[test]
 fn native_strings_bigints_and_containers() {
     let text="(addr, number, _, s)\n(param, s, _, arg)\n(call, __vm_bint_from_str, _, big)\n(param, big, _, a)\n(param, big, _, b)\n(call, __vm_bint_add, _, twice)\n(param, twice, _, v)\n(call, __vm_bint_str, _, decimal)\n(param, decimal, _, s)\n(call, __vm_str_len, _, length)\n(write, length, _, _)\n(param, twice, _, h)\n(call, __vm_object_free, _, _)\n(param, big, _, h)\n(call, __vm_object_free, _, _)\n(call, __vm_vec_new, _, vec)\n(param, vec, _, v)\n(param, 7, _, n)\n(param, 0, _, t)\n(call, __vm_vec_push, _, _)\n(param, vec, _, v)\n(call, __vm_vec_len, _, size)\n(write, size, _, _)\n(param, vec, _, h)\n(call, __vm_object_free, _, _)\n(halt, _, _, _)";
@@ -248,6 +259,7 @@ fn native_strings_bigints_and_containers() {
     assert_eq!(result.live_objects, 0);
 }
 
+/// 测试 native format reads string and writes text 的行为。
 #[test]
 fn native_format_reads_string_and_writes_text() {
     let text="(addr, format, _, fmt)\n(param, fmt, _, f)\n(param, 42, _, value)\n(param, 42, _, bits)\n(param, 42, _, hex)\n(call, __vm_print, _, _)\n(halt, _, _, _)";
@@ -265,6 +277,7 @@ fn native_format_reads_string_and_writes_text() {
     assert_eq!(result.text, "value=42 binary=101010 hex=2a");
 }
 
+/// 测试 host registry dispatches values and context 的行为。
 #[test]
 fn host_registry_dispatches_values_and_context() {
     let text = "(addr, word, _, text)\n(param, text, _, value)\n(call, host_len, _, length)\n(param, length, _, left)\n(param, 2, _, right)\n(call, host_add, _, total)\n(write, total, _, _)\n(halt, _, _, _)";
@@ -296,6 +309,7 @@ fn host_registry_dispatches_values_and_context() {
     assert_eq!(result.output, "6");
 }
 
+/// 测试 host registry rejects reserved vm symbols 的行为。
 #[test]
 fn host_registry_rejects_reserved_vm_symbols() {
     let mut registry = stackvm::NativeRegistry::new();
@@ -305,6 +319,7 @@ fn host_registry_rejects_reserved_vm_symbols() {
     assert!(error.contains("保留"), "{error}");
 }
 
+/// 测试 ordered set and map copy text values 的行为。
 #[test]
 fn ordered_set_and_map_copy_text_values() {
     let source="(addr, key, _, k)\n(call, __vm_set_new, _, s)\n(param, s, _, h)\n(param, k, _, key)\n(param, 1, _, text)\n(call, __vm_set_add, _, _)\n(param, s, _, h)\n(param, k, _, key)\n(param, 1, _, text)\n(call, __vm_set_has, _, has)\n(write, has, _, _)\n(call, __vm_map_new, _, m)\n(param, m, _, h)\n(param, k, _, key)\n(param, 1, _, key_text)\n(param, 9, _, value)\n(param, 0, _, value_text)\n(call, __vm_map_put, _, _)\n(param, m, _, h)\n(param, k, _, key)\n(param, 1, _, key_text)\n(param, 0, _, value_text)\n(call, __vm_map_get, _, v)\n(write, v, _, _)\n(param, m, _, h)\n(param, 0, _, index)\n(param, 1, _, text)\n(call, __vm_map_key_at, _, copy)\n(param, copy, _, address)\n(call, __vm_str_len, _, length)\n(write, length, _, _)\n(free, copy, _, _)\n(param, s, _, h)\n(call, __vm_object_free, _, _)\n(param, m, _, h)\n(call, __vm_object_free, _, _)\n(halt, _, _, _)";

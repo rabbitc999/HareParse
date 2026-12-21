@@ -62,6 +62,7 @@ def snake_upper(name: str) -> str:
 
 
 def main() -> None:
+    """脚本入口：生成 Unicode 数据表。"""
     root = cpp_root()
     text = open(
         os.path.join(root, "source", "templates", "regex_unicode_data.h.tmpl"),

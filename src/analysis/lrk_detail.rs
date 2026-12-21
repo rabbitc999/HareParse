@@ -258,6 +258,7 @@ struct LrkContext {
 }
 
 impl LrkContext {
+    /// 用产生式、非终结符集、开始符、k 长 FIRST 集构造 LR(k) 明细分析器。
     fn new<'a>(
         rules: &'a Rules,
         nonterm_set: &BTreeSet<String>,
@@ -433,6 +434,7 @@ impl LrkContext {
         result
     }
 
+    /// 返回开始项目对应的核心编号。
     fn start_core(&self) -> i32 {
         self.start_core
     }
@@ -996,6 +998,9 @@ pub fn build_lrk_style_tables(
     }
 }
 
+/// 按编号取状态引用；越界时视为内部一致性错误并终止。
+/// # Panics
+/// 编号越界时终止（仅允许用于生成器自身组装错误的场景）。
 fn expect_state<'a>(states: &'a [LalrState], state_id: i32) -> &'a LalrState {
     match states.get(state_id as usize) {
         Some(state) => state,

@@ -145,6 +145,7 @@ pub enum TemplateError {
 }
 
 impl fmt::Display for TemplateError {
+    /// 把渲染错误写成可读文本。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             TemplateError::UnclosedVariable => formatter.write_str("未闭合变量标签: {{"),

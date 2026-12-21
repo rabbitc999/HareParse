@@ -50,6 +50,7 @@ struct Root {
 }
 
 impl Encode for Root {
+    /// 把测试模型编码为模板值。
     fn encode(&self) -> Value {
         encode_object! {
             "name" => &self.name,
@@ -69,11 +70,13 @@ impl Encode for Root {
 struct NoFields;
 
 impl Encode for NoFields {
+    /// 把测试模型编码为模板值。
     fn encode(&self) -> Value {
         encode_object! {}
     }
 }
 
+/// 构造包含各类变量的测试根值。
 fn root() -> Root {
     Root {
         name: "root".to_string(),
@@ -115,6 +118,7 @@ fn ok(result: Result<String, TemplateError>) -> String {
 //  变量替换
 // ---------------------------------------------------------------------------
 
+/// 测试 variables 的行为。
 #[test]
 fn variables() {
     let root = root();
@@ -133,6 +137,7 @@ fn variables() {
 //  条件
 // ---------------------------------------------------------------------------
 
+/// 测试 conditionals 的行为。
 #[test]
 fn conditionals() {
     let root = root();
@@ -165,6 +170,7 @@ fn conditionals() {
 //  独占一行的标签：整行删除
 // ---------------------------------------------------------------------------
 
+/// 测试 standalone line tags 的行为。
 #[test]
 fn standalone_line_tags() {
     let root = root();
@@ -186,6 +192,7 @@ fn standalone_line_tags() {
 //  循环 + 作用域链
 // ---------------------------------------------------------------------------
 
+/// 测试 loops 的行为。
 #[test]
 fn loops() {
     let root = root();
@@ -235,6 +242,7 @@ fn loops() {
 //  注释
 // ---------------------------------------------------------------------------
 
+/// 测试 comments 的行为。
 #[test]
 fn comments() {
     let root = root();
@@ -247,6 +255,7 @@ fn comments() {
 //  原样段：{% raw %} … {% endraw %}
 // ---------------------------------------------------------------------------
 
+/// 测试 raw sections 的行为。
 #[test]
 fn raw_sections() {
     let root = root();
@@ -269,6 +278,7 @@ fn raw_sections() {
 //  片段：{% include "名字" %}
 // ---------------------------------------------------------------------------
 
+/// 测试 includes 的行为。
 #[test]
 fn includes() {
     let root = root();
@@ -369,6 +379,7 @@ fn render_values_with_fixture(
 //  循环元信息：loop_index / loop_first / loop_last / loop_count
 // ---------------------------------------------------------------------------
 
+/// 测试 loop metadata 的行为。
 #[test]
 fn loop_metadata() {
     let root = root();
@@ -408,6 +419,7 @@ fn loop_metadata() {
 //  健壮性 + 无状态
 // ---------------------------------------------------------------------------
 
+/// 测试 robustness and statelessness 的行为。
 #[test]
 fn robustness_and_statelessness() {
     let root = root();
@@ -431,6 +443,7 @@ fn robustness_and_statelessness() {
 //  Value / encode
 // ---------------------------------------------------------------------------
 
+/// 测试 values and encode 的行为。
 #[test]
 fn values_and_encode() {
     let root = root();
@@ -462,6 +475,7 @@ fn values_and_encode() {
 //  引擎不绑模型结构体：任何 Model 都能渲染
 // ---------------------------------------------------------------------------
 
+/// 测试 value model adapter 的行为。
 #[test]
 fn value_model_adapter() {
     let mut object = Object::new();
@@ -479,6 +493,7 @@ fn value_model_adapter() {
 //  零字段模型（纯静态片段）
 // ---------------------------------------------------------------------------
 
+/// 测试 zero field model 的行为。
 #[test]
 fn zero_field_model() {
     assert_eq!(ok(render("hello\n", &NoFields)), "hello\n", "零字段模型：没有变量的模板原样输出");
@@ -489,6 +504,7 @@ fn zero_field_model() {
 //  命名转换（文件名 / 宏名派生用，命名空间本身不改）
 // ---------------------------------------------------------------------------
 
+/// 测试 naming 的行为。
 #[test]
 fn naming() {
     assert_eq!(to_snake_case("MyParser"), "my_parser", "toSnakeCase：MyParser");
@@ -502,6 +518,7 @@ fn naming() {
 //  MapModel / renderValues：按名字取值
 // ---------------------------------------------------------------------------
 
+/// 测试 map model and render values 的行为。
 #[test]
 fn map_model_and_render_values() {
     assert_eq!(

@@ -35,11 +35,19 @@ a := a X { $$ = $1; }
   | F { $$ = $1; } ;
 ";
 
+/// 读取并返回测试夹具文本内容。
 fn fixture(name: &str) -> String {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name);
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("读取 fixture {} 失败：{}", name, error))
 }
 
+/// 对文法配置执行语法分析并返回结果。
+///
+/// # 参数
+/// - `config`：&GrammarConfig 类型的输入。
+///
+/// # 返回
+/// 返回 `AnalysisResult` 类型的结果。
 fn analyze(config: &GrammarConfig) -> AnalysisResult {
     hareparse::analysis::analyze(
         &config.grammar,
@@ -52,6 +60,7 @@ fn analyze(config: &GrammarConfig) -> AnalysisResult {
     .expect("分析失败")
 }
 
+/// 从文件或二进制加载数据。
 fn load(text: &str) -> GrammarConfig {
     hareparse::grammar_loader::GrammarLoader::load_grammar_text(text).expect("文法加载失败")
 }
@@ -78,6 +87,13 @@ fn parser_table_of(config: &GrammarConfig, analysis: &AnalysisResult) -> String 
     collapse_blank_lines(&rendered)
 }
 
+/// 去掉 C 代码中的 static const 前缀以便比较。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn strip_static_const(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     let mut position = 0usize;

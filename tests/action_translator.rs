@@ -11,6 +11,7 @@ use hareparse::action_translator::{
 };
 use std::collections::BTreeMap;
 
+/// 把语义动作文本翻译为指定目标语言代码。
 fn translate(
     action: &str,
     mode: &str,
@@ -20,6 +21,7 @@ fn translate(
         .expect("翻译失败")
 }
 
+/// 测试 lr 赋值与二元运算 的场景。
 #[test]
 fn lr_赋值与二元运算() {
     assert_eq!(
@@ -28,11 +30,13 @@ fn lr_赋值与二元运算() {
     );
 }
 
+/// 测试 ll 一起下标 的场景。
 #[test]
 fn ll_一起下标() {
     assert_eq!(translate("$$ = $1;", "ll1", 1), "result.value = values[1];");
 }
 
+/// 测试 多条语句用缩进换行拼接 的场景。
 #[test]
 fn 多条语句用缩进换行拼接() {
     assert_eq!(
@@ -41,6 +45,7 @@ fn 多条语句用缩进换行拼接() {
     );
 }
 
+/// 测试 三元与优先级 的场景。
 #[test]
 fn 三元与优先级() {
     let a = "stack->values[stack->top - 2u + 0u]";
@@ -52,6 +57,7 @@ fn 三元与优先级() {
     );
 }
 
+/// 测试 字符串字面量实参原样保留 的场景。
 #[test]
 fn 字符串字面量实参原样保留() {
     assert_eq!(
@@ -60,6 +66,7 @@ fn 字符串字面量实参原样保留() {
     );
 }
 
+/// 测试 csharp 风格 的场景。
 #[test]
 fn csharp_风格() {
     let result = translate_action("$$ = int32($1); $line;", "lalr", 1, None, true, false, false)
@@ -67,6 +74,7 @@ fn csharp_风格() {
     assert_eq!(result, "result.value = (int)values[0];\n        currentLine();");
 }
 
+/// 测试 rust 风格 的场景。
 #[test]
 fn rust_风格() {
     let result = translate_action("$$ = int32($1) + $2;", "lalr", 2, None, false, true, false)
@@ -77,6 +85,7 @@ fn rust_风格() {
     );
 }
 
+/// 测试 go 风格 的场景。
 #[test]
 fn go_风格() {
     let result = translate_action("$$ = int64($1);", "lalr", 1, None, false, false, true)
@@ -84,6 +93,7 @@ fn go_风格() {
     assert_eq!(result, "result.value = int64((values[0]));");
 }
 
+/// 测试 union 成员后缀 的场景。
 #[test]
 fn union_成员后缀() {
     let mut symbol_member = BTreeMap::new();
@@ -103,6 +113,7 @@ fn union_成员后缀() {
     );
 }
 
+/// 测试 n 不能出现在赋值左边 的场景。
 #[test]
 fn n_不能出现在赋值左边() {
     let error = translate_action("$1 = 2;", "lalr", 1, None, false, false, false)
@@ -113,6 +124,7 @@ fn n_不能出现在赋值左边() {
     );
 }
 
+/// 测试 n 越界与零号 的场景。
 #[test]
 fn n_越界与零号() {
     let error = translate_action("$3;", "lalr", 2, None, false, false, false)
@@ -129,6 +141,7 @@ fn n_越界与零号() {
     );
 }
 
+/// 测试 yyerrok 按目标语言展开 的场景。
 #[test]
 fn yyerrok_按目标语言展开() {
     assert_eq!(translate("yyerrok;", "lalr", 0), "Parser_LrYyErrOk(pCtx);");
@@ -145,6 +158,7 @@ fn yyerrok_按目标语言展开() {
     assert!(error.message.contains("只能单独成句"));
 }
 
+/// 测试 伪变量按目标语言展开 的场景。
 #[test]
 fn 伪变量按目标语言展开() {
     assert_eq!(
@@ -158,6 +172,7 @@ fn 伪变量按目标语言展开() {
     assert!(error.message.contains("不认识的 $foo"));
 }
 
+/// 测试 destructor 展开 的场景。
 #[test]
 fn destructor_展开() {
     assert_eq!(
@@ -177,6 +192,7 @@ fn destructor_展开() {
     );
 }
 
+/// 测试 括号与一元运算 的场景。
 #[test]
 fn 括号与一元运算() {
     assert_eq!(
@@ -189,6 +205,7 @@ fn 括号与一元运算() {
     );
 }
 
+/// 测试 builtin 遗留写法报错 的场景。
 #[test]
 fn builtin_遗留写法报错() {
     let error = translate_action("delete[$1];", "lalr", 1, None, false, false, false)

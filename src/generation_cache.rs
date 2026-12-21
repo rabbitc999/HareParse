@@ -1355,6 +1355,7 @@ impl GenerationCache {
         let Some(bytes) = read_bounded(&path) else {
             return Err("不存在或无法读取".to_string());
         };
+        // 魔数固定 8 字节：先挡掉过短文件和外来文件，再逐层校验版本、键与校验和。
         if bytes.len() < 8 || &bytes[..8] != MAGIC {
             return Err("文件头无效".to_string());
         }
@@ -1381,6 +1382,8 @@ impl GenerationCache {
         let mut restored_report = String::new();
         io_analysis(&mut body, &mut restored);
         io_text(&mut body, &mut restored_report);
+        // 校验和只证明字节没损坏，不能证明适用于当前文法；refresh 再核对文法形状
+        // 并回填随 .gram 变化的动作、行号与偏移。
         if !body.good || body.remaining() != 0 || !refresh(grammar, &mut restored) {
             return Err("内容不完整或文法结构不匹配".to_string());
         }
@@ -1423,6 +1426,8 @@ impl GenerationCache {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|value| value.as_nanos())
             .unwrap_or(0);
+        // 临时名带进程号、纳秒时间戳与进程内序号：并发写同一个 key 时不会互相踩踏，
+        // 写成功后再 rename 原子替换正式缓存。
         let temp = root.join(format!(
             ".analysis-{key}-{}-{}-{}.tmp",
             std::process::id(),

@@ -97,6 +97,7 @@ struct CommandLine {
 }
 
 impl Default for CommandLine {
+    /// 构造默认命令行配置：输出到当前目录，其余选项均未指定。
     fn default() -> Self {
         CommandLine {
             out_dir: ".".to_string(),

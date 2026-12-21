@@ -52,6 +52,7 @@ pub struct RegexVmInstruction {
 }
 
 impl Default for RegexVmInstruction {
+    /// 创建一条字段全零的回溯字节码指令。
     fn default() -> Self {
         RegexVmInstruction {
             op: 0,
@@ -410,10 +411,14 @@ pub fn compile(pattern: &str) -> Result<RegexVmProgram, Error> {
 
 /// [`crate::error::expect_internal`] 在本模块的简称（保持调用点简短）。
 trait ExpectConcat<'a> {
+    /// 取出串联节点引用；若不存在则按内部错误终止。
     fn expect_concat(self, message: &str) -> &'a RegexNode;
 }
 
 impl<'a> ExpectConcat<'a> for Option<&'a RegexNode> {
+    /// `ExpectConcat` 的 `Option` 实现：缺失时按内部错误终止。
+    /// # Panics
+    /// 值为 `None` 时终止（仅允许用于生成器自身组装错误的场景）。
     fn expect_concat(self, message: &str) -> &'a RegexNode {
         crate::error::expect_internal(self, message)
     }
@@ -424,6 +429,7 @@ mod tests {
     use super::*;
 
     #[test]
+    /// 测试：识别模式前缀中的 Unicode 标志（`(?u)` / `(?iu)`）。
     fn unicode标志识别() {
         assert!(unicode_mode("(?u)abc"));
         assert!(unicode_mode("(?iu)abc"));

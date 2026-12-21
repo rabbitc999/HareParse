@@ -62,6 +62,7 @@ impl Value {
 
 /// `{{ value }}` 式的文本化：与 [`Value::dump`] 相同（对应 C++ 的 `operator<<`）。
 impl fmt::Display for Value {
+    /// 把文本位置写成 行:列 形式。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.dump())
     }

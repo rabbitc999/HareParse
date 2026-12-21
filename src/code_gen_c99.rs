@@ -455,6 +455,7 @@ fn generator_lex_rules(
     token_defs: &BTreeMap<String, Vec<String>>,
     token_lex_order: &BTreeMap<String, i32>,
 ) -> String {
+    /// 词法规则收集项：字面量、token 名，以及产生式定义顺序与声明顺序。
     struct Rule {
         literal: String,
         token_name: String,
@@ -478,6 +479,8 @@ fn generator_lex_rules(
             definition_order += 1;
         }
     }
+    // 按字面量长度降序：词法遵循“最长匹配”，短的排在前面会把长 token 切断；
+    // 长度相同时用声明顺序打破平局，保证产物稳定。
     rules.sort_by(|left, right| {
         let left_len = utf8_length(&left.literal);
         let right_len = utf8_length(&right.literal);
@@ -489,6 +492,7 @@ fn generator_lex_rules(
         .map(|rule| {
             Value::Object(vec![
                 ("text".to_string(), Value::str(var_c_string(&rule.literal))),
+                // 产物里的 C 字符串按字节计数，所以这里用 len()（排序那边按字符数算“更长”）。
                 ("length".to_string(), Value::str(rule.literal.len().to_string())),
                 ("token".to_string(), Value::str(rule.token_name.clone())),
                 (
@@ -1678,10 +1682,12 @@ pub fn token_names(terminals: &[String]) -> String {
     )
 }
 
+/// 生成 C 版 LR 分析表代码；`analysis` 为文法分析结果，返回 C 源码字符串。
 pub fn lr_tables(analysis: &AnalysisResult) -> String {
     generator_lr_tables_c(analysis)
 }
 
+/// 生成 C 版 LL 分析表代码；后两个参数为终结符与非终结符的个数。
 pub fn ll_tables(analysis: &AnalysisResult, terminal_count: usize, nonterm_count: usize) -> String {
     generator_ll_tables_c(analysis, terminal_count, nonterm_count)
 }

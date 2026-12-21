@@ -109,6 +109,7 @@ const FILE_TEMPLATE: &str = r#"{% include "banner" %}#include <string>
 
 {% include "methods" %}"#;
 
+/// 程序入口。
 fn main() {
     // ---- 3. 构造模型：真实项目里这一步是"IR → 模型"的转换层干的 ----
     let model = ClassModel::new(

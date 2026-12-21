@@ -554,6 +554,7 @@ impl_arithmetic!(Div, div, core_div, DivAssign, div_assign);
 impl Neg for BigFloat {
     type Output = BigFloat;
 
+    /// 实现一元取负运算。
     fn neg(mut self) -> BigFloat {
         self.mant = -self.mant;
         self
@@ -563,12 +564,14 @@ impl Neg for BigFloat {
 impl Neg for &BigFloat {
     type Output = BigFloat;
 
+    /// 实现一元取负运算。
     fn neg(self) -> BigFloat {
         -self.clone()
     }
 }
 
 impl PartialEq for BigFloat {
+    /// 判断两个值是否相等。
     fn eq(&self, other: &BigFloat) -> bool {
         self.compare(other) == 0
     }
@@ -577,12 +580,14 @@ impl PartialEq for BigFloat {
 impl Eq for BigFloat {}
 
 impl PartialOrd for BigFloat {
+    /// 偏序比较，返回两个值的大小关系（不可比较时为 None）。
     fn partial_cmp(&self, other: &BigFloat) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
 impl Ord for BigFloat {
+    /// 全序比较，返回两个值的大小关系。
     fn cmp(&self, other: &BigFloat) -> Ordering {
         match self.compare(other) {
             -1 => Ordering::Less,

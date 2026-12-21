@@ -54,7 +54,10 @@ pub fn lalr_analyze(
             &mut out.transitions,
         );
     }
+    // P3 起不再单独构造规范 LR(1) 自动机：「LR(1) 状态数」与合并后的状态数相同，
+    // 这个字段保留只是为了兼容报告格式，别把它理解成真的规范 LR(1) 规模。
     out.lr1_state_count = out.lalr_states.len() as i32;
+    // LALR 用 lookahead 传播决定归约，根本不查 FOLLOW；显式关掉以免报告误列 FOLLOW 集。
     out.has_follow = false;
     {
         let rules = out.grammar.rules.clone();

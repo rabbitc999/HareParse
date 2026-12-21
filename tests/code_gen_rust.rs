@@ -17,6 +17,11 @@ use hareparse::grammar_loader::GrammarLoader;
 use hareparse::grammar_types::{DEFAULT_TOKEN_NAMES, GrammarConfig, LexSpec};
 use hareparse::project::{LineInfo, ProjectRequest};
 
+/// 把实际生成结果与夹具内容比较。
+///
+/// # 参数
+/// - `name`：&str 类型的输入。
+/// - `actual`：&str 类型的输入。
 fn check_fixture(name: &str, actual: &str) {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name);
     if std::env::var("HAREPARSE_UPDATE_FIXTURES").is_ok() {
@@ -142,6 +147,7 @@ fn main() {
 }
 ";
 
+/// 从文法配置中提取词法规格。
 fn lex_spec_of(config: &GrammarConfig) -> LexSpec {
     LexSpec {
         regex: config.regex_defs.clone(),
@@ -163,6 +169,7 @@ struct RsCase {
 }
 
 impl RsCase {
+    /// 构造一个新实例。
     fn new(text: &str, source: &str, mode: &str, lookahead_k: i32) -> Self {
         let config = GrammarLoader::load_grammar_text(text).expect("文法加载失败");
         let analysis = hareparse::analysis::analyze(
@@ -183,6 +190,14 @@ impl RsCase {
         }
     }
 
+    /// 构造代码生成请求。
+    ///
+    /// # 参数
+    /// - `mode`：&str 类型的输入。
+    /// - `lookahead_k`：i32 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `ProjectRequest<'_>` 类型的结果。
     fn request(&self, mode: &str, lookahead_k: i32) -> ProjectRequest<'_> {
         let config = &self.config;
         let mut request = ProjectRequest::new(&config.grammar, &config.tokens);
@@ -272,6 +287,7 @@ impl RsCase {
         }
     }
 
+    /// 填充代码模板中的占位符。
     fn land_placeholders(
         &self,
         parser_text: &mut String,

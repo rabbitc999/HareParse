@@ -70,6 +70,9 @@ function run(command, args, shell = false) {
   if (DRY_RUN) return;
   // 走 shell 时把命令与参数拼成一行（带空格的参数加引号）——给 spawnSync 同时传
   // args 数组和 shell:true 会触发 Node 的 DEP0190 警告，这样写就没有了。
+  /**
+   * 把文本包装为带引号的字面量。
+   */
   const quote = (value) => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
   const result = shell
     ? spawnSync([command, ...args.map(quote)].join(' '), {

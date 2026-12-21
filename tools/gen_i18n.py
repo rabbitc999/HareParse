@@ -29,11 +29,13 @@ def load() -> dict[str, str]:
             raise ValueError(f"消息需要两个非空字段：{line}")
         if parts[0] in rows and rows[parts[0]] != parts[1]:
             raise ValueError(f"重复键：{parts[0]}")
+        # 中英两版的 printf 格式符必须逐一对应，否则运行时按序填参会错位甚至崩溃。
         formats = lambda s: re.findall(
             r"%(?:[-+ #0]*\d*(?:\.\d+)?(?:z|ll|l|h)?[sduifgxX])(?![A-Za-z_])", s
         )
         if formats(parts[0]) != formats(parts[1]):
             raise ValueError(f"格式参数不一致：{line}")
+        # 命名占位符集合也要一致，保证模板按名字取值时两版都可解析。
         placeholders = lambda value: set(
             re.findall(r"\{([A-Za-z_][A-Za-z_0-9]*)\}", value)
         )
@@ -49,6 +51,7 @@ def quote(text: str) -> str:
 
 
 def main() -> None:
+    """脚本入口：生成国际化消息源文件。"""
     rows = load()
     lines = []
     lines.append("//! 自动生成的中英双语消息表（生成文件，勿手改）。")

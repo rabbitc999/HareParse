@@ -15,6 +15,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const plugin = await import(pathToFileURL(join(pluginRoot, 'lib', 'index.js')).href)
 
+/**
+ * 构造测试用的插件上下文。
+ */
 function fakeContext(workspaceRoot) {
   const skills = []
   const tools = []
@@ -27,12 +30,18 @@ function fakeContext(workspaceRoot) {
   }
 }
 
+/**
+ * 按名称取出注册的工具。
+ */
 function tool(ctx, name) {
   const found = ctx.toolsList.find((definition) => definition.name === name)
   assert.ok(found, `missing ${name}`)
   return found
 }
 
+/**
+ * 在临时工作目录中运行测试。
+ */
 async function withWorkdir(run) {
   const workDir = await mkdtemp(join(tmpdir(), 'hareparse-plugin-test-'))
   try {
@@ -42,6 +51,9 @@ async function withWorkdir(run) {
   }
 }
 
+/**
+ * 判断候选可执行文件是否可用。
+ */
 async function hasExecutable(candidates, args) {
   const { spawnSync } = await import('node:child_process')
   for (const candidate of candidates) {
@@ -51,10 +63,16 @@ async function hasExecutable(candidates, args) {
   return false
 }
 
+/**
+ * 判断环境是否安装了 Cargo。
+ */
 async function hasCargo() {
   return await hasExecutable(['cargo'], ['--version'])
 }
 
+/**
+ * 判断环境是否安装了 C 编译器。
+ */
 async function hasCCompiler() {
   return await hasExecutable(['gcc', 'cc', 'clang'], ['--version'])
 }

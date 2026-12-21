@@ -84,6 +84,7 @@ pub fn slr_build_tables(
                     }
                     continue;
                 }
+                // 增广起始产生式的圆点到达末尾就是接受：只在 END 上接受，不再触发归约。
                 if item.lhs == start {
                     recorder.record(
                         state_id as i32,
@@ -98,6 +99,8 @@ pub fn slr_build_tables(
                     continue;
                 }
                 let empty = BTreeSet::new();
+                // SLR 的归约展望一律取 FOLLOW(lhs)，不区分具体状态——这正是它
+                // 比 LALR 粗糙、更容易出现归约/归约冲突的原因。
                 let lookahead_set = follow.get(&item.lhs).unwrap_or(&empty);
                 for token in lookahead_set {
                     let prod_id = expect_internal(

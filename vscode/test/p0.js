@@ -31,7 +31,13 @@ async function until(test) {
 function cancellation() {
   const callbacks = new Set();
   return { isCancellationRequested: false, callbacks,
+    /**
+     * 注册取消回调并返回一个可释放句柄。
+     */
     onCancellationRequested(fn) { callbacks.add(fn); return { dispose: () => callbacks.delete(fn) }; },
+    /**
+     * 取消当前操作。
+     */
     cancel() { this.isCancellationRequested = true; for (const fn of [...callbacks]) fn(); } };
 }
 

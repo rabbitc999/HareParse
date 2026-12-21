@@ -36,6 +36,7 @@ fn dec(text: &str) -> BigFloat {
     BigFloat::from_string(text).expect("演示里的文本都是合法的")
 }
 
+/// 依次演示大整数与大浮点运算。
 fn main() {
     println!("2^100      = {}", BigInt::from(2).pow(100));
     println!("30!        = {}", factorial(30));

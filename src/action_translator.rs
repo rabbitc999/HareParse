@@ -100,10 +100,12 @@ fn binary_precedence(op: &str) -> Option<i32> {
     Some(precedence)
 }
 
+/// 判断一个字节是否为 ASCII 数字（`0`～`9`）。
 fn is_digit_char(ch: u8) -> bool {
     ch.is_ascii_digit()
 }
 
+/// 判断一个字节能否出现在标识符中（字母、数字或下划线）。
 fn is_word_char(ch: u8) -> bool {
     ch.is_ascii_alphanumeric() || ch == b'_'
 }
@@ -167,6 +169,7 @@ pub struct ExprNode {
 }
 
 impl Default for ExprNode {
+    /// 构造 `ExprNode` 的默认值：类型为 Raw、代码为空。
     fn default() -> Self {
         ExprNode {
             kind: ExprKind::Raw,
@@ -178,6 +181,7 @@ impl Default for ExprNode {
 }
 
 impl ExprNode {
+    /// 构造一个携带原始代码片段 `code` 的表达式节点。
     fn raw(code: String) -> Self {
         ExprNode {
             kind: ExprKind::Raw,
@@ -452,6 +456,9 @@ impl<'a> ActionTranslator<'a> {
         }
     }
 
+    /// 返回符号名对应的 `%union` 成员名；未声明 union 或该符号无映射时返回 `None`。
+    /// # Panics
+    /// 内部状态不一致（声明了 union 但成员表缺失）时按内部错误终止。
     fn member_of(&self, symbol: &str) -> Option<&str> {
         if !self.union {
             return None;
@@ -527,10 +534,12 @@ impl<'a> ActionTranslator<'a> {
         "；写了 %union 时语义值就是联合体本身，直接写 $n.<成员名>".to_string()
     }
 
+    /// 查看当前 token 的文本但不前进；到达末尾返回 `None`。
     fn peek(&self) -> Option<&str> {
         self.tokens.get(self.pos).map(|token| token.text.as_str())
     }
 
+    /// 当前 token 文本等于 `text` 时消费它并返回 `true`，否则原地不动返回 `false`。
     fn accept(&mut self, text: &str) -> bool {
         if self.peek() == Some(text) {
             self.pos += 1;
@@ -540,6 +549,7 @@ impl<'a> ActionTranslator<'a> {
         }
     }
 
+    /// 期望并消费一个文本恰为 `text` 的 token；不匹配时记录一条错误。
     fn expect(&mut self, text: &str) {
         if !self.accept(text) {
             let current = self.peek().unwrap_or("None").to_string();
@@ -756,6 +766,7 @@ impl<'a> ActionTranslator<'a> {
         }
     }
 
+    /// 构造一个 C 二元运算表达式节点：`left op right`。
     fn custom_binary(op: &str, left: &ExprNode, right: &ExprNode) -> ExprNode {
         ExprNode {
             kind: ExprKind::Cbin,

@@ -102,6 +102,7 @@ macro_rules! template_model {
         }
 
         impl $crate::Encode for $name {
+            /// 把当前模型值编码为模板值表示。
             fn encode(&self) -> $crate::Value {
                 $crate::encode_object! {
                     $( ::std::stringify!($field) => &self.$field ),*

@@ -46,6 +46,7 @@ struct TokenIndex {
 }
 
 impl TokenIndex {
+    /// 按终结符列表建立「名字 → 编号」索引，并算出位集需要的 u64 字数。
     fn new(terminals: &[String]) -> Self {
         let mut ids = BTreeMap::new();
         for name in terminals {
@@ -55,14 +56,17 @@ impl TokenIndex {
         TokenIndex { ids, words }
     }
 
+    /// 创建一个全零的终结符位集。
     fn empty(&self) -> BitSet {
         vec![0u64; self.words]
     }
 
+    /// 返回终结符的编号；未登记返回 -1。
     fn id_of(&self, name: &str) -> i32 {
         self.ids.get(name).copied().unwrap_or(-1)
     }
 
+    /// 返回位集占用的 u64 字数。
     fn words(&self) -> usize {
         self.words
     }
@@ -125,6 +129,7 @@ struct LrContext {
 }
 
 impl LrContext {
+    /// 用产生式、非终结符集、开始符、FIRST 集与终结符表构造快速 LR 核心集。
     fn new(
         rules: &Rules,
         nonterm_set: &BTreeSet<String>,
@@ -196,10 +201,12 @@ impl LrContext {
         }
     }
 
+    /// 返回核心项目集的数量。
     fn core_count(&self) -> usize {
         self.cores.len()
     }
 
+    /// 返回开始项目对应的核心编号。
     fn start_core(&self) -> i32 {
         self.start_core
     }
@@ -317,6 +324,7 @@ struct CanonScratch {
 }
 
 impl CanonScratch {
+    /// 按核心数与位集字数分配规范 LR 闭包的工作区。
     fn new(core_count: usize, bit_words: usize) -> Self {
         CanonScratch {
             la: vec![vec![0u64; bit_words]; core_count],

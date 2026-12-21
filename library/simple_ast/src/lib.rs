@@ -24,48 +24,119 @@ pub enum Type {
 }
 
 impl Type {
+    /// 构造 8 位有符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn i8() -> Self {
         Self::Int(8)
     }
+    /// 构造 16 位有符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn i16() -> Self {
         Self::Int(16)
     }
+    /// 构造 32 位有符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn i32() -> Self {
         Self::Int(32)
     }
+    /// 构造 64 位有符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn i64() -> Self {
         Self::Int(64)
     }
+    /// 构造 8 位无符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn u8() -> Self {
         Self::Uint(8)
     }
+    /// 构造 16 位无符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn u16() -> Self {
         Self::Uint(16)
     }
+    /// 构造 32 位无符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn u32() -> Self {
         Self::Uint(32)
     }
+    /// 构造 64 位无符号整数类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn u64() -> Self {
         Self::Uint(64)
     }
+    /// 构造 32 位浮点类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn f32() -> Self {
         Self::Float(32)
     }
+    /// 构造 64 位浮点类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn f64() -> Self {
         Self::Float(64)
     }
+    /// 构造布尔类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn boolean() -> Self {
         Self::Bool
     }
+    /// 构造字符串类型。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn string_type() -> Self {
         Self::String
     }
+    /// 构造数组类型，element 为元素类型、meta 为布局元信息。
+    ///
+    /// # 参数
+    /// - `element`：Type 类型的输入。
+    /// - `meta`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn array(element: Type, meta: impl Into<String>) -> Self {
         Self::Array(Box::new(element), meta.into())
     }
+    /// 构造指向目标类型的引用类型。
+    ///
+    /// # 参数
+    /// - `target`：Type 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn reference(target: Type) -> Self {
         Self::Ref(Box::new(target))
     }
+    /// 构造结构体类型，包含名称与字段列表。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `fields`：Vec<(String, Type)> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn struct_of(name: impl Into<String>, fields: Vec<(String, Type)>) -> Self {
         Self::Struct {
             name: name.into(),
@@ -74,15 +145,34 @@ impl Type {
             operators: BTreeMap::new(),
         }
     }
+    /// 构造枚举类型，包含名称与变体列表。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `variants`：Vec<(String, Option<Type>)> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn enum_of(name: impl Into<String>, variants: Vec<(String, Option<Type>)>) -> Self {
         Self::Enum {
             name: name.into(),
             variants,
         }
     }
+    /// 构造按名称参数和化类型。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn generic(name: impl Into<String>) -> Self {
         Self::Generic(name.into())
     }
+    /// 返回该类型在四元式中的类型名。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     pub fn quad_type(&self) -> String {
         match self {
             Self::Int(n) => format!("i{n}"),
@@ -92,6 +182,10 @@ impl Type {
             _ => "i64".into(),
         }
     }
+    /// 返回该类型的人类可读描述文本。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     pub fn describe(&self) -> String {
         match self {
             Self::Void => "void".into(),
@@ -148,6 +242,10 @@ impl Type {
             Self::Generic(name) => format!("generic<{name}>"),
         }
     }
+    /// 返回结构体或枚举类型的名称，其他类型返回空串。
+    ///
+    /// # 返回
+    /// 返回 `&str` 类型的结果。
     fn name(&self) -> &str {
         match self {
             Self::Struct { name, .. } | Self::Enum { name, .. } => name,
@@ -203,81 +301,253 @@ pub enum Node {
 }
 
 impl Node {
+    /// 构造整型字面量节点。
+    ///
+    /// # 参数
+    /// - `v`：i64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn i(v: i64) -> Self {
         Self::Int(v)
     }
+    /// 构造浮点字面量节点。
+    ///
+    /// # 参数
+    /// - `v`：f64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn f(v: f64) -> Self {
         Self::Float(v)
     }
+    /// 构造字符串字面量节点。
+    ///
+    /// # 参数
+    /// - `v`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn str(v: impl Into<String>) -> Self {
         Self::String(v.into())
     }
+    /// 构造变量引用节点。
+    ///
+    /// # 参数
+    /// - `v`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn var(v: impl Into<String>) -> Self {
         Self::Var(v.into())
     }
+    /// 构造二元运算节点，op 为运算符、a 与 b 为左右操作数。
+    ///
+    /// # 参数
+    /// - `op`：impl Into<String> 类型的输入。
+    /// - `a`：Node 类型的输入。
+    /// - `b`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn binary(op: impl Into<String>, a: Node, b: Node) -> Self {
         Self::Binary(op.into(), Box::new(a), Box::new(b))
     }
+    /// 构造一元运算节点。
+    ///
+    /// # 参数
+    /// - `op`：impl Into<String> 类型的输入。
+    /// - `a`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn unary(op: impl Into<String>, a: Node) -> Self {
         Self::Unary(op.into(), Box::new(a))
     }
+    /// 构造变量赋值语句节点。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `v`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn assign(name: impl Into<String>, v: Node) -> Self {
         Self::Assign(name.into(), Box::new(v))
     }
+    /// 构造返回语句节点。
+    ///
+    /// # 参数
+    /// - `v`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn ret(v: Node) -> Self {
         Self::Return(Box::new(v))
     }
+    /// 构造输出写语句节点。
     pub fn write(v: Node) -> Self {
         Self::Write(Box::new(v))
     }
+    /// 构造由多个节点组成的语句块。
+    ///
+    /// # 参数
+    /// - `v`：Vec<Node> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn block(v: Vec<Node>) -> Self {
         Self::Block(v)
     }
+    /// 构造带类型的变量声明节点。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `ty`：Type 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn declare(name: impl Into<String>, ty: Type) -> Self {
         Self::Declare(name.into(), ty)
     }
+    /// 构造条件分支节点，yes/no 分别为真/假分支。
+    ///
+    /// # 参数
+    /// - `c`：Node 类型的输入。
+    /// - `yes`：Node 类型的输入。
+    /// - `no`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn if_then_else(c: Node, yes: Node, no: Node) -> Self {
         Self::If(Box::new(c), Box::new(yes), Box::new(no))
     }
+    /// 构造 while 循环节点。
+    ///
+    /// # 参数
+    /// - `c`：Node 类型的输入。
+    /// - `body`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn while_loop(c: Node, body: Node) -> Self {
         Self::While(Box::new(c), Box::new(body))
     }
+    /// 调用指定函数或方法。
     pub fn call(name: impl Into<String>, args: Vec<(String, Node)>) -> Self {
         Self::Call(name.into(), args)
     }
+    /// 构造带名称的字符串字面量节点。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `text`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn named_str(name: impl Into<String>, text: impl Into<String>) -> Self {
         Self::NamedString(name.into(), text.into())
     }
+    /// 构造布尔类型。
+    ///
+    /// # 参数
+    /// - `value`：bool 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn boolean(value: bool) -> Self {
         Self::Bool(value)
     }
+    /// 构造空值字面量节点。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn null() -> Self {
         Self::Null
     }
+    /// 构造数组下标访问节点。
     pub fn index(base: Node, index: Node) -> Self {
         Self::Index(Box::new(base), Box::new(index))
     }
+    /// 构造带步长的偏移访问节点。
+    ///
+    /// # 参数
+    /// - `base`：Node 类型的输入。
+    /// - `index`：Node 类型的输入。
+    /// - `stride`：i64 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn offset(base: Node, index: Node, stride: i64) -> Self {
         Self::Offset(Box::new(base), Box::new(index), stride)
     }
+    /// 构造结构体成员访问节点。
+    ///
+    /// # 参数
+    /// - `base`：Node 类型的输入。
+    /// - `field`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn member(base: Node, field: impl Into<String>) -> Self {
         Self::Member(Box::new(base), field.into())
     }
+    /// 构造通过指针间接调用的节点。
+    ///
+    /// # 参数
+    /// - `pointer`：Node 类型的输入。
+    /// - `args`：Vec<(String, Node)> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn call_pointer(pointer: Node, args: Vec<(String, Node)>) -> Self {
         Self::CallPointer(Box::new(pointer), args)
     }
+    /// 构造方法调用节点。
+    ///
+    /// # 参数
+    /// - `base`：Node 类型的输入。
+    /// - `method`：impl Into<String> 类型的输入。
+    /// - `args`：Vec<Node> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn method_call(base: Node, method: impl Into<String>, args: Vec<Node>) -> Self {
         Self::MethodCall(Box::new(base), method.into(), args)
     }
+    /// 构造 lambda 表达式节点。
+    ///
+    /// # 参数
+    /// - `body`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn lambda(body: Node) -> Self {
         Self::Lambda(Box::new(body))
     }
+    /// 构造数组创建节点，ty 为元素类型、values 为初始值。
+    ///
+    /// # 参数
+    /// - `ty`：Type 类型的输入。
+    /// - `values`：Vec<Node> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn array_new(ty: Type, values: Vec<Node>) -> Self {
         Self::ArrayNew(ty, values)
     }
+    /// 构造结构体实例化节点。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `values`：Vec<Node> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn struct_new(name: impl Into<String>, values: Vec<Node>) -> Self {
         Self::StructNew(name.into(), values)
     }
+    /// 构造枚举变体实例化节点。
     pub fn enum_new(
         name: impl Into<String>,
         variant: impl Into<String>,
@@ -285,51 +555,144 @@ impl Node {
     ) -> Self {
         Self::EnumNew(name.into(), variant.into(), payload)
     }
+    /// 在内存池中分配指定大小的空间。
     pub fn alloc(bytes: Node) -> Self {
         Self::Alloc(Box::new(bytes))
     }
+    /// 构造从指定地址按类型读取内存的节点。
+    ///
+    /// # 参数
+    /// - `address`：Node 类型的输入。
+    /// - `ty`：Type 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn load_from(address: Node, ty: Type) -> Self {
         Self::Load(Box::new(address), ty)
     }
+    /// 构造类型转换节点。
+    ///
+    /// # 参数
+    /// - `value`：Node 类型的输入。
+    /// - `ty`：Type 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn cast(value: Node, ty: Type) -> Self {
         Self::Cast(Box::new(value), ty)
     }
+    /// 构造下标越界检查节点，label 为失败跳转标签。
+    ///
+    /// # 参数
+    /// - `index`：Node 类型的输入。
+    /// - `limit`：Node 类型的输入。
+    /// - `label`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn check_index(index: Node, limit: Node, label: impl Into<String>) -> Self {
         Self::CheckIndex(Box::new(index), Box::new(limit), label.into())
     }
+    /// 构造指针边界检查节点。
+    ///
+    /// # 参数
+    /// - `index`：Node 类型的输入。
+    /// - `base`：Node 类型的输入。
+    /// - `stride`：i64 类型的输入。
+    /// - `label`：impl Into<String> 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn check_pointer(index: Node, base: Node, stride: i64, label: impl Into<String>) -> Self {
         Self::CheckPointer(Box::new(index), Box::new(base), stride, label.into())
     }
+    /// 构造对目标位置赋值的节点。
+    ///
+    /// # 参数
+    /// - `target`：Node 类型的输入。
+    /// - `value`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn assign_at(target: Node, value: Node) -> Self {
         Self::AssignAt(Box::new(target), Box::new(value))
     }
+    /// 构造按类型向指定地址写内存的节点。
+    ///
+    /// # 参数
+    /// - `address`：Node 类型的输入。
+    /// - `value`：Node 类型的输入。
+    /// - `ty`：Type 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn store_at(address: Node, value: Node, ty: Type) -> Self {
         Self::StoreAt(Box::new(address), Box::new(value), ty)
     }
+    /// 构造 do-while 循环节点。
+    ///
+    /// # 参数
+    /// - `body`：Node 类型的输入。
+    /// - `condition`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn do_while_loop(body: Node, condition: Node) -> Self {
         Self::DoWhile(Box::new(body), Box::new(condition))
     }
+    /// 生成/构造一个标签。
     pub fn label(name: impl Into<String>) -> Self {
         Self::Label(name.into())
     }
+    /// 构造/执行一条跳转。
     pub fn jump(name: impl Into<String>) -> Self {
         Self::Jump(name.into())
     }
+    /// 构造表达式语句节点。
+    ///
+    /// # 参数
+    /// - `value`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn expr_stmt(value: Node) -> Self {
         Self::ExprStmt(Box::new(value))
     }
+    /// 在输出中打印一段文本。
     pub fn print(text: impl Into<String>) -> Self {
         Self::Print(text.into())
     }
+    /// 构造输出单个字符的节点。
+    ///
+    /// # 参数
+    /// - `value`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn putc(value: Node) -> Self {
         Self::Putc(Box::new(value))
     }
+    /// 读取输入并写入指定变量。
     pub fn read(name: impl Into<String>) -> Self {
         Self::Read(name.into())
     }
+    /// 构造释放指针所指内存的节点。
+    ///
+    /// # 参数
+    /// - `pointer`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn free_memory(pointer: Node) -> Self {
         Self::Free(Box::new(pointer))
     }
+    /// 构造释放资源（drop）的节点。
+    ///
+    /// # 参数
+    /// - `pointer`：Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Self` 类型的结果。
     pub fn release(pointer: Node) -> Self {
         Self::Drop(Box::new(pointer))
     }
@@ -346,6 +709,7 @@ pub struct Function {
 }
 
 impl Function {
+    /// 构造一个新实例。
     pub fn new(name: impl Into<String>, body: Node) -> Self {
         Self {
             name: name.into(),
@@ -356,6 +720,10 @@ impl Function {
             generic_params: Vec::new(),
         }
     }
+    /// 返回函数在四元式中的标签（含 owner 前缀）。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     pub fn quad_label(&self) -> String {
         if self.owner.is_empty() {
             self.name.clone()
@@ -374,12 +742,28 @@ pub struct Program {
 }
 
 impl Program {
+    /// 向程序登记一个常量。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `ty`：Type 类型的输入。
+    /// - `literal`：impl Into<String> 类型的输入。
     pub fn add_constant(&mut self, name: impl Into<String>, ty: Type, literal: impl Into<String>) {
         self.constants.push((name.into(), ty, literal.into()));
     }
+    /// 向程序登记一个变量。
+    ///
+    /// # 参数
+    /// - `name`：impl Into<String> 类型的输入。
+    /// - `ty`：Type 类型的输入。
     pub fn add_variable(&mut self, name: impl Into<String>, ty: Type) {
         self.variables.push((name.into(), ty));
     }
+    /// 向指定所属类型登记一个方法。
+    ///
+    /// # 参数
+    /// - `owner`：&str 类型的输入。
+    /// - `mut function`：Function 类型的输入。
     pub fn add_method(&mut self, owner: &str, mut function: Function) {
         for ty in &mut self.types {
             if let Type::Struct { name, methods, .. } = ty {
@@ -391,6 +775,12 @@ impl Program {
         function.owner = owner.into();
         self.functions.push(function);
     }
+    /// 为所属类型登记运算符到方法的映射。
+    ///
+    /// # 参数
+    /// - `owner`：&str 类型的输入。
+    /// - `op`：&str 类型的输入。
+    /// - `method`：&str 类型的输入。
     pub fn add_operator(&mut self, owner: &str, op: &str, method: &str) {
         for ty in &mut self.types {
             if let Type::Struct {
@@ -421,15 +811,31 @@ pub struct CodegenResult {
 }
 
 impl CodegenResult {
+    /// 检查当前对象是否处于有效状态。
     pub fn ok(&self) -> bool {
         self.diagnostics.is_empty()
     }
+    /// 导出数据段的二进制字节。
+    ///
+    /// # 返回
+    /// 返回 `Vec<u8>` 类型的结果。
     pub fn export_data_binary(&self) -> Vec<u8> {
         self.build_binary().0
     }
+    /// 导出数据段的布局描述行。
+    ///
+    /// # 返回
+    /// 返回 `Vec<String>` 类型的结果。
     pub fn export_data_layout(&self) -> Vec<String> {
         self.build_binary().1
     }
+    /// 导出数据段的 C 头文件文本。
+    ///
+    /// # 参数
+    /// - `module`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     pub fn export_data_header(&self, module: &str) -> String {
         let (bytes, layout) = self.build_binary();
         let mut out = format!("/* {module} 的 .data 二进制（小端）。由 simple_ast 生成。 */\n#ifndef SIMPLE_AST_DATA_{module}_H\n#define SIMPLE_AST_DATA_{module}_H\n\n#include <stdint.h>\n\n");
@@ -455,6 +861,10 @@ impl CodegenResult {
         out.push_str("\n};\n\n#endif\n");
         out
     }
+    /// 构建数据段二进制并收集布局描述。
+    ///
+    /// # 返回
+    /// 返回 `(Vec<u8>, Vec<String>)` 类型的结果。
     fn build_binary(&self) -> (Vec<u8>, Vec<String>) {
         let handles: BTreeMap<_, _> = self
             .entries
@@ -513,6 +923,12 @@ impl CodegenResult {
     }
 }
 
+/// 把一个值的字节写入缓冲区并登记字符串句柄。
+///
+/// # 参数
+/// - `bytes`：&mut Vec<u8> 类型的输入。
+/// - `text`：&str 类型的输入。
+/// - `handles`：&BTreeMap<&str, u32> 类型的输入。
 fn write_value(bytes: &mut Vec<u8>, text: &str, handles: &BTreeMap<&str, u32>) {
     let text = text.trim();
     if text.starts_with('"') && text.ends_with('"') {
@@ -528,6 +944,10 @@ fn write_value(bytes: &mut Vec<u8>, text: &str, handles: &BTreeMap<&str, u32>) {
 }
 
 impl Entry {
+    /// 返回类型所携带的元信息字符串。
+    ///
+    /// # 返回
+    /// 返回 `&str` 类型的结果。
     fn ty_meta(&self) -> &str {
         if let Type::Array(_, meta) = &self.ty {
             meta
@@ -537,6 +957,13 @@ impl Entry {
     }
 }
 
+/// 按顶层分隔符拆分文本（忽略括号内的分隔符）。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Vec<&str>` 类型的结果。
 fn split_top(text: &str) -> Vec<&str> {
     let text = text
         .trim()
@@ -581,17 +1008,29 @@ struct Emitter {
 }
 
 impl Emitter {
+    /// 生成一条目标代码或指令。
     fn emit(&mut self, op: &str, a: &str, b: &str, c: &str) {
         self.lines.push(format!("({op}, {a}, {b}, {c})"));
     }
+    /// 生成一个新的临时变量名。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn temp(&mut self) -> String {
         self.temp_index += 1;
         format!("t{}", self.temp_index)
     }
+    /// 生成/构造一个标签。
     fn label(&mut self, hint: &str) -> String {
         self.label_index += 1;
         format!("{hint}_{}", self.label_index)
     }
+    /// 登记一条数据定义到程序。
+    ///
+    /// # 参数
+    /// - `name`：String 类型的输入。
+    /// - `ty`：Type 类型的输入。
+    /// - `body`：String 类型的输入。
     fn data(&mut self, name: String, ty: Type, body: String) {
         if self.entries.iter().any(|entry| entry.name == name) {
             return;
@@ -606,6 +1045,13 @@ impl Emitter {
         self.data_lines.push(format!("{name}: {body}"));
         self.entries.push(Entry { name, ty, body });
     }
+    /// 推断表达式节点的结果类型。
+    ///
+    /// # 参数
+    /// - `node`：&Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Type` 类型的结果。
     fn infer(&self, node: &Node) -> Type {
         match node {
             Node::Float(_) => Type::f64(),
@@ -668,6 +1114,13 @@ impl Emitter {
             _ => Type::i32(),
         }
     }
+    /// 把表达式节点降级为四元式操作数字符串。
+    ///
+    /// # 参数
+    /// - `node`：&Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn expr(&mut self, node: &Node) -> String {
         match node {
             Node::Int(n) => n.to_string(),
@@ -924,6 +1377,14 @@ impl Emitter {
             }
         }
     }
+    /// 按目标类型返回节点对应的字面量文本。
+    ///
+    /// # 参数
+    /// - `node`：&Node 类型的输入。
+    /// - `ty`：&Type 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Option<String>` 类型的结果。
     fn literal_for(&self, node: &Node, ty: &Type) -> Option<String> {
         let value = match node {
             Node::Int(n) => n.to_string(),
@@ -938,6 +1399,13 @@ impl Emitter {
             Some(value)
         }
     }
+    /// 返回节点对应的地址表达式字符串。
+    ///
+    /// # 参数
+    /// - `node`：&Node 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn address(&mut self, node: &Node) -> String {
         let (base, offset) = match node {
             Node::Index(base, pos) => {
@@ -973,6 +1441,10 @@ impl Emitter {
         self.emit("+:i64", &base, &offset, &dst);
         dst
     }
+    /// 把语句节点降级为四元式序列。
+    ///
+    /// # 参数
+    /// - `node`：&Node 类型的输入。
     fn stmt(&mut self, node: &Node) {
         match node {
             Node::Block(items) => {
@@ -1077,6 +1549,13 @@ impl Emitter {
     }
 }
 
+/// 把浮点数格式化为四元式所需的文本。
+///
+/// # 参数
+/// - `n`：f64 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn float_text(n: f64) -> String {
     let mut s = n.to_string();
     if !s.contains(['.', 'e', 'E']) {
@@ -1085,6 +1564,14 @@ fn float_text(n: f64) -> String {
     s
 }
 
+/// 从程序 IR 生成目标代码文本。
+///
+/// # 参数
+/// - `program`：&Program 类型的输入。
+/// - `module`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `CodegenResult` 类型的结果。
 pub fn generate(program: &Program, module: &str) -> CodegenResult {
     let mut em = Emitter::default();
     let mut lines = vec![format!("# module: {module}")];
@@ -1154,6 +1641,12 @@ pub fn generate(program: &Program, module: &str) -> CodegenResult {
     }
 }
 
+/// 把待发射的四元式刷入输出并修正跳转索引。
+///
+/// # 参数
+/// - `out`：&mut Vec<String> 类型的输入。
+/// - `pending`：&mut Vec<String> 类型的输入。
+/// - `index`：&mut usize 类型的输入。
 fn flush(out: &mut Vec<String>, pending: &mut Vec<String>, index: &mut usize) {
     for line in pending.drain(..) {
         out.push(format!("{}: {line}", *index));

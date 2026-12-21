@@ -1,5 +1,6 @@
 use stackvm::{assemble, load_quad_file, optimize, DataArea, Machine};
 
+/// 程序入口。
 fn main() {
     if let Err(message) = execute() {
         eprintln!("{message}");
@@ -7,6 +8,7 @@ fn main() {
     }
 }
 
+/// 执行工具的核心命令逻辑。
 fn execute() -> Result<(), String> {
     let mut args = std::env::args().skip(1).peekable();
     let mut command = "run".to_string();

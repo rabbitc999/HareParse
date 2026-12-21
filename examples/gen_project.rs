@@ -11,6 +11,7 @@ use hareparse::grammar_loader::GrammarLoader;
 use hareparse::grammar_types::LexSpec;
 use hareparse::project::{generate_parser_project, write_parser_project, LineInfo, ProjectRequest};
 
+/// 程序入口。
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {

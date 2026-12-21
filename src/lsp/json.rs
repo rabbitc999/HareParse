@@ -233,6 +233,7 @@ impl Json {
         out
     }
 
+    /// 把 JSON 值递归序列化追加到 `out`；`indent`/`depth` 控制美化缩进。
     fn dump_into(&self, out: &mut String, indent: Option<usize>, depth: usize) {
         match self {
             Json::Null => out.push_str("null"),
@@ -345,10 +346,12 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
+    /// 生成带字节偏移的错误说明，便于定位报文出错位置。
     fn describe(&self, what: &str) -> String {
         format!("{what}（第 {} 字节）", self.index)
     }
 
+    /// 查看当前字节；越界返回 0。
     fn peek(&self) -> u8 {
         if self.index < self.bytes.len() {
             self.bytes[self.index]
@@ -357,16 +360,21 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 当前位置起是否恰好匹配给定文本。
     fn starts_with(&self, text: &str) -> bool {
         self.bytes[self.index..].starts_with(text.as_bytes())
     }
 
+    /// 跳过 JSON 空白（空格、制表符、换行、回车）。
     fn skip_space(&mut self) {
         while matches!(self.peek(), b' ' | b'\t' | b'\n' | b'\r') {
             self.index += 1;
         }
     }
 
+    /// 解析一个 JSON 值（对象、数组、字符串、字面量或数字）。
+    /// # Errors
+    /// 报文提前结束、字面量非法或类型不符时返回带位置的错误字符串。
     fn value(&mut self) -> Result<Json, String> {
         if self.index >= self.bytes.len() {
             return Err(self.describe("报文提前结束"));
@@ -387,6 +395,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 解析 `true` / `false` 字面量。
     fn literal(&mut self) -> Result<Json, String> {
         if self.starts_with("true") {
             self.index += 4;
@@ -399,6 +408,7 @@ impl<'a> Parser<'a> {
         Err(self.describe("非法字面量"))
     }
 
+    /// 解析 JSON 数字并转换为 `f64`（支持负号与小数）。
     fn number(&mut self) -> Result<Json, String> {
         let start = self.index;
         if matches!(self.peek(), b'-' | b'+') {
@@ -440,6 +450,7 @@ impl<'a> Parser<'a> {
             .map_err(|_| self.describe("非法数字"))
     }
 
+    /// 解析带双引号的字符串，处理转义序列与 UTF-8 字节。
     fn string(&mut self) -> Result<String, String> {
         if self.peek() != b'"' {
             return Err(self.describe("这里应该是字符串"));
@@ -470,6 +481,7 @@ impl<'a> Parser<'a> {
         Err(self.describe("字符串没有闭合"))
     }
 
+    /// 解析反斜杠后的转义字符（含 u 转义与 UTF-16 代理对）。
     fn escape(&mut self) -> Result<char, String> {
         if self.index >= self.bytes.len() {
             return Err(self.describe("转义序列不完整"));
@@ -505,6 +517,7 @@ impl<'a> Parser<'a> {
         Ok(ch)
     }
 
+    /// 读取 4 位十六进制数，供 u 转义使用。
     fn hex4(&mut self) -> Result<u32, String> {
         if self.index + 4 > self.bytes.len() {
             return Err(self.describe("\\u 转义不完整"));
@@ -524,6 +537,7 @@ impl<'a> Parser<'a> {
         Ok(value)
     }
 
+    /// 解析 JSON 对象，并保留成员的书写顺序。
     fn object(&mut self) -> Result<Json, String> {
         self.index += 1; // '{'
         let mut out = Json::object();
@@ -557,6 +571,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 解析 JSON 数组。
     fn array(&mut self) -> Result<Json, String> {
         self.index += 1; // '['
         let mut out = Json::array();
@@ -600,6 +615,7 @@ mod tests {
     use super::*;
 
     #[test]
+    /// 测试：序列化后再解析可还原值，且字符串转义正确。
     fn dump_and_parse_round_trip() {
         let mut value = Json::object();
         value.set("jsonrpc", Json::string("2.0"));
@@ -625,6 +641,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：转义与 UTF-16 代理对被正确解析，非法报文被拒绝。
     fn parses_escapes_and_surrogate_pairs() {
         let value = Json::parse("{\"a\":\"\\u4e2d\\u6587\\ud83d\\ude00\"}").expect("解析失败");
         assert_eq!(value.get_string("a", ""), "中文😀");
@@ -634,6 +651,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：对象保持成员书写顺序，重复 set 原位覆盖。
     fn keeps_member_order_and_overwrites_in_place() {
         let mut value = Json::object();
         value.set("a", Json::integer(1));
@@ -643,6 +661,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：带缩进的美化输出符合预期格式。
     fn pretty_print_is_readable() {
         let mut value = Json::object();
         value.set("a", Json::integer(1));
@@ -656,6 +675,7 @@ mod tests {
     }
 
     #[test]
+    /// 测试：数字序列化格式稳定（整数不额外带 `.0`）。
     fn number_formats_are_stable() {
         assert_eq!(Json::integer(-3).dump(), "-3");
         assert_eq!(Json::number(0.5).dump(), "0.5");

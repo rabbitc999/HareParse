@@ -24,6 +24,7 @@ impl Error {
 }
 
 impl fmt::Display for Error {
+    /// 格式化错误：无行号时只输出消息，有行号时附上「（第 N 行）」。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.line == 0 {
             write!(f, "{}", self.message)
@@ -72,6 +73,9 @@ pub trait ExpectInternal<T> {
 
 impl<T> ExpectInternal<T> for Option<T> {
     #[track_caller]
+    /// 取出 `Option` 中的值；为 `None` 时按内部错误终止。
+    /// # Panics
+    /// 值为 `None` 时终止（仅允许用于生成器自身组装错误的场景）。
     fn expect_internal(self, message: &str) -> T {
         expect_internal(self, message)
     }

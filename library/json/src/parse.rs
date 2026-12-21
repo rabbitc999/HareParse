@@ -134,6 +134,7 @@ impl Default for Diagnostic {
 
 /// 拼成一行：有路径时是 `路径: 消息 [短码]`，否则是 `行:列: 消息 [短码]`（对应 C++ `toString`）。
 impl fmt::Display for Diagnostic {
+    /// 把解析错误写成可读的中文诊断文本。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.path.is_empty() {
             write!(formatter, "{}:{}: ", self.line, self.column)?;

@@ -103,6 +103,9 @@ async function runPreview(hareParse, options) {
   const lexerDir = path.join(root, 'lexer');
   const parserDir = path.join(root, 'parser');
 
+  /**
+   * 构造一个失败结果。
+   */
   const fail = (message, detail) => ({
     ok: false,
     tokens: [],

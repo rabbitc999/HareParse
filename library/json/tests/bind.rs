@@ -368,6 +368,7 @@ fn encode_only_fields() {
     }
 
     impl ToJson for Borrowed<'_> {
+        /// 把当前类型序列化为 JSON 值。
         fn to_json(&self) -> Value {
             Value::object([
                 ("name", Value::string(self.name)),

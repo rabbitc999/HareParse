@@ -77,6 +77,7 @@ pub fn collect_dollar_references(action: &str) -> Vec<(String, usize)> {
 pub fn user_code_defines_parser_value_t(code: &str) -> bool {
     const TARGET: &str = "ParserValue_T";
     // 先切出「词 / 单字符标点」，注释与字符串整体跳过
+    /// C 代码扫描的一个片段：文本内容及它是否是一个独立单词。
     struct Piece {
         text: String,
         word: bool,

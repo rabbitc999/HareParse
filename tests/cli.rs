@@ -168,6 +168,7 @@ fn run_case(case: &cli_cases::Case, out_dir: &Path) -> (String, String, i32) {
     )
 }
 
+/// 测试 命令行行为与 cpp 版逐字一致 的场景。
 #[test]
 fn 命令行行为与_cpp_版逐字一致() {
     let mut failures: Vec<String> = Vec::new();
@@ -208,6 +209,7 @@ fn 命令行行为与_cpp_版逐字一致() {
     );
 }
 
+/// 测试 占位符后的分隔符按斜杠归一 的场景。
 #[test]
 fn 占位符后的分隔符按斜杠归一() {
     let windows = "解析完成，解析详情参考 <OUT>\\RESULT.md\n";
@@ -228,6 +230,7 @@ fn 占位符后的分隔符按斜杠归一() {
     assert_eq!(actual, "解析完成，解析详情参考 <OUT>/RESULT.md\n");
 }
 
+/// 测试 生成产物落在输出目录里 的场景。
 #[test]
 fn 生成产物落在输出目录里() {
     let out_dir = make_temp_dir("product_tree");

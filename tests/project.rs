@@ -265,31 +265,37 @@ fn check_case(case: &str) {
     let _ = fs::remove_dir_all(&directory);
 }
 
+/// 测试 c99 project matches cpp product 的行为。
 #[test]
 fn c99_project_matches_cpp_product() {
     check_case("parse_c");
 }
 
+/// 测试 c99 snake case project matches cpp product 的行为。
 #[test]
 fn c99_snake_case_project_matches_cpp_product() {
     check_case("parse_c_snake");
 }
 
+/// 测试 c99 build files off matches cpp product 的行为。
 #[test]
 fn c99_build_files_off_matches_cpp_product() {
     check_case("parse_c_buildoff");
 }
 
+/// 测试 rust project matches cpp product 的行为。
 #[test]
 fn rust_project_matches_cpp_product() {
     check_case("parse_rust");
 }
 
+/// 测试 c lex project matches cpp product 的行为。
 #[test]
 fn c_lex_project_matches_cpp_product() {
     check_case("lex_c");
 }
 
+/// 测试 rust lex project matches cpp product 的行为。
 #[test]
 fn rust_lex_project_matches_cpp_product() {
     check_case("lex_rust");

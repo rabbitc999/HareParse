@@ -100,6 +100,9 @@ class LspClient extends EventEmitter {
     return new Promise((resolve, reject) => {
       if (!this.running) { reject(new Error('语言服务器没有运行')); return; }
       const id = this.nextId++;
+      /**
+       * 取消当前操作。
+       */
       const cancel = () => {
         const waiter = this.pending.get(id);
         if (!waiter) return;

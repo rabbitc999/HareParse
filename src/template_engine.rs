@@ -188,30 +188,35 @@ impl Value {
 }
 
 impl From<&str> for Value {
+    /// 把字符串切片转成 `Value::Str`。
     fn from(text: &str) -> Self {
         Value::Str(text.to_string())
     }
 }
 
 impl From<String> for Value {
+    /// 把 `String` 转成 `Value::Str`。
     fn from(text: String) -> Self {
         Value::Str(text)
     }
 }
 
 impl From<i64> for Value {
+    /// 把 `i64` 转成 `Value::Int`。
     fn from(number: i64) -> Self {
         Value::Int(number)
     }
 }
 
 impl From<usize> for Value {
+    /// 把 `usize` 转成 `Value::Int`（按 `i64` 存储）。
     fn from(number: usize) -> Self {
         Value::Int(number as i64)
     }
 }
 
 impl From<bool> for Value {
+    /// 把布尔值转成 `Value::Bool`。
     fn from(flag: bool) -> Self {
         Value::Bool(flag)
     }
@@ -252,6 +257,7 @@ impl<'a> ValueModel<'a> {
 }
 
 impl Model for ValueModel<'_> {
+    /// 按名字取对象成员；非对象或缺成员返回 `Value::Null`。
     fn get(&self, key: &str) -> Value {
         match self.value.as_object() {
             Some(members) => object_try_get(members, key).cloned().unwrap_or(Value::Null),
@@ -286,6 +292,7 @@ impl MapModel {
 }
 
 impl Model for MapModel {
+    /// 按名字取表项；未命中返回 `Value::Null`。
     fn get(&self, key: &str) -> Value {
         for (name, value) in &self.entries {
             if name == key {
@@ -310,6 +317,7 @@ struct ChildModel<'a> {
 }
 
 impl Model for ChildModel<'_> {
+    /// 循环体上下文取数：当前元素与 `loop_*` 元变量，其余名字透传给外层。
     fn get(&self, key: &str) -> Value {
         if key == self.item_name {
             return self.item_value.clone();

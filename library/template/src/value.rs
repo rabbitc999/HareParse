@@ -199,6 +199,7 @@ impl Value {
 ///
 /// 实现出来是为了让 `resolve(...).to_string()` 这种写法自然可用。
 impl fmt::Display for Value {
+    /// 实现格式化输出特质，把当前值写入格式化器。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Str(text) => formatter.write_str(text),
@@ -286,6 +287,7 @@ impl Object {
 }
 
 impl FromIterator<(String, Value)> for Object {
+    /// 从迭代器收集元素构造当前类型。
     fn from_iter<T: IntoIterator<Item = (String, Value)>>(iter: T) -> Self {
         let mut object = Object::new();
         for (key, value) in iter {
@@ -300,60 +302,70 @@ impl FromIterator<(String, Value)> for Object {
 // ---------------------------------------------------------------------------
 
 impl From<&Value> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(value: &Value) -> Self {
         value.clone()
     }
 }
 
 impl From<String> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(text: String) -> Self {
         Value::Str(text)
     }
 }
 
 impl From<&str> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(text: &str) -> Self {
         Value::Str(text.to_string())
     }
 }
 
 impl From<bool> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(flag: bool) -> Self {
         Value::Bool(flag)
     }
 }
 
 impl From<i64> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: i64) -> Self {
         Value::Int(number)
     }
 }
 
 impl From<i32> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: i32) -> Self {
         Value::Int(i64::from(number))
     }
 }
 
 impl From<u32> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: u32) -> Self {
         Value::Int(i64::from(number))
     }
 }
 
 impl From<usize> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: usize) -> Self {
         Value::Int(number as i64)
     }
 }
 
 impl From<Array> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(items: Array) -> Self {
         Value::Array(Arc::new(items))
     }
 }
 
 impl From<Object> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(members: Object) -> Self {
         Value::Object(Arc::new(members))
     }

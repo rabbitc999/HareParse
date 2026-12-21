@@ -132,6 +132,7 @@ pub struct CopySpec {
 }
 
 impl Default for CopySpec {
+    /// 默认复制方式为 `file`，路径为空串。
     fn default() -> Self {
         CopySpec { kind: "file".to_string(), path: String::new() }
     }

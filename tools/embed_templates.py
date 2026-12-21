@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main():
+    """脚本入口：把模板嵌入为 Rust 源文件。"""
     template_dir = os.path.join(ROOT, "templates")
     out_path = os.path.join(ROOT, "src", "templates_data.rs")
 

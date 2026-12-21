@@ -222,12 +222,14 @@ impl Object {
 impl Deref for Object {
     type Target = [Member];
 
+    /// 解引用为对象成员切片的共享引用。
     fn deref(&self) -> &[Member] {
         &self.members
     }
 }
 
 impl DerefMut for Object {
+    /// 解引用为对象成员切片的可变引用。
     fn deref_mut(&mut self) -> &mut [Member] {
         &mut self.members
     }
@@ -237,6 +239,7 @@ impl<'a> IntoIterator for &'a Object {
     type Item = &'a Member;
     type IntoIter = std::slice::Iter<'a, Member>;
 
+    /// 把当前值转换为迭代器。
     fn into_iter(self) -> Self::IntoIter {
         self.members.iter()
     }
@@ -246,6 +249,7 @@ impl<'a> IntoIterator for &'a mut Object {
     type Item = &'a mut Member;
     type IntoIter = std::slice::IterMut<'a, Member>;
 
+    /// 把当前值转换为迭代器。
     fn into_iter(self) -> Self::IntoIter {
         self.members.iter_mut()
     }
@@ -255,12 +259,14 @@ impl IntoIterator for Object {
     type Item = Member;
     type IntoIter = std::vec::IntoIter<Member>;
 
+    /// 把当前值转换为迭代器。
     fn into_iter(self) -> Self::IntoIter {
         self.members.into_iter()
     }
 }
 
 impl FromIterator<Member> for Object {
+    /// 从迭代器收集元素构造当前类型。
     fn from_iter<T: IntoIterator<Item = Member>>(iter: T) -> Self {
         Object { members: iter.into_iter().collect() }
     }
@@ -875,6 +881,7 @@ pub struct Entries<'a> {
 impl<'a> Iterator for Entries<'a> {
     type Item = Entry<'a>;
 
+    /// 推进迭代器并返回下一个元素，迭代结束返回 None。
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.inner {
             EntriesInner::Array { items, position } => {
@@ -891,6 +898,7 @@ impl<'a> Iterator for Entries<'a> {
         }
     }
 
+    /// 返回迭代器剩余元素数量的下界与上界估计。
     fn size_hint(&self) -> (usize, Option<usize>) {
         match &self.inner {
             EntriesInner::Array { items, .. } => items.size_hint(),
@@ -916,6 +924,7 @@ pub struct EntriesMut<'a> {
 impl<'a> Iterator for EntriesMut<'a> {
     type Item = EntryMut<'a>;
 
+    /// 推进迭代器并返回下一个元素，迭代结束返回 None。
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.inner {
             EntriesInnerMut::Array { items, position } => {
@@ -933,6 +942,7 @@ impl<'a> Iterator for EntriesMut<'a> {
         }
     }
 
+    /// 返回迭代器剩余元素数量的下界与上界估计。
     fn size_hint(&self) -> (usize, Option<usize>) {
         match &self.inner {
             EntriesInnerMut::Array { items, .. } => items.size_hint(),
@@ -948,6 +958,7 @@ impl<'a> IntoIterator for &'a Value {
     type Item = Entry<'a>;
     type IntoIter = Entries<'a>;
 
+    /// 把当前值转换为迭代器。
     fn into_iter(self) -> Self::IntoIter {
         self.entries()
     }
@@ -957,6 +968,7 @@ impl<'a> IntoIterator for &'a mut Value {
     type Item = EntryMut<'a>;
     type IntoIter = EntriesMut<'a>;
 
+    /// 把当前值转换为迭代器。
     fn into_iter(self) -> Self::IntoIter {
         self.entries_mut()
     }
@@ -983,6 +995,7 @@ pub enum Error {
 }
 
 impl fmt::Display for Error {
+    /// 实现格式化输出特质，把当前值写入格式化器。
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::NotArray => formatter.write_str("当前 JSON 值不是数组"),
@@ -1018,6 +1031,7 @@ impl std::error::Error for Error {}
 /// assert_eq!(Value::null(), Value::null());
 /// ```
 impl PartialEq for Value {
+    /// 判断两个值是否相等。
     fn eq(&self, other: &Self) -> bool {
         equals_value(self, other)
     }
@@ -1061,72 +1075,84 @@ fn equals_value(left: &Value, right: &Value) -> bool {
 // ---------------------------------------------------------------------------
 
 impl From<&Value> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(value: &Value) -> Self {
         value.clone()
     }
 }
 
 impl From<bool> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(flag: bool) -> Self {
         Value::Bool(flag)
     }
 }
 
 impl From<i32> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: i32) -> Self {
         Value::Int(i64::from(number))
     }
 }
 
 impl From<i64> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: i64) -> Self {
         Value::Int(number)
     }
 }
 
 impl From<u32> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: u32) -> Self {
         Value::Int(i64::from(number))
     }
 }
 
 impl From<usize> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: usize) -> Self {
         Value::Int(number as i64)
     }
 }
 
 impl From<f32> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: f32) -> Self {
         Value::Double(f64::from(number))
     }
 }
 
 impl From<f64> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(number: f64) -> Self {
         Value::Double(number)
     }
 }
 
 impl From<String> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(text: String) -> Self {
         Value::String(text)
     }
 }
 
 impl From<&str> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(text: &str) -> Self {
         Value::String(text.to_string())
     }
 }
 
 impl From<Array> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(items: Array) -> Self {
         Value::Array(items)
     }
 }
 
 impl From<Object> for Value {
+    /// 从输入参数构造当前类型的值。
     fn from(members: Object) -> Self {
         Value::Object(members)
     }

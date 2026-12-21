@@ -182,6 +182,9 @@ function createTools(ctx, settings) {
 // Tools
 // ---------------------------------------------------------------------------
 
+/**
+ * 创建写文法文件的工具定义。
+ */
 function writeGrammarTool(ctx, settings) {
   return {
     name: 'hareparse_write_grammar',
@@ -252,6 +255,9 @@ function writeGrammarTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderWriteResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const file = targetPath(args.path, cwd, settings)
@@ -291,6 +297,9 @@ function writeGrammarTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建文法校验工具定义。
+ */
 function checkTool(ctx, settings) {
   return {
     name: 'hareparse_check',
@@ -355,6 +364,9 @@ function checkTool(ctx, settings) {
       },
       render: (args, value) => [{ type: 'text', text: renderCheckResult(args.path, value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const file = targetPath(args.path, cwd, settings)
@@ -365,6 +377,9 @@ function checkTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建代码生成工具定义。
+ */
 function generateTool(ctx, settings) {
   return {
     name: 'hareparse_generate',
@@ -482,6 +497,9 @@ function generateTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderGenerateResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const grammar = targetPath(args.path, cwd, settings)
@@ -545,6 +563,9 @@ function generateTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建运行生成代码的工具定义。
+ */
 function runTool(ctx, settings) {
   return {
     name: 'hareparse_run',
@@ -609,6 +630,9 @@ function runTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderRunResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const outDir = targetPath(args.outDir, cwd, settings)
@@ -649,6 +673,9 @@ function runTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建解析文本的工具定义。
+ */
 function parseTextTool(ctx, settings) {
   return {
     name: 'hareparse_parse_text',
@@ -734,6 +761,9 @@ function parseTextTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderParseResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const outDir = targetPath(args.outDir, cwd, settings)
@@ -795,6 +825,9 @@ function parseTextTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建手册查询工具定义。
+ */
 function manTool(ctx, settings) {
   return {
     name: 'hareparse_man',
@@ -837,6 +870,9 @@ function manTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderManResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const compiler = await findCompiler(settings, cwd)
@@ -864,6 +900,9 @@ function manTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建信息转储工具定义。
+ */
 function dumpTool(ctx, settings) {
   return {
     name: 'hareparse_dump',
@@ -920,6 +959,9 @@ function dumpTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderDumpResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const grammar = targetPath(args.path, cwd, settings)
@@ -963,6 +1005,9 @@ function dumpTool(ctx, settings) {
   }
 }
 
+/**
+ * 创建清理产物工具定义。
+ */
 function clearTool(ctx, settings) {
   return {
     name: 'hareparse_clear',
@@ -996,6 +1041,9 @@ function clearTool(ctx, settings) {
       },
       render: (_args, value) => [{ type: 'text', text: renderClearResult(value) }],
     },
+    /**
+     * 执行工具的核心命令逻辑。
+     */
     async execute(args, exec) {
       const cwd = await sessionCwd(ctx, exec, settings)
       const outDir = targetPath(args.outDir, cwd, settings)
@@ -1087,6 +1135,9 @@ function grammarFlags(args) {
   return flags
 }
 
+/**
+ * 把宏定义列表规范化为统一结构。
+ */
 function normalizeDefines(defines) {
   if (Array.isArray(defines)) {
     return defines.map((value) => String(value).trim()).filter((value) => value !== '')
@@ -1099,6 +1150,9 @@ function normalizeDefines(defines) {
   return []
 }
 
+/**
+ * 查找可用的 HareParse 编译器。
+ */
 async function findCompiler(settings, cwd) {
   const explicit = settings.compiler ?? process.env.HAREPARSE_BIN ?? process.env.HAREPARSE_COMPILER
   if (isText(explicit)) {
@@ -1128,6 +1182,9 @@ async function findCompiler(settings, cwd) {
   return undefined
 }
 
+/**
+ * 返回插件自带的编译器候选路径。
+ */
 function bundledCompilers() {
   const directory = join(PLUGIN_ROOT, 'bin')
   return [
@@ -1137,10 +1194,16 @@ function bundledCompilers() {
   ]
 }
 
+/**
+ * 按平台给编译器基名加可执行文件后缀。
+ */
 function executableName(base) {
   return process.platform === 'win32' ? `${base}.exe` : base
 }
 
+/**
+ * 从 cwd 向上收集祖先目录作为搜索根。
+ */
 function ancestorRoots(cwd) {
   const roots = []
   let current = resolve(cwd)
@@ -1153,6 +1216,9 @@ function ancestorRoots(cwd) {
   return roots
 }
 
+/**
+ * 构造找不到编译器时的提示文本。
+ */
 function compilerNotFoundMessage(cwd) {
   return (
     '找不到 HareParse 原程序。在插件目录运行 "node scripts/package.mjs" 把生成器复制进 bin/，' +
@@ -1161,6 +1227,9 @@ function compilerNotFoundMessage(cwd) {
   )
 }
 
+/**
+ * 在 PATH 中查找指定可执行文件。
+ */
 async function findExecutable(name) {
   if (!isText(name)) return undefined
   const value = name.trim()
@@ -1186,6 +1255,9 @@ async function findExecutable(name) {
   return undefined
 }
 
+/**
+ * 返回第一个实际存在的候选可执行文件。
+ */
 async function firstExecutable(candidates) {
   for (const candidate of candidates) {
     const found = await findExecutable(candidate)
@@ -1198,6 +1270,9 @@ async function firstExecutable(candidates) {
 // Generated artifacts / runners
 // ---------------------------------------------------------------------------
 
+/**
+ * 列出输出目录中的构建产物。
+ */
 async function listArtifacts(outDir) {
   const manifest = join(outDir, '.hareparse-manifest')
   try {
@@ -1216,8 +1291,14 @@ async function listArtifacts(outDir) {
   }
 }
 
+/**
+ * 递归扫描输出目录中的构建产物。
+ */
 async function scanArtifacts(outDir) {
   const found = []
+  /**
+   * 递归遍历目录并回调文件路径。
+   */
   async function walk(directory) {
     const entries = await readdir(directory, { withFileTypes: true })
     for (const entry of entries) {
@@ -1234,6 +1315,9 @@ async function scanArtifacts(outDir) {
   return found
 }
 
+/**
+ * 根据产物文件推断目标语言。
+ */
 function detectLanguage(artifacts) {
   const names = artifacts.map((file) => basename(file).toLowerCase())
   if (names.includes('cargo.toml') || names.includes('parser.rs')) return 'rust'
@@ -1320,6 +1404,9 @@ async function runGenerated(language, outDir, input, options) {
   )
 }
 
+/**
+ * 生成构建结果的摘要文本。
+ */
 function summarizeBuild(build) {
   return {
     ok: build.exitCode === 0 && !build.timedOut,
@@ -1330,6 +1417,9 @@ function summarizeBuild(build) {
   }
 }
 
+/**
+ * 构造产物不可运行的提示对象。
+ */
 function notRunnable(language, message) {
   return {
     stage: 'none',
@@ -1342,15 +1432,22 @@ function notRunnable(language, message) {
   }
 }
 
+/**
+ * 把命令与参数拼成可读的命令行文本。
+ */
 function formatCommand(command, args) {
   return [command, ...args].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' ')
 }
 
+/**
+ * 解析驱动程序的标准输出。
+ */
 function parseDriverOutput(stdout) {
   const lines = stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== '')
+  // 从后往前找：驱动可能先打印警告日志，真正的 JSON 结果行总是在最后。
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     if (!lines[index].startsWith('{')) continue
     try {
@@ -1366,6 +1463,9 @@ function parseDriverOutput(stdout) {
 // Paths / processes
 // ---------------------------------------------------------------------------
 
+/**
+ * 确定工具会话的工作目录。
+ */
 async function sessionCwd(ctx, exec, settings) {
   if (exec?.agent !== undefined) {
     return await ctx.workingDirectory.ensure(exec.agent, exec.signal)
@@ -1373,6 +1473,9 @@ async function sessionCwd(ctx, exec, settings) {
   return settings.workspaceRoot ?? process.cwd()
 }
 
+/**
+ * 把用户路径解析为绝对目标路径。
+ */
 function targetPath(raw, cwd, settings) {
   if (!isText(raw)) throw new Error('path 必须是非空字符串')
   const absolute = isAbsolute(raw) ? normalize(raw) : resolve(cwd, raw)
@@ -1385,15 +1488,24 @@ function targetPath(raw, cwd, settings) {
   return absolute
 }
 
+/**
+ * 判断 target 是否位于 root 目录内。
+ */
 function isInside(root, target) {
   const rel = relative(lower(root), lower(target))
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
+/**
+ * 把字符串转为小写。
+ */
 function lower(value) {
   return process.platform === 'win32' ? value.toLowerCase() : value
 }
 
+/**
+ * 断言文件可安全覆盖（拒绝符号链接与目录）。
+ */
 async function assertWritableFile(file) {
   try {
     const info = await lstat(file)
@@ -1404,6 +1516,9 @@ async function assertWritableFile(file) {
   }
 }
 
+/**
+ * 判断路径是否指向普通文件。
+ */
 async function isFile(file) {
   try {
     return (await stat(file)).isFile()
@@ -1412,15 +1527,24 @@ async function isFile(file) {
   }
 }
 
+/**
+ * 判断值是否为非空字符串。
+ */
 function isText(value) {
   return typeof value === 'string' && value.trim() !== ''
 }
 
+/**
+ * 把值规范为正整数，非法时用 fallback 并钳制到 max。
+ */
 function positiveInteger(value, fallback, max) {
   if (!Number.isInteger(value) || value <= 0) return fallback
   return Math.min(value, max)
 }
 
+/**
+ * 把数值钳制在 min 与 max 之间。
+ */
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
@@ -1451,6 +1575,9 @@ async function runProcess(command, args, options) {
     let timedOut = false
     let settled = false
 
+    /**
+     * 收尾并交付结果。
+     */
     const finish = (result) => {
       if (settled) return
       settled = true
@@ -1461,6 +1588,9 @@ async function runProcess(command, args, options) {
         stderr: clip(result.stderr, options.maxOutputChars),
       })
     }
+    /**
+     * 构造一个失败结果。
+     */
     const fail = (error) => {
       if (settled) return
       settled = true
@@ -1504,6 +1634,9 @@ async function runProcess(command, args, options) {
   })
 }
 
+/**
+ * 递归终止子进程及其所有后代。
+ */
 function killTree(child) {
   try {
     child.kill('SIGKILL')
@@ -1523,6 +1656,9 @@ function killTree(child) {
   }
 }
 
+/**
+ * 把文本截断到指定长度。
+ */
 function clip(text, maxChars) {
   if (typeof text !== 'string' || text.length <= maxChars) return text
   const head = Math.floor(maxChars * 0.6)
@@ -1534,6 +1670,9 @@ function clip(text, maxChars) {
 // Renderers
 // ---------------------------------------------------------------------------
 
+/**
+ * 把写入结果格式化为可读文本。
+ */
 function renderWriteResult(value) {
   const lines = [`Wrote ${value.path} (${value.bytes} bytes).`]
   if (value.checked) {
@@ -1549,6 +1688,9 @@ function renderWriteResult(value) {
   return lines.join('\n')
 }
 
+/**
+ * 把校验结果格式化为可读文本。
+ */
 function renderCheckResult(path, value) {
   const lines = [
     `check: ${value.ok ? 'passed' : 'failed'} (exit ${value.exitCode}${value.timedOut ? ', timed out' : ''})`,
@@ -1560,6 +1702,9 @@ function renderCheckResult(path, value) {
   return lines.join('\n')
 }
 
+/**
+ * 把生成结果格式化为可读文本。
+ */
 function renderGenerateResult(value) {
   const lines = [
     `generate: ${value.ok ? 'ok' : 'failed'} (exit ${value.exitCode}${value.timedOut ? ', timed out' : ''})`,
@@ -1575,6 +1720,9 @@ function renderGenerateResult(value) {
   return lines.join('\n')
 }
 
+/**
+ * 把运行结果格式化为可读文本。
+ */
 function renderRunResult(value) {
   const lines = [
     `run: ${value.ok ? 'ok' : 'failed'} (exit ${value.exitCode}${value.timedOut ? ', timed out' : ''})`,
@@ -1594,6 +1742,9 @@ function renderRunResult(value) {
   return lines.join('\n')
 }
 
+/**
+ * 把解析结果格式化为可读文本。
+ */
 function renderParseResult(value) {
   if (value.status === undefined) {
     const lines = [`parse: failed (exit ${value.exitCode}${value.timedOut ? ', timed out' : ''})`]
@@ -1626,6 +1777,9 @@ function renderParseResult(value) {
   return lines.join('\n')
 }
 
+/**
+ * 把手册查询结果格式化为可读文本。
+ */
 function renderManResult(value) {
   const lines = [`man ${value.query} (exit ${value.exitCode})`.trim()]
   if (value.stdout) lines.push(value.stdout)
@@ -1633,6 +1787,9 @@ function renderManResult(value) {
   return lines.join('\n')
 }
 
+/**
+ * 把转储结果格式化为可读文本。
+ */
 function renderDumpResult(value) {
   const lines = [`dump ${value.kind} (exit ${value.exitCode}${value.timedOut ? ', timed out' : ''})`]
   if (value.stdout) lines.push(value.stdout)
@@ -1640,6 +1797,9 @@ function renderDumpResult(value) {
   return lines.join('\n')
 }
 
+/**
+ * 把清理结果格式化为可读文本。
+ */
 function renderClearResult(value) {
   const lines = [
     `clear: ${value.ok ? 'ok' : 'failed'} (exit ${value.exitCode}, removed ${value.removed})`,

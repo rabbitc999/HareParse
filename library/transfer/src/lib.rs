@@ -25,14 +25,32 @@ pub const TYPE_NAMES: [&str; 13] = [
     "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "i128", "u128", "f32", "f64", "str",
 ];
 
+/// 返回默认的数据类型名。
+///
+/// # 返回
+/// 返回 `&'static str` 类型的结果。
 pub fn default_type() -> &'static str {
     "i16"
 }
 
+/// 判断文本是否为已知类型名。
+///
+/// # 参数
+/// - `name`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 pub fn is_type_name(name: &str) -> bool {
     TYPE_NAMES.contains(&name.trim().to_ascii_lowercase().as_str())
 }
 
+/// 把类型名规范化并校验。
+///
+/// # 参数
+/// - `name`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<String, String>` 类型的结果。
 fn normalized_type(name: &str) -> Result<String, String> {
     let lowered = name.trim().to_ascii_lowercase();
     if TYPE_NAMES.contains(&lowered.as_str()) {
@@ -42,18 +60,46 @@ fn normalized_type(name: &str) -> Result<String, String> {
     }
 }
 
+/// 判断类型是否为浮点类型。
+///
+/// # 参数
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_float_type(ty: &str) -> bool {
     ty == "f32" || ty == "f64"
 }
 
+/// 判断类型是否为字符串类型。
+///
+/// # 参数
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_string_type(ty: &str) -> bool {
     ty == "str"
 }
 
+/// 判断类型是否为无符号类型。
+///
+/// # 参数
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_unsigned_type(ty: &str) -> bool {
     ty.starts_with('u')
 }
 
+/// 返回类型对应的位宽。
+///
+/// # 参数
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `u32` 类型的结果。
 fn type_bits(ty: &str) -> u32 {
     if is_string_type(ty) {
         return 0;
@@ -61,6 +107,13 @@ fn type_bits(ty: &str) -> u32 {
     ty[1..].parse().unwrap_or(16)
 }
 
+/// 返回保留低 bits 位的掩码。
+///
+/// # 参数
+/// - `bits`：u32 类型的输入。
+///
+/// # 返回
+/// 返回 `u128` 类型的结果。
 fn mask_of(bits: u32) -> u128 {
     if bits >= 128 {
         u128::MAX
@@ -69,6 +122,14 @@ fn mask_of(bits: u32) -> u128 {
     }
 }
 
+/// 把 pattern 按 bits 位做符号扩展。
+///
+/// # 参数
+/// - `pattern`：u128 类型的输入。
+/// - `bits`：u32 类型的输入。
+///
+/// # 返回
+/// 返回 `i128` 类型的结果。
 fn sign_extend(pattern: u128, bits: u32) -> i128 {
     let masked = pattern & mask_of(bits);
     let sign = 1u128 << (bits - 1);
@@ -90,12 +151,27 @@ pub struct Value {
 }
 
 impl Value {
+    /// 判断当前值是否为浮点值。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     pub fn is_float(&self) -> bool {
         is_float_type(&self.ty)
     }
+    /// 判断当前值是否为字符串值。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     pub fn is_string(&self) -> bool {
         is_string_type(&self.ty)
     }
+    /// 构造指定类型的零值。
+    ///
+    /// # 参数
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Value` 类型的结果。
     pub fn zero(ty: &str) -> Value {
         Value {
             ty: ty.to_string(),
@@ -106,12 +182,26 @@ impl Value {
     }
 }
 
+/// 判断文本是否为整数字面量。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 pub fn is_integer_literal(text: &str) -> bool {
     let text = text.trim();
     let body = text.strip_prefix(['+', '-']).unwrap_or(text);
     !body.is_empty() && body.chars().all(|c| c.is_ascii_digit())
 }
 
+/// 判断文本是否为浮点字面量。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 pub fn is_float_literal(text: &str) -> bool {
     let text = text.trim();
     let body = text.strip_prefix(['+', '-']).unwrap_or(text);
@@ -148,6 +238,13 @@ pub fn is_float_literal(text: &str) -> bool {
     digits && (dot || exponent)
 }
 
+/// 判断文本是否为数值字面量。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 pub fn is_numeric_literal(text: &str) -> bool {
     is_integer_literal(text) || is_float_literal(text)
 }
@@ -263,6 +360,14 @@ pub fn literal_for(text: &str, ty: &str) -> Result<Value, String> {
     }
 }
 
+/// 按类型构造浮点值。
+///
+/// # 参数
+/// - `value`：f64 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn make_float(value: f64, ty: &str) -> Value {
     let rounded = if type_bits(ty) == 32 {
         (value as f32) as f64
@@ -277,6 +382,14 @@ fn make_float(value: f64, ty: &str) -> Value {
     }
 }
 
+/// 按类型从位模式构造整数值。
+///
+/// # 参数
+/// - `pattern`：u128 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn make_integer(pattern: u128, ty: &str) -> Value {
     Value {
         ty: ty.to_string(),
@@ -286,6 +399,13 @@ fn make_integer(pattern: u128, ty: &str) -> Value {
     }
 }
 
+/// 把数值转换为 f64。
+///
+/// # 参数
+/// - `value`：&Value 类型的输入。
+///
+/// # 返回
+/// 返回 `f64` 类型的结果。
 fn value_as_f64(value: &Value) -> f64 {
     if value.is_float() {
         return value.real;
@@ -357,6 +477,7 @@ pub fn display_value(value: &Value) -> String {
     sign_extend(value.bits, type_bits(&value.ty)).to_string()
 }
 
+/// 按指定精度把浮点数格式化为文本。
 fn format_float(value: f64, bits: u32) -> String {
     if value.is_nan() {
         return "nan".to_string();
@@ -381,6 +502,13 @@ fn format_float(value: f64, bits: u32) -> String {
     }
 }
 
+/// 判断值是否为零。
+///
+/// # 参数
+/// - `value`：&Value 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 pub fn value_is_zero(value: &Value) -> bool {
     if value.is_string() {
         return value.text.is_empty();
@@ -392,6 +520,13 @@ pub fn value_is_zero(value: &Value) -> bool {
     }
 }
 
+/// 返回值的低 8 位字节。
+///
+/// # 参数
+/// - `value`：&Value 类型的输入。
+///
+/// # 返回
+/// 返回 `u8` 类型的结果。
 pub fn value_low_byte(value: &Value) -> u8 {
     if value.is_float() {
         value.real.trunc() as i64 as u8
@@ -400,6 +535,14 @@ pub fn value_low_byte(value: &Value) -> u8 {
     }
 }
 
+/// 按类型构造布尔值。
+///
+/// # 参数
+/// - `value`：bool 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn bool_value(value: bool, ty: &str) -> Value {
     if is_float_type(ty) {
         make_float(if value { 1.0 } else { 0.0 }, ty)
@@ -408,6 +551,14 @@ fn bool_value(value: bool, ty: &str) -> Value {
     }
 }
 
+/// 把值按类型转换为整数表示。
+///
+/// # 参数
+/// - `value`：&Value 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<Value, String>` 类型的结果。
 fn as_integer(value: &Value, ty: &str) -> Result<Value, String> {
     convert_value(value, ty)
 }
@@ -420,12 +571,27 @@ pub fn string_value(value: &Value) -> Result<&str, String> {
     Ok(&value.text)
 }
 
+/// 构造字符串结果值。
+///
+/// # 参数
+/// - `text`：impl Into<String> 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn string_result(text: impl Into<String>) -> Value {
     let mut value = Value::zero("str");
     value.text = text.into();
     value
 }
 
+/// 按结果类型构造下标值。
+///
+/// # 参数
+/// - `value`：i64 类型的输入。
+/// - `result_type`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<Value, String>` 类型的结果。
 fn index_result(value: i64, result_type: &str) -> Result<Value, String> {
     let ty = if is_type_name(result_type) {
         normalized_type(result_type)?
@@ -723,6 +889,14 @@ pub fn op_type(op: &str) -> &str {
     }
 }
 
+/// 拼接带类型后缀的操作名。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn typed_op(base: &str, ty: &str) -> String {
     if ty.is_empty() || ty == default_type() {
         base.to_string()
@@ -746,6 +920,7 @@ pub struct Quad {
 }
 
 impl Quad {
+    /// 构造一条四元式。
     pub fn new(op: &str, a: &str, b: &str, result: &str) -> Quad {
         Quad {
             op: op.into(),
@@ -833,6 +1008,13 @@ pub struct Execution {
     pub steps: usize,
 }
 
+/// 按空白拆分四元式文本字段。
+///
+/// # 参数
+/// - `line`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Vec<String>` 类型的结果。
 fn split_fields(line: &str) -> Vec<String> {
     let mut fields = Vec::new();
     let mut current = String::new();
@@ -865,6 +1047,13 @@ fn split_fields(line: &str) -> Vec<String> {
     fields
 }
 
+/// 去掉文本外层的引号。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn strip_quotes(text: &str) -> String {
     let bytes = text.as_bytes();
     if bytes.len() >= 2 && bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"' {
@@ -874,6 +1063,7 @@ fn strip_quotes(text: &str) -> String {
     }
 }
 
+/// 反转义文本中的转义序列。
 fn unescape(text: &str) -> String {
     let mut out = String::new();
     let mut chars = text.chars();
@@ -893,6 +1083,13 @@ fn unescape(text: &str) -> String {
     out
 }
 
+/// 把文本中的特殊字符转义。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn escape(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
@@ -908,6 +1105,13 @@ fn escape(text: &str) -> String {
     out
 }
 
+/// 判断操作基名是否为二元运算。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_binary_base(base: &str) -> bool {
     matches!(
         base,
@@ -933,14 +1137,35 @@ fn is_binary_base(base: &str) -> bool {
     )
 }
 
+/// 判断操作基名是否为比较运算。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_compare_base(base: &str) -> bool {
     matches!(base, "==" | "!=" | "<" | "<=" | ">" | ">=")
 }
 
+/// 判断操作基名是否为一元运算。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_unary_base(base: &str) -> bool {
     matches!(base, "neg" | "odd" | "~" | "cvt")
 }
 
+/// 判断操作基名是否为成对运算。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_pair_base(base: &str) -> bool {
     matches!(base, "mul" | "div")
 }
@@ -950,10 +1175,24 @@ fn is_string_op(base: &str) -> bool {
     matches!(base, "scopy" | "slen" | "scmp" | "scat" | "ssub" | "sfind")
 }
 
+/// 判断操作基名是否为流操作。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_stream_op(base: &str) -> bool {
     matches!(base, "stream" | "sread" | "swrite" | "sclose")
 }
 
+/// 判断操作基名是否为向量操作。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_vector_op(base: &str) -> bool {
     matches!(
         base,
@@ -961,10 +1200,24 @@ fn is_vector_op(base: &str) -> bool {
     )
 }
 
+/// 判断操作基名是否为文件操作。
+///
+/// # 参数
+/// - `base`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn is_file_op(base: &str) -> bool {
     matches!(base, "fopen" | "fread" | "fwrite" | "fclose" | "feof")
 }
 
+/// 判断文本是否为合法标识符。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn identifier(text: &str) -> bool {
     let mut chars = text.chars();
     match chars.next() {
@@ -974,6 +1227,13 @@ fn identifier(text: &str) -> bool {
     chars.all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '$')
 }
 
+/// 判断文本是否为值操作数。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `bool` 类型的结果。
 fn value_operand(text: &str) -> bool {
     text != "_" && (is_numeric_literal(text) || is_string_literal(text) || identifier(text))
 }
@@ -1002,6 +1262,14 @@ pub fn variable_types(program: &Program) -> HashMap<String, String> {
     out
 }
 
+/// 推断四元式的运算类型。
+///
+/// # 参数
+/// - `quad`：&Quad 类型的输入。
+/// - `declared`：&HashMap<String, String> 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn operation_type(quad: &Quad, declared: &HashMap<String, String>) -> String {
     let suffix = op_type(&quad.op);
     if !suffix.is_empty() {
@@ -1021,6 +1289,14 @@ fn operation_type(quad: &Quad, declared: &HashMap<String, String>) -> String {
     default_type().to_string()
 }
 
+/// 推断四元式结果的类型。
+///
+/// # 参数
+/// - `quad`：&Quad 类型的输入。
+/// - `declared`：&HashMap<String, String> 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn result_type(quad: &Quad, declared: &HashMap<String, String>) -> String {
     if let Some(ty) = declared.get(&quad.result) {
         return ty.clone();
@@ -1037,6 +1313,13 @@ pub fn quad_type(quad: &Quad, declared: &HashMap<String, String>) -> String {
     operation_type(quad, declared)
 }
 
+/// 解析四元式文本为程序。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<Program, String>` 类型的结果。
 pub fn read_quads(text: &str) -> Result<Program, String> {
     let mut program = Vec::new();
     for (index, raw) in text.lines().enumerate() {
@@ -1091,6 +1374,13 @@ pub fn read_quads(text: &str) -> Result<Program, String> {
     Ok(program)
 }
 
+/// 把程序序列化为四元式文本。
+///
+/// # 参数
+/// - `program`：&Program 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 pub fn write_quads(program: &Program) -> String {
     let mut out = String::new();
     for (index, quad) in program.iter().enumerate() {
@@ -1111,6 +1401,13 @@ pub fn write_quads(program: &Program) -> String {
     out
 }
 
+/// 校验程序结构是否合法。
+///
+/// # 参数
+/// - `program`：&Program 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<(), String>` 类型的结果。
 pub fn validate(program: &Program) -> Result<(), String> {
     let mut labels: HashSet<String> = HashSet::new();
     let mut declared: HashMap<String, String> = HashMap::new();
@@ -1263,6 +1560,7 @@ pub fn validate(program: &Program) -> Result<(), String> {
 }
 
 impl fmt::Display for Target {
+    /// 实现格式化输出特质，把当前值写入格式化器。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Target::Mips => "mips",
@@ -1272,6 +1570,13 @@ impl fmt::Display for Target {
     }
 }
 
+/// 返回指定目标平台的默认机器配置。
+///
+/// # 参数
+/// - `target`：Target 类型的输入。
+///
+/// # 返回
+/// 返回 `MachineConfig` 类型的结果。
 pub fn default_config(target: Target) -> MachineConfig {
     let (a, b, c, hi, lo, load, store, immediate) = match target {
         Target::Mips => (
@@ -1359,6 +1664,15 @@ impl MachineConfig {
         self.features.contains(feature)
     }
 
+    /// 设置配置的加载/存储/立即数模板。
+    ///
+    /// # 参数
+    /// - `load`：&str 类型的输入。
+    /// - `store`：&str 类型的输入。
+    /// - `immediate`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `MachineConfig` 类型的结果。
     fn with_memory(mut self, load: &str, store: &str, immediate: &str) -> MachineConfig {
         self.commands.insert("memory_load".into(), load.into());
         self.commands.insert("memory_store".into(), store.into());
@@ -1368,6 +1682,13 @@ impl MachineConfig {
     }
 }
 
+/// 从磁盘加载数据段二进制。
+///
+/// # 参数
+/// - `path`：impl AsRef<std::path::Path> 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<Vec<u8>, String>` 类型的结果。
 pub fn load_data_bin(path: impl AsRef<std::path::Path>) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| e.to_string())
 }
@@ -1422,6 +1743,14 @@ pub fn load_data_area(
     Ok(())
 }
 
+/// 按目标平台解析机器配置文本。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+/// - `fallback`：Target 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<MachineConfig, String>` 类型的结果。
 pub fn load_config(text: &str, fallback: Target) -> Result<MachineConfig, String> {
     load_config_with_base(text, fallback, None)
 }
@@ -1437,6 +1766,14 @@ pub fn load_config_file(
     load_config_with_base(&text, fallback, path.parent())
 }
 
+/// 解析数据段二进制文件的路径。
+///
+/// # 参数
+/// - `value`：&str 类型的输入。
+/// - `base`：Option<&std::path::Path> 类型的输入。
+///
+/// # 返回
+/// 返回 `std::path::PathBuf` 类型的结果。
 fn resolve_data_bin(value: &str, base: Option<&std::path::Path>) -> std::path::PathBuf {
     let direct = std::path::Path::new(value);
     if direct.is_file() {
@@ -1453,6 +1790,7 @@ fn resolve_data_bin(value: &str, base: Option<&std::path::Path>) -> std::path::P
     direct.to_path_buf()
 }
 
+/// 以 base 为相对路径基准解析配置。
 fn load_config_with_base(
     text: &str,
     fallback: Target,
@@ -1538,6 +1876,15 @@ fn load_config_with_base(
     Ok(config)
 }
 
+/// 读取配置项，缺失时回退到默认值。
+///
+/// # 参数
+/// - `config`：&MachineConfig 类型的输入。
+/// - `key`：&str 类型的输入。
+/// - `fallback`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn command(config: &MachineConfig, key: &str, fallback: &str) -> String {
     config
         .commands
@@ -1546,6 +1893,14 @@ fn command(config: &MachineConfig, key: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
+/// 给文本附加类型后缀。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+/// - `ty`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `String` 类型的结果。
 fn with_type(text: &str, ty: &str) -> String {
     if ty.is_empty() || ty == default_type() {
         return text.to_string();

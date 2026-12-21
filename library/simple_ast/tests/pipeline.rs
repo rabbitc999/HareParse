@@ -1,6 +1,7 @@
 use simple_ast::{generate, Function, Node, Program, Type};
 use stackvm::{assemble, parse_quads, DataArea, Machine};
 
+/// 测试 generated quads and data run in rust vm 的行为。
 #[test]
 fn generated_quads_and_data_run_in_rust_vm() {
     let mut source = Program::default();
@@ -37,6 +38,7 @@ fn generated_quads_and_data_run_in_rust_vm() {
     assert_eq!(result.output, "30");
 }
 
+/// 测试 type and layout match cpp contract 的行为。
 #[test]
 fn type_and_layout_match_cpp_contract() {
     let mut source = Program::default();
@@ -73,6 +75,7 @@ fn type_and_layout_match_cpp_contract() {
         .contains("DATA_str_1_OFFSET 8u"));
 }
 
+/// 测试 struct method and float data execute 的行为。
 #[test]
 fn struct_method_and_float_data_execute() {
     let mut source = Program::default();
@@ -120,6 +123,7 @@ fn struct_method_and_float_data_execute() {
     assert_eq!(result.output, "1.5");
 }
 
+/// 测试 enum lambda and reference checks 的行为。
 #[test]
 fn enum_lambda_and_reference_checks() {
     let mut source = Program::default();

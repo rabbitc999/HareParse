@@ -54,6 +54,9 @@ class GenerationManager {
     const key = outputKey(options.outputDir);
     if (this.tasks.has(key)) return { code: -1, output: '同一输出目录已有生成任务', files: [], busy: true };
     const controller = new AbortController();
+    /**
+     * 中止当前进行中的操作。
+     */
     const abort = () => controller.abort();
     this.tasks.set(key, controller);
     options.signal?.addEventListener('abort', abort, { once: true });

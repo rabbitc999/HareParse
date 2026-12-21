@@ -80,6 +80,9 @@ console.log(
     : `bundled HareParse ${formatBytes(metadata.bytes)} (sha256 ${sha256})`,
 )
 
+/**
+ * 定位要打包的生成器可执行文件。
+ */
 async function locateGenerator() {
   for (const name of ['HAREPARSE_BIN', 'HAREPARSE_COMPILER']) {
     const value = process.env[name]
@@ -107,6 +110,9 @@ async function locateGenerator() {
   return undefined
 }
 
+/**
+ * 判断路径是否指向普通文件。
+ */
 async function isFile(file) {
   try {
     return (await stat(file)).isFile()
@@ -115,12 +121,18 @@ async function isFile(file) {
   }
 }
 
+/**
+ * 计算文件的 SHA-256 哈希。
+ */
 async function hashFile(file) {
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(file, { highWaterMark: 1024 * 1024 })) hash.update(chunk)
   return hash.digest('hex')
 }
 
+/**
+ * 读取打包产物的元数据。
+ */
 async function readBundleMetadata() {
   try {
     return JSON.parse(await readFile(join(binDir, 'bundle.json'), 'utf8'))
@@ -129,6 +141,9 @@ async function readBundleMetadata() {
   }
 }
 
+/**
+ * 把字节数格式化为可读大小。
+ */
 function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
 }

@@ -120,6 +120,8 @@ pub fn eliminate_direct_left_recursion(grammar: &Grammar) -> Result<Grammar> {
                 0,
             ));
         }
+        // 合成的非终结符不能撞上用户已声明的符号（含本次刚合成出来的），
+        // 冲突就在尾部继续补下划线，保证名字全局唯一。
         let mut tail = format!("{}__tail", lhs);
         while grammar.rules.contains_key(&tail) || result.rules.contains_key(&tail) {
             tail.push('_');
@@ -142,6 +144,8 @@ pub fn eliminate_direct_left_recursion(grammar: &Grammar) -> Result<Grammar> {
             transformed.owner = lhs.clone();
             tail_productions.push(transformed);
         }
+        // 尾递归必须有一条空产生式收尾，否则串的最后一个词没有归约路径；
+        // 生成器看到 left_empty 会跳过它的语义动作分支。
         let mut empty = Production::default();
         empty.action = String::new();
         empty.transform = "left_empty".to_string();

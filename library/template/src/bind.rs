@@ -79,12 +79,14 @@ pub fn encode_into<T: Encode + ?Sized>(value: &T) -> Value {
 }
 
 impl Encode for Value {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         self.clone()
     }
 }
 
 impl Encode for bool {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Bool(*self)
     }
@@ -95,6 +97,7 @@ macro_rules! encode_integer {
     ($($ty:ty),* $(,)?) => {
         $(
             impl Encode for $ty {
+                /// 把当前模型值编码为模板值表示。
                 fn encode(&self) -> Value {
                     Value::Int(*self as i64)
                 }
@@ -106,18 +109,21 @@ macro_rules! encode_integer {
 encode_integer!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
 impl Encode for char {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Str(self.to_string())
     }
 }
 
 impl Encode for str {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Str(self.to_string())
     }
 }
 
 impl Encode for String {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Str(self.clone())
     }
@@ -125,24 +131,28 @@ impl Encode for String {
 
 /// 引用照常投影：`&String` / `&str` / `&&T` 都能当字段填。
 impl<T: Encode + ?Sized> Encode for &T {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         (**self).encode()
     }
 }
 
 impl<T: Encode> Encode for [T] {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Array(Arc::new(self.iter().map(Encode::encode).collect()))
     }
 }
 
 impl<T: Encode, const N: usize> Encode for [T; N] {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Array(Arc::new(self.iter().map(Encode::encode).collect()))
     }
 }
 
 impl<T: Encode> Encode for Vec<T> {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         Value::Array(Arc::new(self.iter().map(Encode::encode).collect()))
     }
@@ -150,6 +160,7 @@ impl<T: Encode> Encode for Vec<T> {
 
 /// `Some(x)` 照常投影，`None` 变成 null（`{% if %}` 判假、`{{ }}` 输出空串）。
 impl<T: Encode> Encode for Option<T> {
+    /// 把当前模型值编码为模板值表示。
     fn encode(&self) -> Value {
         match self {
             Some(value) => value.encode(),

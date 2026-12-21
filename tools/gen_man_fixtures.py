@@ -66,6 +66,7 @@ def cases():
 
 
 def main():
+    """脚本入口：生成手册测试夹具。"""
     check_only = "--check" in sys.argv
     exe = find_exe()
     directory = tempfile.mkdtemp(prefix="hareparse_man_")

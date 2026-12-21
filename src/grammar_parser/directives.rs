@@ -1166,6 +1166,8 @@ impl GramParser {
             );
             return;
         }
+        // 词法器把数字统一读成浮点文本，先挡掉小数；上下界留给下面的 minimum/maximum
+        // 判断，这样「期望非负整数」和「期望正整数」能共用这一套解析。
         let raw = match parse_num_text(self.peek_text(0)) {
             Some(raw) if raw >= 0.0 && raw.fract() == 0.0 => raw,
             _ => {

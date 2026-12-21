@@ -15,6 +15,7 @@ struct Frame {
 }
 
 impl Default for Frame {
+    /// 返回该类型的默认值。
     fn default() -> Self {
         Frame {
             return_pc: 0,
@@ -72,6 +73,13 @@ enum OpenFile {
     Writer(std::fs::File),
 }
 
+/// 按 token 构造字符串结果值。
+///
+/// # 参数
+/// - `token`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Value` 类型的结果。
 fn string_result_token(token: &str) -> Value {
     let mut value = Value::zero("str");
     value.text = string_literal_text(token);
@@ -79,10 +87,24 @@ fn string_result_token(token: &str) -> Value {
 }
 
 impl Machine {
+    /// 判断名字是否为寄存器。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     fn is_register(&self, name: &str) -> bool {
         self.registers.contains_key(name) || register_like(name) || name == "HI" || name == "LO"
     }
 
+    /// 判断名字是否为本地槽位。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `bool` 类型的结果。
     fn is_local_slot(&self, name: &str) -> bool {
         if self.local_names.contains(name) {
             return true;
@@ -108,10 +130,24 @@ impl Machine {
         }
     }
 
+    /// 返回槽位的类型。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn slot_type(&self, name: &str) -> String {
         self.var_types.get(name).cloned().unwrap_or_else(|| default_type().into())
     }
 
+    /// 返回名字解析后的类型。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `String` 类型的结果。
     fn resolved_type(&self, name: &str) -> String {
         if let Some(ty) = self.var_types.get(name) {
             return ty.clone();
@@ -136,6 +172,14 @@ impl Machine {
         default_type().to_string()
     }
 
+    /// 按类型读取槽位中的值。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<Value, String>` 类型的结果。
     fn read_slot(&self, name: &str, ty: &str) -> Result<Value, String> {
         let table = if self.is_local_slot(name) {
             &self.frames.last().expect("frame").locals
@@ -148,6 +192,15 @@ impl Machine {
         }
     }
 
+    /// 按类型向槽位写入值。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    /// - `value`：&Value 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<(), String>` 类型的结果。
     fn write_slot(&mut self, name: &str, value: &Value, ty: &str) -> Result<(), String> {
         let base = match name.find('#') {
             Some(index) => &name[..index],
@@ -165,6 +218,14 @@ impl Machine {
         Ok(())
     }
 
+    /// 整体读取一个名字的值。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<Value, String>` 类型的结果。
     fn whole_read(&self, name: &str, ty: &str) -> Result<Value, String> {
         let declared = self.slot_type(name);
         if is_float_type(&declared) || type_bits(&declared) <= self.word {
@@ -178,6 +239,14 @@ impl Machine {
         convert_value(&Value { ty: declared, bits, real: 0.0, text: String::new() }, ty)
     }
 
+    /// 整体写入一个名字的值。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    /// - `value`：&Value 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<(), String>` 类型的结果。
     fn whole_write(&mut self, name: &str, value: &Value) -> Result<(), String> {
         let declared = self.slot_type(name);
         if is_float_type(&declared) || type_bits(&declared) <= self.word {
@@ -196,6 +265,14 @@ impl Machine {
         Ok(())
     }
 
+    /// 把值赋给指定名字。
+    ///
+    /// # 参数
+    /// - `name`：&str 类型的输入。
+    /// - `value`：&Value 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<(), String>` 类型的结果。
     fn assign(&mut self, name: &str, value: &Value) -> Result<(), String> {
         if self.is_register(name) {
             self.registers.insert(name.to_string(), value.clone());
@@ -205,6 +282,14 @@ impl Machine {
         }
     }
 
+    /// 按类型读取完整操作数。
+    ///
+    /// # 参数
+    /// - `token`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<Value, String>` 类型的结果。
     fn whole_operand(&self, token: &str, ty: &str) -> Result<Value, String> {
         if token.is_empty() || token == "_" {
             return Ok(Value::zero(ty));
@@ -220,6 +305,14 @@ impl Machine {
         self.whole_read(token, ty)
     }
 
+    /// 按类型读取操作数。
+    ///
+    /// # 参数
+    /// - `token`：&str 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<Value, String>` 类型的结果。
     fn operand(&self, token: &str, ty: &str) -> Result<Value, String> {
         if token.len() >= 2 && token.starts_with('[') && token.ends_with(']') {
             return self.read_slot(&token[1..token.len() - 1], ty);
@@ -235,6 +328,15 @@ impl Machine {
         self.read_slot(token, ty)
     }
 
+    /// 按类型把值写入操作数。
+    ///
+    /// # 参数
+    /// - `token`：&str 类型的输入。
+    /// - `value`：&Value 类型的输入。
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<(), String>` 类型的结果。
     fn store_operand(&mut self, token: &str, value: &Value, ty: &str) -> Result<(), String> {
         if token.len() >= 2 && token.starts_with('[') && token.ends_with(']') {
             return self.write_slot(&token[1..token.len() - 1], value, ty);
@@ -246,6 +348,7 @@ impl Machine {
         self.write_slot(token, value, ty)
     }
 
+    /// 跳转到指定标签。
     fn jump(&mut self, label: &str) -> Result<(), String> {
         match self.labels.get(label) {
             Some(pc) => {
@@ -256,6 +359,13 @@ impl Machine {
         }
     }
 
+    /// 读取下一个输入值。
+    ///
+    /// # 参数
+    /// - `ty`：&str 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<Value, String>` 类型的结果。
     fn next_input(&mut self, ty: &str) -> Result<Value, String> {
         self.next_stream_input("STDIN", ty)
     }
@@ -301,6 +411,13 @@ impl Machine {
         Ok(string_value(&self.string_operand(token)?)?.to_string())
     }
 
+    /// 把值转换为下标整数。
+    ///
+    /// # 参数
+    /// - `value`：&Value 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<i64, String>` 类型的结果。
     fn as_index(&self, value: &Value) -> Result<i64, String> {
         if value.is_string() {
             return Err("Expected a numeric index or length".into());
@@ -332,6 +449,7 @@ impl Machine {
         }
     }
 
+    /// 调用指定函数或方法。
     fn call(&mut self, function: &str, destination: &str, interrupt: bool) -> Result<(), String> {
         let pending = std::mem::take(&mut self.frames.last_mut().expect("frame").pending);
         let frame = Frame {
@@ -352,6 +470,13 @@ impl Machine {
         self.jump(function)
     }
 
+    /// 执行函数返回。
+    ///
+    /// # 参数
+    /// - `interrupt`：bool 类型的输入。
+    ///
+    /// # 返回
+    /// 返回 `Result<(), String>` 类型的结果。
     fn do_return(&mut self, interrupt: bool) -> Result<(), String> {
         if self.frames.len() <= 1 {
             return Err(if interrupt { "IRET without INT".into() } else { "RET without CALL".into() });

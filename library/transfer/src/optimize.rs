@@ -95,6 +95,13 @@ pub fn report(program: &Program, analysis: &Analysis) -> String {
     out
 }
 
+/// 判断文本是否为 2 的幂并返回指数。
+///
+/// # 参数
+/// - `text`：&str 类型的输入。
+///
+/// # 返回
+/// 返回 `Option<u32>` 类型的结果。
 fn power_of_two(text: &str) -> Option<u32> {
     let value: i128 = text.parse().ok()?;
     if value < 2 || value & (value - 1) != 0 {
@@ -253,6 +260,13 @@ pub fn optimize_detailed(input: &Program) -> Result<Optimization, String> {
     Err("optimizer did not converge".into())
 }
 
+/// 对程序执行常量传播等优化。
+///
+/// # 参数
+/// - `program`：&Program 类型的输入。
+///
+/// # 返回
+/// 返回 `Result<Program, String>` 类型的结果。
 pub fn optimize(program: &Program) -> Result<Program, String> {
     Ok(optimize_detailed(program)?.program)
 }
@@ -261,6 +275,7 @@ pub fn optimize(program: &Program) -> Result<Program, String> {
 mod optimizer_control_flow_tests {
     use super::*;
 
+    /// 测试 constant propagation stops at loop labels 的行为。
     #[test]
     fn constant_propagation_stops_at_loop_labels() {
         let text = "(decl, i16, global, i)\n(decl, i16, global, s)\n0: (:=, 0, _, i)\n1: (:=, 0, _, s)\n2: (label, _, _, loop)\n3: (+, i, 1, t3)\n4: (:=, t3, _, i)\n5: (+, s, t3, t5)\n6: (:=, t5, _, s)\n7: (-, 5, i, t7)\n8: (jz, t7, _, done)\n9: (j, _, _, loop)\n10: (label, _, _, done)\n11: (write, s, _, _)\n12: (write, i, _, _)\n13: (halt, _, _, _)\n";
