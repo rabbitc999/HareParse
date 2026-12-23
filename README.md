@@ -3,7 +3,7 @@
 <img src="image/hareparse-256.png" alt="HareParse 解析器生成器图标" width="120" align="right" />
 
 HareParse 从一份**文法定义文件**（文法文件）生成词法器、解析器和可构建的工程，并附上分析报告。它面向语言前端、
-配置格式与教学示例：**两种目标语言**、**十六种分析模式**，Rust 另提供增量 API。
+配置格式与教学示例，支持**两种目标语言**、**十六种分析模式**，Rust 另提供增量 API。
 一份文法同时是语法定义与文档——`%token`、`%identifier`、`%trivia` 这些声明就是词法规则，
 产生式里点得出关键字、块与命令，而不是靠一个大正则去"提取词素"。
 
@@ -68,7 +68,7 @@ HareParse lsp --check 文法文件   # 一次性校验，输出 文件:行:列: 
 ## 构建
 
 生成器本体是一个 Rust 工程（`Cargo.toml` + `src/`，`edition 2021`），不依赖任何第三方
-crate：模板引擎内置在 `src/template_engine.rs`，同源的独立 crate 见 `library/template`。
+模板引擎内置在 `src/template_engine.rs`，同源的独立 crate 见 `library/template`。
 
 ```sh
 sh build.sh            # cargo build --release，产物复制到 build/bin/HareParse(.exe)
@@ -80,13 +80,13 @@ sh clear.sh --dry-run  # 预览要清理的 target/、build/、tmp/
 sh clear.sh            # 清理构建产物与缓存
 ```
 
-Windows 下用 Git Bash，Linux/macOS 用 POSIX shell。构建入口只做两件事：调 cargo、
+Windows 下用 Git Bash，Linux/macOS 用 POSIX shell。构建入口只做两件事，调 cargo、
 把可执行文件复制到 `build/bin/`——VS Code 扩展与发布脚本都从那里取二进制。
 模板、中英消息表、离线手册与 Unicode 数据表都已作为**受版本控制的生成文件**提交，
 不装 Python 也能直接 `cargo build`；改了 `templates/`、`i18n/messages.tsv` 或
 `doc/` 之后再跑对应的 `tools/embed_*.py` / `tools/gen_i18n.py` 重新生成。
 
-新增模块不需要动构建脚本：`src/lib.rs` 里的 `pub mod` 就是全部清单。
+新增模块不需要动构建脚本，`src/lib.rs` 里的 `pub mod` 就是全部清单。
 
 ## 门禁与打包
 
