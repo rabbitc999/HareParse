@@ -12,6 +12,13 @@
 
 set -eu
 
+# Windows 运行器上 Python 的 stdout 默认可能是 cp1252，打印中文诊断会触发
+# UnicodeEncodeError；统一按 UTF-8 输出，保证本地与 CI 行为一致。
+if [ -z "${PYTHONIOENCODING:-}" ]; then
+    PYTHONIOENCODING=utf-8
+    export PYTHONIOENCODING
+fi
+
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)/..
 cd "$root" || exit 1
 
