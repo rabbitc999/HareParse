@@ -1,4 +1,4 @@
-name: 发布可执行文件
+name: 发布可执行文件与扩展
 
 on:
   push:
@@ -27,17 +27,34 @@ jobs:
       - name: 构建发布版可执行文件
         shell: bash
         run: sh build.sh
-      - name: 重命名发布附件
+      - name: 打包 VS Code 扩展
+        shell: bash
+        run: sh vscode/tools/package.sh --skip-tests
+      - name: 汇总发行附件
         shell: bash
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           version="${tag#v}"
           cp build/bin/HareParse.exe "HareParse-${version}-win64.exe"
-      - name: 创建发行版并上传可执行文件
+          cp "vscode/dist/HareParse-${version}-win32-x64.vsix" "HareParse-${version}-win32-x64.vsix"
+      - name: 创建发行版并上传附件
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: ${{ github.event.inputs.tag || github.ref_name }}
-          body: 初始化仓库
-          files: HareParse-*-win64.exe
+          body: |
+            HareParse 初版发行。
+
+            HareParse 是一份文法定义文件到多语言解析器产物的生成器：以 .gram 作为语言的权威语法定义，覆盖词法、语法、语义动作与嵌套结构，按文法编译分析表并输出可直接构建运行的解析器工程。
+
+            本次随发行版提供命令行生成器与 VS Code 扩展两个包：
+            - Windows x64 可执行文件：单文件运行，模板与手册在构建期内嵌。
+            - VS Code 扩展：内嵌同版生成器与语言服务器，提供文法诊断、补全、跳转、Token 与语法树预览、一键生成解析器。
+
+            仓库自带门禁 ci/run.sh（编译、回归测试、语言服务器与扩展冒烟），GitHub Actions 在推送与打标签时运行同一套检查。
+
+            安装：将可执行文件放进 PATH，或在 VS Code 中安装 .vsix 包；扩展详情见仓库 README.md 与 vscode/README.md。
+          files: |
+            HareParse-*-win64.exe
+            HareParse-*-win32-x64.vsix
           fail_on_unmatched_files: true
