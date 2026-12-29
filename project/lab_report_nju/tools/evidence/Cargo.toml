@@ -1,0 +1,7 @@
+[package]
+name = "nju-lab-evidence"
+version = "0.1.0"
+edition = "2021"
+description = "南京大学编译原理实验：Rust 证据复现工具，零外部依赖"
+
+[dependencies]

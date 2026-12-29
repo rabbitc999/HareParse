@@ -1,0 +1,1903 @@
+/* ============================================================
+ * project/lab_report_nju/source/frontend/cminus.gram
+ * 南京大学编译原理实验：严格 C-- 前端（Rust，LALR(1) + %tree）
+ *
+ * 本文件是 C-- 可接受语言的唯一权威语法定义：完整登记附录 A 的
+ * Token、产生式、优先级与悬空 else 规则，不含 for、指针、switch 等
+ * C-- 之外的扩展语法。因为 Rust 生成产物的语义值必须满足 Copy +
+ * Default + Debug，AST、作用域符号表、类型检查、四元式生成与命令行
+ * 入口统一写在 %code 与 %main 的 Rust 代码中，遍历具体语法树（CST）
+ * 完成语义处理。
+ * ============================================================ */
+
+%mode lalr
+%tree
+
+/* ---- 词法：标识符与注释 ---- */
+%identifier "[A-Za-z_][A-Za-z0-9_]*"
+%trivia "//[^\n]*"
+%trivia "/\\*[^*]*\\*+([^/*][^*]*\\*+)*/"
+
+%define INT_KW "int"
+%define FLOAT_KW "float"
+%define STRUCT "struct"
+%define RETURN "return"
+%define IF "if"
+%define ELSE "else"
+%define WHILE "while"
+%define SEMI ";"
+%define COMMA ","
+%define ASSIGN "="
+%define PLUS "+"
+%define MINUS "-"
+%define STAR "*"
+%define DIV "/"
+%define AND "&&"
+%define OR "\|\|"
+%define DOT "."
+%define NOT "!"
+%define LP "("
+%define RP ")"
+%define LB "["
+%define RB "]"
+%define LC "{"
+%define RC "}"
+%define LT "<"
+%define LE "<="
+%define GT ">"
+%define GE ">="
+%define EQ "=="
+%define NE "!="
+
+%token regex FLOAT_LITERAL "([0-9]+\\.[0-9]*|\\.[0-9]+)([eE][+-]?[0-9]+)?"
+%token regex INT_LITERAL "(0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9][0-9]*)"
+
+/* ---- 优先级与结合性（从低到高）；LOWER_THAN_ELSE 用于消除悬空 else ---- */
+%right ASSIGN
+%left OR
+%left AND
+%left LT LE GT GE EQ NE
+%left PLUS MINUS
+%left STAR DIV
+%right NOT UMINUS
+%left LP RP LB RB DOT
+%nonassoc LOWER_THAN_ELSE
+%nonassoc ELSE
+
+%start Program
+
+/* ---- 外部定义 ---- */
+Program    := ExtDefList ;
+
+ExtDefList := %empty
+            | ExtDefList ExtDef ;
+
+ExtDef     := Specifier ExtDecList SEMI
+            | Specifier SEMI
+            | Specifier FunDec CompSt ;
+
+ExtDecList := VarDec
+            | ExtDecList COMMA VarDec ;
+
+Specifier  := INT_KW
+            | FLOAT_KW
+            | StructSpecifier ;
+
+StructSpecifier := STRUCT OptTag LC DefList RC
+                 | STRUCT Tag ;
+
+OptTag     := %empty
+            | VARIABLE ;
+
+Tag        := VARIABLE ;
+
+VarDec     := VARIABLE
+            | VarDec LB INT_LITERAL RB ;
+
+FunDec     := VARIABLE LP VarList RP
+            | VARIABLE LP RP ;
+
+VarList    := ParamDec
+            | VarList COMMA ParamDec ;
+
+ParamDec   := Specifier VarDec ;
+
+/* ---- 函数体与语句 ---- */
+CompSt     := LC DefList StmtList RC ;
+
+StmtList   := %empty
+            | StmtList Stmt ;
+
+Stmt       := Exp SEMI
+            | CompSt
+            | RETURN Exp SEMI
+            | IF LP Exp RP Stmt %prec LOWER_THAN_ELSE
+            | IF LP Exp RP Stmt ELSE Stmt
+            | WHILE LP Exp RP Stmt ;
+
+DefList    := %empty
+            | DefList Def ;
+
+Def        := Specifier DecList SEMI ;
+
+DecList    := Dec
+            | DecList COMMA Dec ;
+
+Dec        := VarDec
+            | VarDec ASSIGN Exp ;
+
+/* ---- 表达式 ---- */
+Exp        := Exp ASSIGN Exp
+            | Exp AND Exp
+            | Exp OR Exp
+            | Exp LT Exp
+            | Exp LE Exp
+            | Exp GT Exp
+            | Exp GE Exp
+            | Exp EQ Exp
+            | Exp NE Exp
+            | Exp PLUS Exp
+            | Exp MINUS Exp
+            | Exp STAR Exp
+            | Exp DIV Exp
+            | LP Exp RP
+            | MINUS Exp %prec UMINUS
+            | NOT Exp
+            | VARIABLE LP Args RP
+            | VARIABLE LP RP
+            | Exp LB Exp RB
+            | Exp DOT VARIABLE
+            | VARIABLE
+            | INT_LITERAL
+            | FLOAT_LITERAL ;
+
+Args       := Exp
+            | Args COMMA Exp ;
+
+%code
+use std::collections::{BTreeMap, BTreeSet};
+
+/// AST 节点种类；编号与实验报告中的节点名一一对应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeKind
+{
+    Invalid = 0,
+    Program = 1,
+    List = 2,
+    TypeInt = 3,
+    TypeFloat = 4,
+    StructDef = 5,
+    StructRef = 6,
+    ExtVars = 7,
+    Function = 8,
+    Param = 9,
+    Block = 10,
+    Def = 11,
+    Init = 12,
+    VarDecl = 13,
+    ArrayDecl = 14,
+    ExprStmt = 15,
+    Return = 16,
+    If = 17,
+    While = 18,
+    Assign = 19,
+    Binary = 20,
+    Unary = 21,
+    Call = 22,
+    Index = 23,
+    Member = 24,
+    Var = 25,
+    IntLiteral = 26,
+    FloatLiteral = 27,
+}
+
+impl NodeKind
+{
+    /// 节点种类的打印名，用于 `.ast` 输出。
+    pub fn name(self) -> &'static str
+    {
+        match self
+        {
+            NodeKind::Invalid => "Invalid",
+            NodeKind::Program => "Program",
+            NodeKind::List => "List",
+            NodeKind::TypeInt => "TypeInt",
+            NodeKind::TypeFloat => "TypeFloat",
+            NodeKind::StructDef => "StructDef",
+            NodeKind::StructRef => "StructRef",
+            NodeKind::ExtVars => "ExtVars",
+            NodeKind::Function => "Function",
+            NodeKind::Param => "Param",
+            NodeKind::Block => "Block",
+            NodeKind::Def => "Def",
+            NodeKind::Init => "Init",
+            NodeKind::VarDecl => "VarDecl",
+            NodeKind::ArrayDecl => "ArrayDecl",
+            NodeKind::ExprStmt => "ExprStmt",
+            NodeKind::Return => "Return",
+            NodeKind::If => "If",
+            NodeKind::While => "While",
+            NodeKind::Assign => "Assign",
+            NodeKind::Binary => "Binary",
+            NodeKind::Unary => "Unary",
+            NodeKind::Call => "Call",
+            NodeKind::Index => "Index",
+            NodeKind::Member => "Member",
+            NodeKind::Var => "Var",
+            NodeKind::IntLiteral => "Int",
+            NodeKind::FloatLiteral => "Float",
+        }
+    }
+}
+
+/// 一个 C-- AST 节点。
+#[derive(Clone, Debug)]
+pub struct CminusNode
+{
+    /// 节点种类。
+    pub kind: NodeKind,
+    /// 附带的词素、类型名或算子文本。
+    pub text: String,
+    /// 源程序行号。
+    pub line: i32,
+    /// 子节点在节点池中的下标。
+    pub children: Vec<usize>,
+}
+
+/// 函数签名与形参信息。
+#[derive(Clone, Debug, Default)]
+pub struct CminusFunction
+{
+    /// 返回值类型文本。
+    pub result: String,
+    /// 形参类型列表。
+    pub params: Vec<String>,
+    /// 形参名列表。
+    pub param_names: Vec<String>,
+}
+
+/// C-- 前端编译器：从具体语法树构造 AST，完成语义检查并生成四元式。
+///
+/// 所有 `String` / `Vec` / `BTreeMap` 状态都在普通 Rust 代码中管理，
+/// 不受生成器 `Copy` 语义值限制；节点访问一律通过 `.get()`，避免下标越界。
+pub struct CminusCompiler
+{
+    nodes: Vec<CminusNode>,
+    empty: CminusNode,
+    root: Option<usize>,
+    errors: Vec<String>,
+    scopes: Vec<BTreeMap<String, String>>,
+    functions: BTreeMap<String, CminusFunction>,
+    structs: BTreeMap<String, BTreeMap<String, String>>,
+    struct_names: BTreeSet<String>,
+    return_type: String,
+    quads: Vec<String>,
+    temp: i32,
+    label: i32,
+    anonymous_struct: i32,
+}
+
+impl CminusCompiler
+{
+    /// 新建一台空的编译器。
+    pub fn new() -> CminusCompiler
+    {
+        CminusCompiler {
+            nodes: Vec::new(),
+            empty: CminusNode { kind: NodeKind::Invalid, text: String::new(), line: 0, children: Vec::new() },
+            root: None,
+            errors: Vec::new(),
+            scopes: Vec::new(),
+            functions: BTreeMap::new(),
+            structs: BTreeMap::new(),
+            struct_names: BTreeSet::new(),
+            return_type: String::new(),
+            quads: Vec::new(),
+            temp: 0,
+            label: 0,
+            anonymous_struct: 0,
+        }
+    }
+
+    /// 语义检查阶段累积的全部错误文案。
+    pub fn errors(&self) -> &[String]
+    {
+        &self.errors
+    }
+
+    /// 遍历具体语法树，构造完整 AST 并记录根节点。
+    pub fn compile(&mut self, tree: &Tree)
+    {
+        self.root = self.build(tree);
+    }
+
+    /// 按实验约定的缩进格式打印整棵 AST。
+    pub fn dump_ast(&self) -> String
+    {
+        let mut out = String::new();
+        self.append_ast(&mut out, self.root, 0);
+        out
+    }
+
+    /// 返回生成的四元式文本（含文件头与 `编号: (op, a, b, r)` 行）。
+    pub fn quad_text(&self) -> String
+    {
+        let mut out = String::new();
+        out.push_str("# C-- quadruples generated by HareParse frontend\n");
+        for (index, quad) in self.quads.iter().enumerate()
+        {
+            out.push_str(&format!("{}: {}\n", index, quad));
+        }
+        out
+    }
+
+    /// 执行语义分析；语义错误全部收集在 `errors()` 中。
+    pub fn analyze(&mut self)
+    {
+        self.errors.clear();
+        self.scopes.clear();
+        self.functions.clear();
+        self.structs.clear();
+        self.struct_names.clear();
+        self.return_type.clear();
+        self.anonymous_struct = 0;
+        self.push_scope();
+
+        // 实验运行时预定义函数，仍通过普通函数调用产生式解析。
+        let read_info = CminusFunction { result: "int".to_string(), params: Vec::new(), param_names: Vec::new() };
+        self.functions.insert("read".to_string(), read_info);
+        let write_info = CminusFunction {
+            result: "int".to_string(),
+            params: vec!["int".to_string()],
+            param_names: vec!["value".to_string()],
+        };
+        self.functions.insert("write".to_string(), write_info);
+
+        let items = self.get(self.root).children.first().copied();
+        let item_ids = self.get(items).children.clone();
+
+        // 第一遍：登记所有具名结构体，使全局声明可以引用后面定义的结构体。
+        for &item in &item_ids
+        {
+            let item_kind = self.get(Some(item)).kind;
+            if item_kind == NodeKind::StructDef
+            {
+                self.register_struct(Some(item));
+            }
+            if item_kind == NodeKind::ExtVars
+            {
+                let spec = self.get(Some(item)).children.first().copied();
+                if self.get(spec).kind == NodeKind::StructDef
+                {
+                    self.register_struct(spec);
+                }
+            }
+        }
+
+        // 第二遍：填充结构体字段、声明全局变量、登记全部函数签名。
+        for &item in &item_ids
+        {
+            let (item_kind, children) = {
+                let node = self.get(Some(item));
+                (node.kind, node.children.clone())
+            };
+            match item_kind
+            {
+                NodeKind::StructDef => self.fill_struct(Some(item)),
+                NodeKind::ExtVars =>
+                {
+                    let spec = children.first().copied();
+                    let decls = children.get(1).copied();
+                    let base = self.type_of_spec(spec);
+                    if self.get(spec).kind == NodeKind::StructDef
+                    {
+                        self.fill_struct(spec);
+                    }
+                    let decl_ids = self.get(decls).children.clone();
+                    for decl in decl_ids
+                    {
+                        self.check_decl(Some(decl), &base);
+                    }
+                }
+                NodeKind::Function => self.register_function(Some(item)),
+                _ => {}
+            }
+        }
+
+        // 第三遍：逐个检查函数体，形参作为函数作用域的第一层局部符号。
+        for &item in &item_ids
+        {
+            let (kind, children) = {
+                let node = self.get(Some(item));
+                (node.kind, node.children.clone())
+            };
+            if kind != NodeKind::Function
+            {
+                continue;
+            }
+            let spec = children.first().copied();
+            let params = children.get(1).copied();
+            let body = children.get(2).copied();
+            self.return_type = self.type_of_spec(spec);
+            self.push_scope();
+            let param_ids = self.get(params).children.clone();
+            for param in param_ids
+            {
+                let param_node = self.get(Some(param));
+                let param_children = param_node.children.clone();
+                let param_line = param_node.line;
+                let spec_type = self.type_of_spec(param_children.first().copied());
+                let decl = param_children.get(1).copied();
+                let name = self.decl_name(decl);
+                let decl_type = self.decl_type(decl, &spec_type);
+                self.declare(&name, &decl_type, param_line);
+            }
+            self.check_block(body, false);
+            self.pop_scope();
+        }
+    }
+
+    /// 生成四元式序列（全局声明、入口调用、函数标签与各语句 IR）。
+    pub fn generate_ir(&mut self)
+    {
+        self.quads.clear();
+        self.temp = 0;
+        self.label = 0;
+        let items = self.get(self.root).children.first().copied();
+        let item_ids = self.get(items).children.clone();
+        for &item in &item_ids
+        {
+            let node = self.get(Some(item));
+            if node.kind != NodeKind::ExtVars
+            {
+                continue;
+            }
+            let decls = node.children.get(1).copied();
+            let decl_ids = self.get(decls).children.clone();
+            for decl in decl_ids
+            {
+                let name = self.decl_name(Some(decl));
+                self.emit("decl", "i32", "global", &name);
+            }
+        }
+        self.emit("call", "main", "_", "_");
+        self.emit("halt", "_", "_", "_");
+        for &item in &item_ids
+        {
+            let node = self.get(Some(item));
+            if node.kind != NodeKind::Function
+            {
+                continue;
+            }
+            let name = node.text.clone();
+            let params = node.children.get(1).copied();
+            let body = node.children.get(2).copied();
+            self.emit("label", "_", "_", &name);
+            let param_ids = self.get(params).children.clone();
+            for param in param_ids
+            {
+                let decl = self.get(Some(param)).children.get(1).copied();
+                let param_name = self.decl_name(decl);
+                self.emit("decl", "i32", "local", &param_name);
+            }
+            self.emit_block(body);
+        }
+    }
+
+    /// 取节点池中的节点；下标无效时返回空节点。
+    fn get(&self, id: Option<usize>) -> &CminusNode
+    {
+        match id.and_then(|index| self.nodes.get(index))
+        {
+            Some(node) => node,
+            None => &self.empty,
+        }
+    }
+
+    /// 在节点池末尾追加一个节点并返回其下标。
+    fn new_node(&mut self, kind: NodeKind, text: &str, line: i32) -> usize
+    {
+        let id = self.nodes.len();
+        self.nodes.push(CminusNode {
+            kind,
+            text: text.to_string(),
+            line,
+            children: Vec::new(),
+        });
+        id
+    }
+
+    /// 给指定节点追加一个子节点；下标无效时静默跳过。
+    fn push_child(&mut self, parent: usize, child: Option<usize>)
+    {
+        if let (Some(target), Some(index)) = (child, self.nodes.get_mut(parent))
+        {
+            index.children.push(target);
+        }
+    }
+
+    /// 建一个最多带三个子节点的节点。
+    fn node3(&mut self, kind: NodeKind, first: Option<usize>, second: Option<usize>, third: Option<usize>, line: i32) -> usize
+    {
+        let id = self.new_node(kind, "", line);
+        self.push_child(id, first);
+        self.push_child(id, second);
+        self.push_child(id, third);
+        id
+    }
+
+    /// 建一个带两个子节点的节点。
+    fn node2(&mut self, kind: NodeKind, left: Option<usize>, right: Option<usize>, line: i32) -> usize
+    {
+        self.node3(kind, left, right, None, line)
+    }
+
+    /// 建一个带一个子节点的节点。
+    fn node1(&mut self, kind: NodeKind, child: Option<usize>, line: i32) -> usize
+    {
+        self.node3(kind, child, None, None, line)
+    }
+
+    /// 建一个带名字的文本节点。
+    fn named(&mut self, kind: NodeKind, name: &str, child: Option<usize>, line: i32) -> usize
+    {
+        let id = self.new_node(kind, name, line);
+        self.push_child(id, child);
+        id
+    }
+
+    /// 建基本类型节点。
+    fn type_node(&mut self, kind: NodeKind, line: i32) -> usize
+    {
+        let text = match kind
+        {
+            NodeKind::TypeInt => "int",
+            NodeKind::TypeFloat => "float",
+            _ => "",
+        };
+        self.new_node(kind, text, line)
+    }
+
+    /// 建列表节点，可选地带一个初始元素。
+    fn make_list(&mut self, first: Option<usize>) -> usize
+    {
+        let line = self.get(first).line;
+        self.node1(NodeKind::List, first, line)
+    }
+
+    /// 往列表末尾追加元素；若给定节点不是列表则先包装成列表。
+    fn append(&mut self, list: Option<usize>, item: Option<usize>) -> usize
+    {
+        let target = match list
+        {
+            Some(id) if self.get(Some(id)).kind == NodeKind::List => id,
+            other => self.make_list(other),
+        };
+        self.push_child(target, item);
+        target
+    }
+
+    /// 建数组声明节点，长度作为 IntLiteral 子节点保存。
+    fn array_decl(&mut self, decl: Option<usize>, size: &str, line: i32) -> usize
+    {
+        let size_node = self.new_node(NodeKind::IntLiteral, size, line);
+        self.node2(NodeKind::ArrayDecl, decl, Some(size_node), line)
+    }
+
+    /// 建函数定义节点，子节点依次为返回类型、形参列表、函数体。
+    fn function(&mut self, fun_dec: Option<usize>, spec: Option<usize>, body: Option<usize>, line: i32) -> usize
+    {
+        let name = self.get(fun_dec).text.clone();
+        let params = self.get(fun_dec).children.first().copied();
+        let id = self.node3(NodeKind::Function, spec, params, body, line);
+        if let Some(node) = self.nodes.get_mut(id)
+        {
+            node.text = name;
+        }
+        id
+    }
+
+    /// 建二元运算节点。
+    fn binary(&mut self, op: &str, left: Option<usize>, right: Option<usize>, line: i32) -> usize
+    {
+        let kind = if op == "=" { NodeKind::Assign } else { NodeKind::Binary };
+        let id = self.node2(kind, left, right, line);
+        if let Some(node) = self.nodes.get_mut(id)
+        {
+            node.text = op.to_string();
+        }
+        id
+    }
+
+    /// 建一元运算节点。
+    fn unary(&mut self, op: &str, operand: Option<usize>, line: i32) -> usize
+    {
+        let id = self.node1(NodeKind::Unary, operand, line);
+        if let Some(node) = self.nodes.get_mut(id)
+        {
+            node.text = op.to_string();
+        }
+        id
+    }
+
+    /// 取 CST 节点的起始行号。
+    fn tree_line(tree: &Tree) -> i32
+    {
+        match tree.location()
+        {
+            Some(loc) => loc.line as i32,
+            None => 0,
+        }
+    }
+
+    /// 取 CST 第 `index` 个子终结符的词素；越界返回空串。
+    fn leaf_text<'a>(tree: &'a Tree, index: usize) -> &'a str
+    {
+        match tree.child(index)
+        {
+            Some(node) => node.text.as_str(),
+            None => "",
+        }
+    }
+
+    /// 取 CST 第 `index` 个子节点的符号名；越界返回空串。
+    fn child_name<'a>(tree: &'a Tree, index: usize) -> &'a str
+    {
+        match tree.child(index)
+        {
+            Some(node) => node.name.as_str(),
+            None => "",
+        }
+    }
+
+    /// 取 OptTag / Tag 节点中的结构体名；空标签返回空串。
+    fn tag_text<'a>(node: &'a Tree) -> &'a str
+    {
+        match node.child(0)
+        {
+            Some(child) if child.name == "VARIABLE" => child.text.as_str(),
+            _ => "",
+        }
+    }
+
+    /// 取 CST 第 `index` 个 OptTag / Tag 子节点中的结构体名。
+    fn child_tag_text<'a>(tree: &'a Tree, index: usize) -> &'a str
+    {
+        match tree.child(index)
+        {
+            Some(node) => Self::tag_text(node),
+            None => "",
+        }
+    }
+
+    /// 终结符名 → 二元算子文本。
+    fn op_text(name: &str) -> &'static str
+    {
+        match name
+        {
+            "ASSIGN" => "=",
+            "AND" => "&&",
+            "OR" => "||",
+            "LT" => "<",
+            "LE" => "<=",
+            "GT" => ">",
+            "GE" => ">=",
+            "EQ" => "==",
+            "NE" => "!=",
+            "PLUS" => "+",
+            "MINUS" => "-",
+            "STAR" => "*",
+            "DIV" => "/",
+            "LB" => "[",
+            _ => "?",
+        }
+    }
+
+    /// 构造一个 CST 子节点对应的 AST 节点。
+    fn build_opt(&mut self, tree: &Tree, index: usize) -> Option<usize>
+    {
+        match tree.child(index)
+        {
+            Some(child) => self.build(child),
+            None => None,
+        }
+    }
+
+    /// 构造左递归列表：空、单元素或「列表 + 尾元素」三种形态。
+    fn build_list(&mut self, tree: &Tree) -> usize
+    {
+        match tree.children.len()
+        {
+            0 => self.make_list(None),
+            1 =>
+            {
+                let first = self.build_opt(tree, 0);
+                self.make_list(first)
+            }
+            length =>
+            {
+                let first = self.build_opt(tree, 0);
+                let last = self.build_opt(tree, length.saturating_sub(1));
+                self.append(first, last)
+            }
+        }
+    }
+
+    /// 递归构造表达式 AST。
+    fn build_exp(&mut self, tree: &Tree, line: i32) -> Option<usize>
+    {
+        match tree.children.len()
+        {
+            1 =>
+            {
+                match Self::child_name(tree, 0)
+                {
+                    "VARIABLE" => Some(self.named(NodeKind::Var, Self::leaf_text(tree, 0), None, line)),
+                    "INT_LITERAL" => Some(self.named(NodeKind::IntLiteral, Self::leaf_text(tree, 0), None, line)),
+                    "FLOAT_LITERAL" => Some(self.named(NodeKind::FloatLiteral, Self::leaf_text(tree, 0), None, line)),
+                    _ => None,
+                }
+            }
+            2 =>
+            {
+                let op = if Self::leaf_text(tree, 0) == "!" { "!" } else { "-" };
+                let operand = self.build_opt(tree, 1);
+                Some(self.unary(op, operand, line))
+            }
+            3 =>
+            {
+                let op_name = Self::child_name(tree, 1);
+                if Self::child_name(tree, 0) == "LP"
+                {
+                    return self.build_opt(tree, 1);
+                }
+                match op_name
+                {
+                    "LP" =>
+                    {
+                        let name = Self::leaf_text(tree, 0);
+                        let args = self.make_list(None);
+                        Some(self.named(NodeKind::Call, name, Some(args), line))
+                    }
+                    "DOT" =>
+                    {
+                        let base = self.build_opt(tree, 0);
+                        Some(self.named(NodeKind::Member, Self::leaf_text(tree, 2), base, line))
+                    }
+                    "ASSIGN" | "AND" | "OR" | "LT" | "LE" | "GT" | "GE" | "EQ" | "NE"
+                    | "PLUS" | "MINUS" | "STAR" | "DIV" | "LB" =>
+                    {
+                        let left = self.build_opt(tree, 0);
+                        let right = self.build_opt(tree, 2);
+                        let op = Self::op_text(op_name);
+                        if op == "["
+                        {
+                            Some(self.node2(NodeKind::Index, left, right, line))
+                        }
+                        else
+                        {
+                            Some(self.binary(op, left, right, line))
+                        }
+                    }
+                    _ => None,
+                }
+            }
+            4 =>
+            {
+                match Self::child_name(tree, 1)
+                {
+                    "LP" =>
+                    {
+                        let name = Self::leaf_text(tree, 0);
+                        let args = self.build_opt(tree, 2);
+                        Some(self.named(NodeKind::Call, name, args, line))
+                    }
+                    "LB" =>
+                    {
+                        let base = self.build_opt(tree, 0);
+                        let index = self.build_opt(tree, 2);
+                        Some(self.node2(NodeKind::Index, base, index, line))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// 按产生式把 CST 节点翻译成 AST 节点。
+    fn build(&mut self, tree: &Tree) -> Option<usize>
+    {
+        let line = Self::tree_line(tree);
+        match tree.name.as_str()
+        {
+            "Program" =>
+            {
+                let ext = self.build_opt(tree, 0);
+                Some(self.node1(NodeKind::Program, ext, line))
+            }
+            "ExtDefList" | "ExtDecList" | "VarList" | "StmtList" | "DefList" | "DecList" | "Args" =>
+            {
+                Some(self.build_list(tree))
+            }
+            "ExtDef" =>
+            {
+                let spec = self.build_opt(tree, 0);
+                match Self::child_name(tree, 1)
+                {
+                    "ExtDecList" =>
+                    {
+                        let decls = self.build_opt(tree, 1);
+                        Some(self.node2(NodeKind::ExtVars, spec, decls, line))
+                    }
+                    "FunDec" =>
+                    {
+                        let fun_dec = self.build_opt(tree, 1);
+                        let body = self.build_opt(tree, 2);
+                        Some(self.function(fun_dec, spec, body, line))
+                    }
+                    _ => spec,
+                }
+            }
+            "Specifier" =>
+            {
+                match Self::child_name(tree, 0)
+                {
+                    "INT_KW" => Some(self.type_node(NodeKind::TypeInt, line)),
+                    "FLOAT_KW" => Some(self.type_node(NodeKind::TypeFloat, line)),
+                    _ => self.build_opt(tree, 0),
+                }
+            }
+            "StructSpecifier" =>
+            {
+                let tag = Self::child_tag_text(tree, 1);
+                if tree.children.len() == 2
+                {
+                    Some(self.named(NodeKind::StructRef, tag, None, line))
+                }
+                else
+                {
+                    let defs = self.build_opt(tree, 3);
+                    Some(self.named(NodeKind::StructDef, tag, defs, line))
+                }
+            }
+            "VarDec" =>
+            {
+                if tree.children.len() == 1
+                {
+                    Some(self.named(NodeKind::VarDecl, Self::leaf_text(tree, 0), None, line))
+                }
+                else
+                {
+                    let base = self.build_opt(tree, 0);
+                    Some(self.array_decl(base, Self::leaf_text(tree, 2), line))
+                }
+            }
+            "FunDec" =>
+            {
+                let name = Self::leaf_text(tree, 0);
+                let params = if tree.children.len() == 4
+                {
+                    self.build_opt(tree, 2)
+                }
+                else
+                {
+                    Some(self.make_list(None))
+                };
+                Some(self.named(NodeKind::List, name, params, line))
+            }
+            "ParamDec" =>
+            {
+                let spec = self.build_opt(tree, 0);
+                let decl = self.build_opt(tree, 1);
+                Some(self.node2(NodeKind::Param, spec, decl, line))
+            }
+            "CompSt" =>
+            {
+                let defs = self.build_opt(tree, 1);
+                let stmts = self.build_opt(tree, 2);
+                Some(self.node2(NodeKind::Block, defs, stmts, line))
+            }
+            "Stmt" =>
+            {
+                match Self::child_name(tree, 0)
+                {
+                    "CompSt" => self.build_opt(tree, 0),
+                    "RETURN" =>
+                    {
+                        let exp = self.build_opt(tree, 1);
+                        Some(self.node1(NodeKind::Return, exp, line))
+                    }
+                    "IF" =>
+                    {
+                        let exp = self.build_opt(tree, 2);
+                        let then_branch = self.build_opt(tree, 4);
+                        let else_branch = if tree.children.len() > 6
+                        {
+                            self.build_opt(tree, 6)
+                        }
+                        else
+                        {
+                            None
+                        };
+                        Some(self.node3(NodeKind::If, exp, then_branch, else_branch, line))
+                    }
+                    "WHILE" =>
+                    {
+                        let exp = self.build_opt(tree, 2);
+                        let body = self.build_opt(tree, 4);
+                        Some(self.node2(NodeKind::While, exp, body, line))
+                    }
+                    _ =>
+                    {
+                        let exp = self.build_opt(tree, 0);
+                        Some(self.node1(NodeKind::ExprStmt, exp, line))
+                    }
+                }
+            }
+            "Def" =>
+            {
+                let spec = self.build_opt(tree, 0);
+                let decls = self.build_opt(tree, 1);
+                Some(self.node2(NodeKind::Def, spec, decls, line))
+            }
+            "Dec" =>
+            {
+                let decl = self.build_opt(tree, 0);
+                if tree.children.len() == 3
+                {
+                    let exp = self.build_opt(tree, 2);
+                    Some(self.node2(NodeKind::Init, decl, exp, line))
+                }
+                else
+                {
+                    decl
+                }
+            }
+            "Exp" => self.build_exp(tree, line),
+            _ => None,
+        }
+    }
+
+    /// 追加一条实验约定格式的语义错误。
+    fn error(&mut self, kind: i32, line: i32, message: &str)
+    {
+        self.errors.push(format!("Error type {} at Line {}: {}", kind, line, message));
+    }
+
+    /// 由类型说明符节点解析出类型文本；必要时登记并填充匿名结构体。
+    fn type_of_spec(&mut self, id: Option<usize>) -> String
+    {
+        let (kind, text, line) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.line)
+        };
+        if kind == NodeKind::StructDef && (text.is_empty() || !self.struct_names.contains(&text))
+        {
+            self.register_struct(id);
+            self.fill_struct(id);
+        }
+        let (node_kind, node_text, node_line) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.line)
+        };
+        match node_kind
+        {
+            NodeKind::TypeInt => "int".to_string(),
+            NodeKind::TypeFloat => "float".to_string(),
+            NodeKind::StructRef | NodeKind::StructDef =>
+            {
+                if node_text.is_empty()
+                {
+                    return "struct <anonymous>".to_string();
+                }
+                if node_kind == NodeKind::StructRef && !self.struct_names.contains(&node_text)
+                {
+                    let message = format!("Undefined structure \"{}\".", node_text);
+                    self.error(17, node_line, &message);
+                }
+                format!("struct {}", node_text)
+            }
+            _ => "<error>".to_string(),
+        }
+    }
+
+    /// 取声明节点的名字（穿透 Init 与 ArrayDecl）。
+    fn decl_name(&self, id: Option<usize>) -> String
+    {
+        let node = self.get(id);
+        match node.kind
+        {
+            NodeKind::Init => match node.children.first()
+            {
+                Some(&child) => self.decl_name(Some(child)),
+                None => String::new(),
+            },
+            NodeKind::VarDecl => node.text.clone(),
+            NodeKind::ArrayDecl => match node.children.first()
+            {
+                Some(&child) => self.decl_name(Some(child)),
+                None => String::new(),
+            },
+            _ => String::new(),
+        }
+    }
+
+    /// 取声明节点的完整类型（含数组维度）。
+    fn decl_type(&self, id: Option<usize>, base: &str) -> String
+    {
+        let node = self.get(id);
+        match node.kind
+        {
+            NodeKind::Init => match node.children.first()
+            {
+                Some(&child) => self.decl_type(Some(child), base),
+                None => base.to_string(),
+            },
+            NodeKind::ArrayDecl =>
+            {
+                let size = node.children.get(1).map(|&child| self.get(Some(child)).text.clone()).unwrap_or_default();
+                let inner = match node.children.first()
+                {
+                    Some(&child) => self.decl_type(Some(child), base),
+                    None => base.to_string(),
+                };
+                format!("array[{}] of {}", size, inner)
+            }
+            _ => base.to_string(),
+        }
+    }
+
+    /// 类型文本是否数组类型。
+    fn is_array(text: &str) -> bool
+    {
+        text.starts_with("array[")
+    }
+
+    /// 取数组的元素类型；格式不合规时返回 `<error>`。
+    fn array_element(text: &str) -> String
+    {
+        match text.find("] of ")
+        {
+            Some(pos) => text.get(pos.saturating_add(5)..).unwrap_or("<error>").to_string(),
+            None => "<error>".to_string(),
+        }
+    }
+
+    /// 类型文本是否为数值类型。
+    fn is_numeric(text: &str) -> bool
+    {
+        text == "int" || text == "float"
+    }
+
+    /// 类型相容判断；`<error>` 与任何类型相容以避免错误级联。
+    fn same_type(left: &str, right: &str) -> bool
+    {
+        left == right || left == "<error>" || right == "<error>"
+    }
+
+    /// 压入一层作用域。
+    fn push_scope(&mut self)
+    {
+        self.scopes.push(BTreeMap::new());
+    }
+
+    /// 弹出一层作用域。
+    fn pop_scope(&mut self)
+    {
+        let _ = self.scopes.pop();
+    }
+
+    /// 在当前作用域声明变量；同层重名报 3 号错误。
+    fn declare(&mut self, name: &str, kind: &str, line: i32) -> bool
+    {
+        if self.scopes.is_empty()
+        {
+            self.push_scope();
+        }
+        if let Some(scope) = self.scopes.last_mut()
+        {
+            if scope.contains_key(name)
+            {
+                let message = format!("Redefined variable \"{}\".", name);
+                self.error(3, line, &message);
+                return false;
+            }
+            scope.insert(name.to_string(), kind.to_string());
+        }
+        true
+    }
+
+    /// 由内向外查找变量；未找到报 1 号错误并返回 `<error>`。
+    fn lookup(&mut self, name: &str, line: i32) -> String
+    {
+        for scope in self.scopes.iter().rev()
+        {
+            if let Some(kind) = scope.get(name)
+            {
+                return kind.clone();
+            }
+        }
+        let message = format!("Undefined variable \"{}\".", name);
+        self.error(1, line, &message);
+        "<error>".to_string()
+    }
+
+    /// 判断变量是否已在任意可见作用域中声明。
+    fn find_variable(&self, name: &str) -> bool
+    {
+        self.scopes.iter().rev().any(|scope| scope.contains_key(name))
+    }
+
+    /// 检查一个声明节点并登记其名字，必要时检查初始化表达式。
+    fn check_decl(&mut self, id: Option<usize>, base: &str)
+    {
+        let (kind, children, line) = {
+            let node = self.get(id);
+            (node.kind, node.children.clone(), node.line)
+        };
+        let decl = if kind == NodeKind::Init { children.first().copied() } else { id };
+        let name = self.decl_name(decl);
+        let decl_type = self.decl_type(decl, base);
+        self.declare(&name, &decl_type, line);
+        if kind == NodeKind::Init
+        {
+            if let Some(&value) = children.get(1)
+            {
+                let value_type = self.check_expr(Some(value));
+                if !Self::same_type(&decl_type, &value_type)
+                {
+                    self.error(5, line, "Type mismatched for assignment.");
+                }
+            }
+        }
+    }
+
+    /// 推导表达式类型并报告全部语义错误。
+    fn check_expr(&mut self, id: Option<usize>) -> String
+    {
+        let (kind, text, line, children) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.line, node.children.clone())
+        };
+        match kind
+        {
+            NodeKind::Var => self.lookup(&text, line),
+            NodeKind::IntLiteral => "int".to_string(),
+            NodeKind::FloatLiteral => "float".to_string(),
+            NodeKind::Assign =>
+            {
+                if children.len() != 2
+                {
+                    return "<error>".to_string();
+                }
+                let left_node = self.get(children.first().copied());
+                if left_node.kind != NodeKind::Var
+                    && left_node.kind != NodeKind::Index
+                    && left_node.kind != NodeKind::Member
+                {
+                    self.error(6, line, "The left-hand side of an assignment must be a variable.");
+                }
+                let left = self.check_expr(children.first().copied());
+                let right = self.check_expr(children.get(1).copied());
+                if !Self::same_type(&left, &right)
+                {
+                    self.error(5, line, "Type mismatched for assignment.");
+                }
+                left
+            }
+            NodeKind::Binary if children.len() == 2 =>
+            {
+                let left = self.check_expr(children.first().copied());
+                let right = self.check_expr(children.get(1).copied());
+                if !Self::same_type(&left, &right) || !Self::is_numeric(&left)
+                {
+                    self.error(7, line, "Type mismatched for operands.");
+                }
+                match text.as_str()
+                {
+                    "&&" | "||" | "<" | "<=" | ">" | ">=" | "==" | "!=" => "int".to_string(),
+                    _ => left,
+                }
+            }
+            NodeKind::Unary =>
+            {
+                let operand = self.check_expr(children.first().copied());
+                if !Self::is_numeric(&operand)
+                {
+                    self.error(7, line, "Type mismatched for operands.");
+                }
+                if text == "!" { "int".to_string() } else { operand }
+            }
+            NodeKind::Call =>
+            {
+                let function = match self.functions.get(&text).cloned()
+                {
+                    Some(info) => info,
+                    None =>
+                    {
+                        if self.find_variable(&text)
+                        {
+                            let message = format!("\"{}\" is not a function.", text);
+                            self.error(11, line, &message);
+                        }
+                        else
+                        {
+                            let message = format!("Undefined function \"{}\".", text);
+                            self.error(2, line, &message);
+                        }
+                        return "<error>".to_string();
+                    }
+                };
+                let args = self.get(children.first().copied()).children.clone();
+                let mut actual = Vec::new();
+                for arg in args
+                {
+                    actual.push(self.check_expr(Some(arg)));
+                }
+                if actual.len() != function.params.len()
+                {
+                    let message = format!("Function \"{}\" is not applicable for arguments.", text);
+                    self.error(9, line, &message);
+                }
+                else
+                {
+                    let mismatch = actual.iter().zip(function.params.iter())
+                        .any(|(a, b)| !Self::same_type(a, b));
+                    if mismatch
+                    {
+                        let message = format!("Function \"{}\" is not applicable for arguments.", text);
+                        self.error(9, line, &message);
+                    }
+                }
+                function.result
+            }
+            NodeKind::Index if children.len() == 2 =>
+            {
+                let base = self.check_expr(children.first().copied());
+                let index = self.check_expr(children.get(1).copied());
+                if !Self::is_array(&base)
+                {
+                    self.error(10, line, "Indexing a non-array value.");
+                }
+                if index != "int" && index != "<error>"
+                {
+                    self.error(12, line, "Array index is not an integer.");
+                }
+                Self::array_element(&base)
+            }
+            NodeKind::Member =>
+            {
+                let base = self.check_expr(children.first().copied());
+                match base.strip_prefix("struct ")
+                {
+                    None =>
+                    {
+                        self.error(13, line, "Illegal use of '.'.");
+                        "<error>".to_string()
+                    }
+                    Some(struct_name) =>
+                    {
+                        let field = self.structs.get(struct_name).and_then(|fields| fields.get(&text)).cloned();
+                        match field
+                        {
+                            Some(kind) => kind,
+                            None =>
+                            {
+                                let message = format!("Non-existent field \"{}\".", text);
+                                self.error(14, line, &message);
+                                "<error>".to_string()
+                            }
+                        }
+                    }
+                }
+            }
+            _ => "<error>".to_string(),
+        }
+    }
+
+    /// 检查语句列表或单条语句。
+    fn check_stmt(&mut self, id: Option<usize>)
+    {
+        let (kind, text, line, children) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.line, node.children.clone())
+        };
+        match kind
+        {
+            NodeKind::Block => self.check_block(id, true),
+            NodeKind::ExprStmt =>
+            {
+                if let Some(&child) = children.first()
+                {
+                    let _ = self.check_expr(Some(child));
+                }
+            }
+            NodeKind::Return =>
+            {
+                let actual = self.check_expr(children.first().copied());
+                let expected = self.return_type.clone();
+                if !Self::same_type(&actual, &expected)
+                {
+                    self.error(8, line, "Type mismatched for return.");
+                }
+            }
+            NodeKind::If | NodeKind::While =>
+            {
+                let cond = self.check_expr(children.first().copied());
+                if cond != "int" && cond != "<error>"
+                {
+                    self.error(7, line, "Condition must have type int.");
+                }
+                if let Some(&then_stmt) = children.get(1)
+                {
+                    self.check_stmt(Some(then_stmt));
+                }
+                if let Some(&else_stmt) = children.get(2)
+                {
+                    self.check_stmt(Some(else_stmt));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 检查语句块；`new_scope` 为真时压入并弹出一层新作用域。
+    fn check_block(&mut self, id: Option<usize>, new_scope: bool)
+    {
+        if new_scope
+        {
+            self.push_scope();
+        }
+        let children = self.get(id).children.clone();
+        if let Some(&defs) = children.first()
+        {
+            let def_ids = self.get(Some(defs)).children.clone();
+            for def in def_ids
+            {
+                let def_children = self.get(Some(def)).children.clone();
+                if def_children.len() != 2
+                {
+                    continue;
+                }
+                let base = self.type_of_spec(def_children.first().copied());
+                let decl_ids = self.get(def_children.get(1).copied()).children.clone();
+                for decl in decl_ids
+                {
+                    self.check_decl(Some(decl), &base);
+                }
+            }
+        }
+        if let Some(&stmts) = children.get(1)
+        {
+            let stmt_ids = self.get(Some(stmts)).children.clone();
+            for stmt in stmt_ids
+            {
+                self.check_stmt(Some(stmt));
+            }
+        }
+        if new_scope
+        {
+            self.pop_scope();
+        }
+    }
+
+    /// 登记结构体名字；匿名结构体分配 `$anonymousN` 名字。
+    fn register_struct(&mut self, id: Option<usize>)
+    {
+        let index = match id
+        {
+            Some(value) => value,
+            None => return,
+        };
+        let current = match self.nodes.get(index)
+        {
+            Some(node) if node.kind == NodeKind::StructDef => (node.text.clone(), node.line),
+            _ => return,
+        };
+        let name = if current.0.is_empty()
+        {
+            self.anonymous_struct = self.anonymous_struct.saturating_add(1);
+            format!("$anonymous{}", self.anonymous_struct)
+        }
+        else
+        {
+            current.0
+        };
+        if let Some(node) = self.nodes.get_mut(index)
+        {
+            node.text = name.clone();
+        }
+        if self.struct_names.contains(&name)
+        {
+            let message = format!("Duplicated name \"{}\".", name);
+            self.error(16, current.1, &message);
+            return;
+        }
+        self.struct_names.insert(name.clone());
+        self.structs.insert(name, BTreeMap::new());
+    }
+
+    /// 填充已登记结构体的字段表。
+    fn fill_struct(&mut self, id: Option<usize>)
+    {
+        let node = self.get(id);
+        if node.kind != NodeKind::StructDef || node.text.is_empty()
+        {
+            return;
+        }
+        let name = node.text.clone();
+        let defs = node.children.first().copied();
+        let def_ids = self.get(defs).children.clone();
+        let mut fields: Vec<(String, String, i32)> = Vec::new();
+        for def in def_ids
+        {
+            let def_children = self.get(Some(def)).children.clone();
+            if def_children.len() != 2
+            {
+                continue;
+            }
+            let base = self.type_of_spec(def_children.first().copied());
+            let decl_ids = self.get(def_children.get(1).copied()).children.clone();
+            for decl in decl_ids
+            {
+                let line = self.get(Some(decl)).line;
+                fields.push((self.decl_name(Some(decl)), self.decl_type(Some(decl), &base), line));
+            }
+        }
+        let mut duplicate_fields: Vec<(String, i32)> = Vec::new();
+        if let Some(table) = self.structs.get_mut(&name)
+        {
+            for (field_name, field_type, line) in fields
+            {
+                if table.contains_key(&field_name)
+                {
+                    duplicate_fields.push((field_name, line));
+                }
+                else
+                {
+                    table.insert(field_name, field_type);
+                }
+            }
+        }
+        for (field_name, line) in duplicate_fields
+        {
+            let message = format!("Redefined field \"{}\".", field_name);
+            self.error(15, line, &message);
+        }
+    }
+
+    /// 登记函数签名，包括返回值类型与全部形参类型。
+    fn register_function(&mut self, id: Option<usize>)
+    {
+        let (kind, name, line, children) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.line, node.children.clone())
+        };
+        if kind != NodeKind::Function
+        {
+            return;
+        }
+        if self.functions.contains_key(&name)
+        {
+            let message = format!("Redefined function \"{}\".", name);
+            self.error(4, line, &message);
+            return;
+        }
+        let result = self.type_of_spec(children.first().copied());
+        let param_ids = self.get(children.get(1).copied()).children.clone();
+        let mut info = CminusFunction { result, params: Vec::new(), param_names: Vec::new() };
+        for param in param_ids
+        {
+            let param_children = self.get(Some(param)).children.clone();
+            let base = self.type_of_spec(param_children.first().copied());
+            let decl = param_children.get(1).copied();
+            info.params.push(self.decl_type(decl, &base));
+            info.param_names.push(self.decl_name(decl));
+        }
+        self.functions.insert(name, info);
+    }
+
+    /// 分配下一个临时变量名。
+    fn new_temp(&mut self) -> String
+    {
+        self.temp = self.temp.saturating_add(1);
+        format!("t{}", self.temp)
+    }
+
+    /// 分配下一个标签名。
+    fn new_label(&mut self, prefix: &str) -> String
+    {
+        self.label = self.label.saturating_add(1);
+        format!("{}{}", prefix, self.label)
+    }
+
+    /// 发出一条四元式。
+    fn emit(&mut self, op: &str, a: &str, b: &str, result: &str)
+    {
+        self.quads.push(format!("({}, {}, {}, {})", op, a, b, result));
+    }
+
+    /// 为表达式生成四元式，返回承载其值的操作数文本。
+    fn emit_expr(&mut self, id: Option<usize>) -> String
+    {
+        let (kind, text, children) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.children.clone())
+        };
+        match kind
+        {
+            NodeKind::Var | NodeKind::IntLiteral | NodeKind::FloatLiteral => text,
+            NodeKind::Assign if children.len() == 2 =>
+            {
+                let value = self.emit_expr(children.get(1).copied());
+                let target = self.emit_expr(children.first().copied());
+                self.emit(":=", &value, "_", &target);
+                target
+            }
+            NodeKind::Binary if children.len() == 2 =>
+            {
+                let left = self.emit_expr(children.first().copied());
+                let right = self.emit_expr(children.get(1).copied());
+                let temp = self.new_temp();
+                self.emit(&format!("{}:i32", text), &left, &right, &temp);
+                temp
+            }
+            NodeKind::Unary =>
+            {
+                let value = self.emit_expr(children.first().copied());
+                let temp = self.new_temp();
+                let op = if text == "!" { "!" } else { "neg" };
+                self.emit(op, &value, "_", &temp);
+                temp
+            }
+            NodeKind::Call =>
+            {
+                let args = self.get(children.first().copied()).children.clone();
+                if text == "write"
+                {
+                    let value = match args.first()
+                    {
+                        Some(&arg) => self.emit_expr(Some(arg)),
+                        None => "0".to_string(),
+                    };
+                    self.emit("write:i32", &value, "_", "_");
+                    return value;
+                }
+                let temp = self.new_temp();
+                if text == "read"
+                {
+                    self.emit("read", "_", "_", &temp);
+                    return temp;
+                }
+                let param_names = self.functions.get(&text).map(|info| info.param_names.clone()).unwrap_or_default();
+                for (index, &arg) in args.iter().enumerate()
+                {
+                    let value = self.emit_expr(Some(arg));
+                    let name = param_names.get(index).map(String::as_str).unwrap_or("_");
+                    self.emit("param", &value, "_", name);
+                }
+                self.emit("call", &text, "_", &temp);
+                temp
+            }
+            NodeKind::Index if children.len() == 2 =>
+            {
+                let base = self.emit_expr(children.first().copied());
+                let index = self.emit_expr(children.get(1).copied());
+                format!("{}[{}]", base, index)
+            }
+            NodeKind::Member =>
+            {
+                let base = self.emit_expr(children.first().copied());
+                format!("{}.{}", base, text)
+            }
+            _ => "0".to_string(),
+        }
+    }
+
+    /// 为语句块生成四元式：局部声明、初始化与语句序列。
+    fn emit_block(&mut self, id: Option<usize>)
+    {
+        let children = self.get(id).children.clone();
+        if let Some(&defs) = children.first()
+        {
+            let def_ids = self.get(Some(defs)).children.clone();
+            for def in def_ids
+            {
+                let def_children = self.get(Some(def)).children.clone();
+                let decls = match def_children.get(1)
+                {
+                    Some(&node) => node,
+                    None => continue,
+                };
+                let decl_ids = self.get(Some(decls)).children.clone();
+                for decl in decl_ids
+                {
+                    let (decl_kind, decl_children) = {
+                        let node = self.get(Some(decl));
+                        (node.kind, node.children.clone())
+                    };
+                    let name = self.decl_name(Some(decl));
+                    self.emit("decl", "i32", "local", &name);
+                    if decl_kind == NodeKind::Init
+                    {
+                        if let Some(&expr) = decl_children.get(1)
+                        {
+                            let value = self.emit_expr(Some(expr));
+                            let target = self.decl_name(decl_children.first().copied());
+                            self.emit(":=", &value, "_", &target);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(&stmts) = children.get(1)
+        {
+            let stmt_ids = self.get(Some(stmts)).children.clone();
+            for stmt in stmt_ids
+            {
+                self.emit_stmt(Some(stmt));
+            }
+        }
+    }
+
+    /// 为单条语句生成四元式。
+    fn emit_stmt(&mut self, id: Option<usize>)
+    {
+        let (kind, text, children) = {
+            let node = self.get(id);
+            (node.kind, node.text.clone(), node.children.clone())
+        };
+        match kind
+        {
+            NodeKind::Block => self.emit_block(id),
+            NodeKind::ExprStmt =>
+            {
+                if let Some(&expr) = children.first()
+                {
+                    let _ = self.emit_expr(Some(expr));
+                }
+            }
+            NodeKind::Return =>
+            {
+                let value = self.emit_expr(children.first().copied());
+                self.emit("ret:i32", &value, "_", "_");
+            }
+            NodeKind::If =>
+            {
+                let otherwise = self.new_label("else");
+                let done = self.new_label("endif");
+                let cond = self.emit_expr(children.first().copied());
+                self.emit("jz", &cond, "_", &otherwise);
+                if let Some(&then_stmt) = children.get(1)
+                {
+                    self.emit_stmt(Some(then_stmt));
+                }
+                self.emit("j", "_", "_", &done);
+                self.emit("label", "_", "_", &otherwise);
+                if let Some(&else_stmt) = children.get(2)
+                {
+                    self.emit_stmt(Some(else_stmt));
+                }
+                self.emit("label", "_", "_", &done);
+            }
+            NodeKind::While =>
+            {
+                let begin = self.new_label("while");
+                let done = self.new_label("endwhile");
+                self.emit("label", "_", "_", &begin);
+                let cond = self.emit_expr(children.first().copied());
+                self.emit("jz", &cond, "_", &done);
+                if let Some(&body) = children.get(1)
+                {
+                    self.emit_stmt(Some(body));
+                }
+                self.emit("j", "_", "_", &begin);
+                self.emit("label", "_", "_", &done);
+            }
+            _ => {}
+        }
+    }
+
+    /// 把一个 AST 节点按缩进格式追加到输出字符串中。
+    fn append_ast(&self, out: &mut String, id: Option<usize>, depth: usize)
+    {
+        let node = self.get(id);
+        for _ in 0..depth.saturating_mul(2)
+        {
+            out.push(' ');
+        }
+        out.push_str(node.kind.name());
+        if !node.text.is_empty()
+        {
+            out.push_str(": ");
+            out.push_str(&node.text);
+        }
+        out.push_str(&format!(" (line {})\n", node.line));
+        for &child in &node.children
+        {
+            self.append_ast(out, Some(child), depth.saturating_add(1));
+        }
+    }
+}
+
+%endcode
+
+%main
+use std::path::PathBuf;
+
+/// 命令行入口：解析严格 C-- 源文件，输出 AST 与四元式，或执行样例校验。
+fn main()
+{
+    match run()
+    {
+        Ok(code) => std::process::exit(code),
+        Err(message) =>
+        {
+            eprintln!("{}", message);
+            std::process::exit(2);
+        }
+    }
+}
+
+/// 执行主流程：解析命令行参数、调用生成器解析并输出文件。
+fn run() -> Result<i32, String>
+{
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("check")
+    {
+        return run_check(args.get(2..).unwrap_or(&[]));
+    }
+    let program = args.first().map(String::as_str).unwrap_or("cminus");
+    let mut input_path: Option<String> = None;
+    let mut out_prefix = "cminus_out".to_string();
+    let mut dump_ast = true;
+    let mut emit_ir = true;
+    let mut iter = args.iter().skip(1);
+    while let Some(arg) = iter.next()
+    {
+        match arg.as_str()
+        {
+            "--out" =>
+            {
+                out_prefix = iter.next().ok_or_else(|| "缺少 --out 参数值".to_string())?.clone();
+            }
+            "--no-ast" => dump_ast = false,
+            "--no-ir" => emit_ir = false,
+            other if other.starts_with('-') => return Err(format!("unknown option: {}", other)),
+            other => input_path = Some(other.to_string()),
+        }
+    }
+    let input_path = match input_path
+    {
+        Some(path) => path,
+        None => return Err(format!("usage: {} [--out prefix] [--no-ast] [--no-ir] file.cmm", program)),
+    };
+    let text = match std::fs::read_to_string(&input_path)
+    {
+        Ok(content) => content,
+        Err(_) => return Err(format!("cannot open file: {}", input_path)),
+    };
+    let mut engine = Parser::new();
+    let tree = match engine.parse_tree(&text)
+    {
+        Ok(tree) => tree,
+        Err(failure) =>
+        {
+            match failure.first()
+            {
+                Some(error) => eprintln!(
+                    "Error type B at Line {} Column {}: {}",
+                    error.line, error.column, error.message
+                ),
+                None => eprintln!("Error type B at Line 0 Column 0: {}", status_name(failure.status)),
+            }
+            return Ok(1);
+        }
+    };
+    let mut compiler = CminusCompiler::new();
+    compiler.compile(&tree);
+    compiler.analyze();
+    if !compiler.errors().is_empty()
+    {
+        for message in compiler.errors()
+        {
+            eprintln!("{}", message);
+        }
+        return Ok(1);
+    }
+    if dump_ast
+    {
+        std::fs::write(format!("{}.ast", out_prefix), compiler.dump_ast())
+            .map_err(|error| format!("无法写入 {}.ast：{}", out_prefix, error))?;
+    }
+    if emit_ir
+    {
+        compiler.generate_ir();
+        std::fs::write(format!("{}.quad", out_prefix), compiler.quad_text())
+            .map_err(|error| format!("无法写入 {}.quad：{}", out_prefix, error))?;
+    }
+    Ok(0)
+}
+
+/// 执行 4 个合法样例与 4 个拒绝样例的边界校验，并检查 `.ast` / `.quad` 是否生成。
+fn run_check(args: &[String]) -> Result<i32, String>
+{
+    let mut samples = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../project/lab_report_nju/source/frontend/samples");
+    let mut out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("cminus-checks");
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next()
+    {
+        match arg.as_str()
+        {
+            "--samples" =>
+            {
+                samples = PathBuf::from(iter.next().ok_or_else(|| "缺少 --samples 参数值".to_string())?);
+            }
+            "--out-dir" =>
+            {
+                out_dir = PathBuf::from(iter.next().ok_or_else(|| "缺少 --out-dir 参数值".to_string())?);
+            }
+            other => return Err(format!("check: 不认识的选项 {}", other)),
+        }
+    }
+    std::fs::create_dir_all(&out_dir)
+        .map_err(|error| format!("无法创建输出目录 {}：{}", out_dir.display(), error))?;
+    let exe = std::env::current_exe().map_err(|error| format!("无法确定当前可执行文件：{}", error))?;
+
+    let valid = ["valid_loop.cmm", "valid_complete.cmm", "valid_optimize.cmm", "valid_array_parameter.cmm"];
+    for name in valid
+    {
+        let source = samples.join(name);
+        let stem = name.trim_end_matches(".cmm");
+        let prefix = out_dir.join(stem);
+        let output = std::process::Command::new(&exe)
+            .arg(&source)
+            .arg("--out")
+            .arg(&prefix)
+            .output()
+            .map_err(|error| format!("无法运行 {}：{}", exe.display(), error))?;
+        if !output.status.success()
+        {
+            return Err(format!("{} 本应被接受，却报错：{}", name, String::from_utf8_lossy(&output.stderr)));
+        }
+        if !out_dir.join(format!("{}.ast", stem)).is_file()
+        {
+            return Err(format!("{}.ast 输出缺失", stem));
+        }
+        if !out_dir.join(format!("{}.quad", stem)).is_file()
+        {
+            return Err(format!("{}.quad 输出缺失", stem));
+        }
+    }
+
+    let invalid: [(&str, &[&str]); 4] = [
+        ("semantic_errors.cmm", &["Error type 1", "Error type 5"]),
+        ("not_a_function.cmm", &["Error type 11"]),
+        ("reject_for.cmm", &["Error type B"]),
+        ("reject_pointer.cmm", &["Error type B"]),
+    ];
+    for (name, patterns) in invalid
+    {
+        let source = samples.join(name);
+        let prefix = out_dir.join("rejected");
+        let output = std::process::Command::new(&exe)
+            .arg(&source)
+            .arg("--out")
+            .arg(&prefix)
+            .output()
+            .map_err(|error| format!("无法运行 {}：{}", exe.display(), error))?;
+        if output.status.success()
+        {
+            return Err(format!("{} 本应被拒绝，却成功返回", name));
+        }
+        let combined = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        if !patterns.iter().any(|pattern| combined.contains(pattern))
+        {
+            return Err(format!("{} 未报告期望的错误类型：{}", name, combined.trim()));
+        }
+    }
+    println!("C-- frontend checks passed: 4 accepted, 4 rejected as expected.");
+    Ok(0)
+}

@@ -1,0 +1,1 @@
+错误：展望符长度（%lookahead / --lookahead）只对 lrk / lalrk / slrk / llk 有意义，当前模式是 SLR(1)：要按 k 元组建表请用 --mode lrk / lalrk / slrk / llk

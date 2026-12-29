@@ -1,0 +1,786 @@
+/* ============================================================
+ * project/mini-basic/mini_basic.gram —— Mini-BASIC → 栈式字节码（Rust）
+ *
+ * 这是仓库里第二份「完整工程」（第一份是 project/pl0-ir/：PL/0 → 三元式 /
+ * 四元式）。它更小，但把「生成器 + 用户语义处理」的另一种典型分工走通了：
+ * 解析先产出具体语法树，随后由 %code 里的编译器按归约顺序发出字节码，
+ * 最后由一个栈式虚拟机执行，所以样例能真的跑出结果（不是只打印语法树）。
+ *
+ * 想演示的四件事：
+ *   1. 用 %left / %right + %prec 在**生成期**消解表达式二义：expr 的规则写成
+ *      二义形式，优先级全交给生成器，运行时一句判断都没有；
+ *   2. if / while 的跳转**回填**：编译器里三个补丁栈（JZ 待回填、if 的
+ *      JMP 待回填、while 的循环起点）就够，不需要另建 AST；
+ *   3. lvalue / rvalue 分开：name 只登记名字，expr 里的 name 才发 LOAD，
+ *      于是 `let x = 1;` 与 `print x;` 共用一条 name 规则；
+ *   4. 注释由 %trivia 在**词法器**里跳过（' 与 REM 两种 BASIC 注释），
+ *      语法层与运行时都不用管它。
+ *
+ * Rust 产物的语义值必须满足 Copy + Default + Debug，名字池、字节码表和补丁
+ * 栈都放不进语义值，因此文法用 %tree 生成 CST，复杂状态与语义处理统一
+ * 放在 %code / %main 的自由 Rust 代码里完成。
+ *
+ * 语言范围（刻意保持小）：
+ *   语句：let x = 表达式;  /  x = 表达式;  /  print 表达式;  /
+ *         if 条件 then 语句表 [else 语句表] end;  /
+ *         while 条件 do 语句表 end;
+ *   表达式：+ - * / %、一元负号、括号、比较（== != < <= > >=，结果是 1 / 0）
+ *   变量：赋值即声明（没赋过值就是 0），名字区分大小写
+ *   注释：' 到行尾、REM 到行尾（两种都由 %trivia 跳过）
+ * 不支持：字符串、数组、函数、goto、行号、嵌套注释。
+ * ============================================================ */
+
+%mode lalr
+%tree
+%value_type f64
+
+/* ---- 词法：标识符用 %identifier，关键字与运算符是固定字面量 ---- */
+%identifier "[A-Za-z_][A-Za-z0-9_]*"
+
+/* ---- 注释：交给生成出来的词法器跳过（%trivia = 匹配即丢）----
+ *   ' ...    到行尾
+ *   REM ...  到行尾；REM 后面必须是行尾 / 空白 / 非标识符字符，
+ *            这样 `remark` / `REMARK` 这类名字还能当变量用
+ * 两条都是「行尾注释」，不需要跨行配对，正好是 DFA 最擅长的形状。 */
+%trivia "'[^\n]*"
+%trivia "REM[^A-Za-z0-9_][^\n]*"
+
+%define LET   "let"
+%define PRINT "print"
+%define IF    "if"
+%define THEN  "then"
+%define ELSE  "else"
+%define END   "end"
+%define WHILE "while"
+%define DO    "do"
+
+%define MOD   "%"
+%define PLUS  "+"
+%define MINUS "-"
+%define STAR  "*"
+%define SLASH "/"
+
+%define LPAREN "("
+%define RPAREN ")"
+%define ASSIGN "="
+%define EQ     "=="
+%define NE     "!="
+%define LE     "<="
+%define GE     ">="
+%define LT     "<"
+%define GT     ">"
+%define SEMI   ";"
+
+/* 优先级与结合性：expr 的二义在生成期就消解掉，运行时不再判断。
+ * 比较最低、加减次之、乘除取模最高；一元负号用 %prec 抬到最高。 */
+%left  EQ NE LT LE GT GE
+%left  PLUS MINUS
+%left  STAR SLASH MOD
+%right UMINUS
+
+%start program
+
+/* ---- 程序与语句 ----
+ * %tree 文法不写语义动作：遍历 CST 时按归约顺序发字节码。 */
+program := stmt_list ;
+
+stmt_list := %empty
+           | stmt_list stmt ;
+
+stmt := let_stmt
+      | print_stmt
+      | if_stmt
+      | while_stmt ;
+
+/* lvalue：只登记名字（发不发 LOAD 由用它的地方决定）。
+ * 标识符的内建 Token 名是 VARIABLE（%identifier 声明的是它的模式）。 */
+name := VARIABLE ;
+
+let_stmt := LET name ASSIGN expr SEMI
+          | name ASSIGN expr SEMI ;
+
+print_stmt := PRINT expr SEMI ;
+
+/* if 分三步处理：算完条件先发 JZ（待回填），语句表结束再回填 JZ、发 JMP */
+if_head := IF expr ;
+
+if_then := if_head THEN stmt_list ;
+
+if_stmt := if_then END SEMI
+         | if_then ELSE stmt_list END SEMI ;
+
+/* while 同理，但循环起点必须在**条件代码之前**记下来——否则回跳会跳回 JZ，
+ * 第二次判断时栈上已经没有条件值了。所以用 while_mark 这个中间非终结符
+ * 当「mid-rule action」：先记起点，再编译条件，最后发 JZ。 */
+while_mark := WHILE ;
+
+while_head := while_mark expr ;
+
+while_stmt := while_head DO stmt_list END SEMI ;
+
+/* ---- 表达式：二义写法 + 优先级声明 ---- */
+expr := expr PLUS expr
+      | expr MINUS expr
+      | expr STAR expr
+      | expr SLASH expr
+      | expr MOD expr
+      | expr EQ expr
+      | expr NE expr
+      | expr LT expr
+      | expr LE expr
+      | expr GT expr
+      | expr GE expr
+      | MINUS expr %prec UMINUS
+      | LPAREN expr RPAREN
+      | NUMBER
+      | name ;
+
+%code
+use std::collections::HashMap;
+
+/* ---- 栈式虚拟机的算子码与指令 ---- */
+
+/// 栈式虚拟机的算子码（编译器发它，虚拟机执行它）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BasicOp {
+    /// 压常量。
+    Push,
+    /// 压变量。
+    Load,
+    /// 弹栈顶存进变量。
+    Store,
+    /// 二元：弹右、弹左、压结果。
+    Add,
+    /// 减法。
+    Sub,
+    /// 乘法。
+    Mul,
+    /// 除法。
+    Div,
+    /// 取模。
+    Mod,
+    /// 一元：弹一个、压相反数。
+    Neg,
+    /// 比较：结果 1 / 0。
+    Eq,
+    /// 不等。
+    Ne,
+    /// 小于。
+    Lt,
+    /// 小于等于。
+    Le,
+    /// 大于。
+    Gt,
+    /// 大于等于。
+    Ge,
+    /// 无条件跳。
+    Jmp,
+    /// 栈顶为 0 时跳。
+    Jz,
+    /// 弹栈顶打印（按 `%g` 格式）。
+    Print,
+    /// 停机。
+    Halt,
+}
+
+impl BasicOp {
+    /// 反汇编时显示的操作名。
+    pub fn name(self) -> &'static str {
+        match self {
+            BasicOp::Push => "PUSH",
+            BasicOp::Load => "LOAD",
+            BasicOp::Store => "STORE",
+            BasicOp::Add => "ADD",
+            BasicOp::Sub => "SUB",
+            BasicOp::Mul => "MUL",
+            BasicOp::Div => "DIV",
+            BasicOp::Mod => "MOD",
+            BasicOp::Neg => "NEG",
+            BasicOp::Eq => "EQ",
+            BasicOp::Ne => "NE",
+            BasicOp::Lt => "LT",
+            BasicOp::Le => "LE",
+            BasicOp::Gt => "GT",
+            BasicOp::Ge => "GE",
+            BasicOp::Jmp => "JMP",
+            BasicOp::Jz => "JZ",
+            BasicOp::Print => "PRINT",
+            BasicOp::Halt => "HALT",
+        }
+    }
+}
+
+/// 一条指令：算子 + 参数（常量值 / 变量下标 / 跳转目标）+ 源文法行号。
+#[derive(Clone, Copy, Debug)]
+pub struct BasicInstr {
+    /// 算子。
+    pub op: BasicOp,
+    /// 参数。
+    pub arg: f64,
+    /// 源文法行号（复现 `$line` 的 lookahead 行语义）。
+    pub line: i32,
+}
+
+/// 按 C 语言 `printf("%g", value)` 的默认精度（6 位有效数字）格式化浮点数。
+///
+/// 与 Rust 默认的 `{}` 不同：`%g` 在指数小于 -4 或大于等于 6 时切到科学计数法，
+/// 并去掉有效数字末尾多余的 0。
+pub fn format_g(value: f64) -> String {
+    if value.is_nan() {
+        return "nan".to_string();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-inf".to_string()
+        } else {
+            "inf".to_string()
+        };
+    }
+    if value == 0.0 {
+        return if value.is_sign_negative() {
+            "-0".to_string()
+        } else {
+            "0".to_string()
+        };
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    let sci = format!("{:.5e}", value.abs());
+    let parts = match sci.split_once('e') {
+        Some(pair) => pair,
+        None => (sci.as_str(), "0"),
+    };
+    let exp: i32 = parts.1.parse().unwrap_or(0);
+    /* 科学计数法的 6 位有效数字（小数点在首位之后），定点输出时先按
+     * 指数摆放小数点、再去掉小数末尾多余的 0，最后才不会把 14 变成 1.4。 */
+    let digits: String = parts
+        .0
+        .chars()
+        .filter(|ch| ch.is_ascii_digit())
+        .collect();
+
+    if (-4..6).contains(&exp) {
+        let point = exp + 1;
+        let mut out = String::new();
+        if point <= 0 {
+            out.push_str("0.");
+            for _ in 0..(-point) {
+                out.push('0');
+            }
+            out.push_str(&digits);
+        } else if (point as usize) >= digits.len() {
+            out.push_str(&digits);
+            for _ in 0..((point as usize) - digits.len()) {
+                out.push('0');
+            }
+        } else {
+            let split = point as usize;
+            out.push_str(&digits[..split]);
+            out.push('.');
+            out.push_str(&digits[split..]);
+        }
+        if out.contains('.') {
+            while out.ends_with('0') {
+                out.pop();
+            }
+            if out.ends_with('.') {
+                out.pop();
+            }
+        }
+        format!("{}{}", sign, out)
+    } else {
+        let trimmed = digits.trim_end_matches('0');
+        let digits = if trimmed.is_empty() { "0" } else { trimmed };
+        let mut out = String::new();
+        out.push_str(&digits[..1]);
+        if digits.len() > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        out.push_str(if exp < 0 { "-" } else { "+" });
+        out.push_str(&format!("{:02}", exp.abs()));
+        format!("{}{}", sign, out)
+    }
+}
+
+/// 字节码编译器：遍历 CST 发指令、回填跳转，并提供反汇编与虚拟机。
+pub struct BasicCompiler {
+    /// 字节码表。
+    pub code: Vec<BasicInstr>,
+    /// 名字池（LOAD / STORE 的参数就是它的下标）。
+    pub names: Vec<String>,
+    /// 待回填的 JZ（if / while 共用）。
+    false_jumps: Vec<usize>,
+    /// if 的 JMP：跳到最后。
+    end_jumps: Vec<usize>,
+    /// while 的循环起点。
+    loop_starts: Vec<usize>,
+    /// 按源顺序排列的叶子行号，末尾追加 EOF 行号（用于求 `$line`）。
+    leaf_lines: Vec<i32>,
+    /// 节点指针 -> 词素区间 `[start, end)`。
+    spans: HashMap<usize, (usize, usize)>,
+}
+
+impl BasicCompiler {
+    /// 建一个编译器，预扫描叶子位置并按词法顺序登记所有变量名。
+    pub fn new(root: &Tree, text: &str) -> BasicCompiler {
+        let mut leaves: Vec<(&Tree, i32)> = Vec::new();
+        let mut spans: HashMap<usize, (usize, usize)> = HashMap::new();
+        Self::index_tree(root, &mut leaves, &mut spans);
+        let mut leaf_lines: Vec<i32> = leaves.iter().map(|entry| entry.1).collect();
+        let eof_line = text.bytes().filter(|byte| *byte == b'\n').count() as i32 + 1;
+        leaf_lines.push(eof_line);
+
+        let mut names: Vec<String> = Vec::new();
+        for (leaf, _) in &leaves {
+            if leaf.name == "VARIABLE" && !names.contains(&leaf.text) {
+                names.push(leaf.text.clone());
+            }
+        }
+        BasicCompiler {
+            code: Vec::new(),
+            names,
+            false_jumps: Vec::new(),
+            end_jumps: Vec::new(),
+            loop_starts: Vec::new(),
+            leaf_lines,
+            spans,
+        }
+    }
+
+    /// 递归记录每个 CST 节点覆盖的词素区间；叶子按源顺序入表。
+    fn index_tree<'a>(
+        node: &'a Tree,
+        leaves: &mut Vec<(&'a Tree, i32)>,
+        spans: &mut HashMap<usize, (usize, usize)>,
+    ) -> (usize, usize) {
+        let key = node as *const Tree as usize;
+        if node.children.is_empty() {
+            let index = leaves.len();
+            let line = node.location().map_or(1, |loc| loc.line);
+            leaves.push((node, line));
+            spans.insert(key, (index, index + 1));
+            return (index, index + 1);
+        }
+        let mut start = leaves.len();
+        let mut end = start;
+        for child in &node.children {
+            let (child_start, child_end) = Self::index_tree(child, leaves, spans);
+            if child_end > child_start {
+                if end == start {
+                    start = child_start;
+                }
+                end = child_end;
+            }
+        }
+        spans.insert(key, (start, end));
+        (start, end)
+    }
+
+    /// 语义动作里的 `$line`：当前 lookahead 的行（该子树后一个词素，或 EOF 行）。
+    fn action_line(&self, node: &Tree) -> i32 {
+        let key = node as *const Tree as usize;
+        match self.spans.get(&key) {
+            Some(&(_, end)) => self.leaf_lines.get(end).copied().unwrap_or(1),
+            None => 1,
+        }
+    }
+
+    /// 登记名字并返回下标。
+    fn intern(&mut self, name: &str) -> usize {
+        if let Some(index) = self.names.iter().position(|item| item == name) {
+            return index;
+        }
+        self.names.push(name.to_string());
+        self.names.len() - 1
+    }
+
+    /// 从 `name` 子树取出变量名下标。
+    fn name_index(&mut self, node: &Tree) -> usize {
+        for child in &node.children {
+            if child.name == "VARIABLE" {
+                return self.intern(&child.text);
+            }
+        }
+        0
+    }
+
+    /// 发一条指令。
+    fn emit(&mut self, op: BasicOp, arg: f64, line: i32) {
+        self.code.push(BasicInstr { op, arg, line });
+    }
+
+    /// 发一条目标待回填的跳转，返回它的下标。
+    fn emit_pending_jump(&mut self, op: BasicOp, line: i32) -> usize {
+        let index = self.code.len();
+        self.emit(op, 0.0, line);
+        index
+    }
+
+    /// 把第 `index` 条指令的目标改成当前末尾。
+    fn patch_here(&mut self, index: usize) {
+        let target = self.code.len() as f64;
+        if let Some(instr) = self.code.get_mut(index) {
+            instr.arg = target;
+        }
+    }
+
+    /// 补上停机指令。
+    pub fn finish(&mut self) {
+        self.emit(BasicOp::Halt, 0.0, 0);
+    }
+
+    /// 遍历 CST，按 LR 归约顺序发出全部指令。
+    pub fn compile(&mut self, root: &Tree) {
+        for child in &root.children {
+            if child.name == "stmt_list" {
+                self.compile_stmt_list(child);
+            }
+        }
+    }
+
+    /// 编译语句表。
+    fn compile_stmt_list(&mut self, node: &Tree) {
+        for child in &node.children {
+            match child.name.as_str() {
+                "stmt_list" => self.compile_stmt_list(child),
+                "stmt" => self.compile_stmt(child),
+                _ => {}
+            }
+        }
+    }
+
+    /// 编译单条语句。
+    fn compile_stmt(&mut self, node: &Tree) {
+        let Some(first) = node.child(0) else {
+            return;
+        };
+        match first.name.as_str() {
+            "let_stmt" => self.compile_let_stmt(first),
+            "print_stmt" => self.compile_print_stmt(first),
+            "if_stmt" => self.compile_if_stmt(first),
+            "while_stmt" => self.compile_while_stmt(first),
+            _ => {}
+        }
+    }
+
+    /// 编译赋值语句：先算表达式，再存进变量。
+    fn compile_let_stmt(&mut self, node: &Tree) {
+        let mut name_node = None;
+        let mut expr_node = None;
+        for child in &node.children {
+            match child.name.as_str() {
+                "name" => name_node = Some(child),
+                "expr" => expr_node = Some(child),
+                _ => {}
+            }
+        }
+        let line = self.action_line(node);
+        if let Some(expr) = expr_node {
+            self.compile_expr(expr);
+        }
+        if let Some(name) = name_node {
+            let index = self.name_index(name);
+            self.emit(BasicOp::Store, index as f64, line);
+        }
+    }
+
+    /// 编译打印语句：先算表达式，再打印栈顶。
+    fn compile_print_stmt(&mut self, node: &Tree) {
+        let line = self.action_line(node);
+        if let Some(expr) = node.children.iter().find(|child| child.name == "expr") {
+            self.compile_expr(expr);
+        }
+        self.emit(BasicOp::Print, 0.0, line);
+    }
+
+    /// 编译 if 语句：条件为假跳到 else / end，then 分支末尾跳过 else。
+    fn compile_if_stmt(&mut self, node: &Tree) {
+        let Some(if_then) = node.child(0) else {
+            return;
+        };
+        let Some(if_head) = if_then.child(0) else {
+            return;
+        };
+        if let Some(cond) = if_head.child(1) {
+            self.compile_expr(cond);
+        }
+        let false_jump = self.emit_pending_jump(BasicOp::Jz, self.action_line(if_head));
+        if let Some(then_list) = if_then.child(2) {
+            self.compile_stmt_list(then_list);
+        }
+        let end_jump = self.emit_pending_jump(BasicOp::Jmp, self.action_line(if_then));
+        self.patch_here(false_jump);
+        self.end_jumps.push(end_jump);
+        /* 有 else 时先编译 else 分支，再回填跳过 else 的 JMP。 */
+        if node.children.len() > 2 && node.children[1].name == "ELSE" {
+            self.compile_stmt_list(&node.children[2]);
+        }
+        if let Some(jump) = self.end_jumps.pop() {
+            self.patch_here(jump);
+        }
+    }
+
+    /// 编译 while 语句：循环起点在条件代码之前，回跳跳回条件而非 JZ。
+    fn compile_while_stmt(&mut self, node: &Tree) {
+        let Some(while_head) = node.child(0) else {
+            return;
+        };
+        let loop_start = self.code.len();
+        self.loop_starts.push(loop_start);
+        if let Some(cond) = while_head.child(1) {
+            self.compile_expr(cond);
+        }
+        let false_jump = self.emit_pending_jump(BasicOp::Jz, self.action_line(while_head));
+        if let Some(body) = node.child(2) {
+            self.compile_stmt_list(body);
+        }
+        let line = self.action_line(node);
+        self.emit(BasicOp::Jmp, loop_start as f64, line);
+        self.loop_starts.pop();
+        self.patch_here(false_jump);
+    }
+
+    /// 编译表达式（后序发指令，与 LR 归约顺序一致）。
+    fn compile_expr(&mut self, node: &Tree) {
+        let line = self.action_line(node);
+        if let Some(first) = node.child(0) {
+            if first.name == "expr" {
+                self.compile_expr(first);
+                if let Some(third) = node.child(2) {
+                    self.compile_expr(third);
+                }
+                let op = match node.children[1].name.as_str() {
+                    "PLUS" => Some(BasicOp::Add),
+                    "MINUS" => Some(BasicOp::Sub),
+                    "STAR" => Some(BasicOp::Mul),
+                    "SLASH" => Some(BasicOp::Div),
+                    "MOD" => Some(BasicOp::Mod),
+                    "EQ" => Some(BasicOp::Eq),
+                    "NE" => Some(BasicOp::Ne),
+                    "LT" => Some(BasicOp::Lt),
+                    "LE" => Some(BasicOp::Le),
+                    "GT" => Some(BasicOp::Gt),
+                    "GE" => Some(BasicOp::Ge),
+                    _ => None,
+                };
+                if let Some(op) = op {
+                    self.emit(op, 0.0, line);
+                }
+                return;
+            }
+            if first.name == "MINUS" {
+                if let Some(operand) = node.child(1) {
+                    self.compile_expr(operand);
+                }
+                self.emit(BasicOp::Neg, 0.0, line);
+                return;
+            }
+            if first.name == "LPAREN" {
+                if let Some(inner) = node.child(1) {
+                    self.compile_expr(inner);
+                }
+                return;
+            }
+            if first.name == "NUMBER" {
+                let value = first.text.parse::<f64>().unwrap_or(0.0);
+                self.emit(BasicOp::Push, value, line);
+                return;
+            }
+            if first.name == "name" {
+                let index = self.name_index(first);
+                self.emit(BasicOp::Load, index as f64, line);
+            }
+        }
+    }
+
+    /// 反汇编到 stderr（`MINI_BASIC_DUMP=1` 时调用）。
+    pub fn dump(&self) {
+        for (index, instr) in self.code.iter().enumerate() {
+            eprintln!(
+                "{:>4}: {:<5} {}    (行 {})",
+                index,
+                instr.op.name(),
+                format_g(instr.arg),
+                instr.line
+            );
+        }
+    }
+
+    /// 弹栈顶；编译正确时不会空，真空了只报错不崩溃。
+    fn pop(stack: &mut Vec<f64>) -> f64 {
+        match stack.pop() {
+            Some(value) => value,
+            None => {
+                eprintln!("内部错误：虚拟机栈空了（字节码生成有 bug）");
+                0.0
+            }
+        }
+    }
+
+    /// 打印一条运行时错误并返回退出码 1。
+    fn runtime_error(line: i32, message: &str) -> i32 {
+        if line > 0 {
+            eprintln!("运行时错误：第 {} 行：{}", line, message);
+        } else {
+            eprintln!("运行时错误：{}", message);
+        }
+        1
+    }
+
+    /// 执行字节码，成功返回 0，运行时错误返回 1。
+    pub fn run(&self) -> i32 {
+        let mut stack: Vec<f64> = Vec::new();
+        let mut variables: Vec<f64> = vec![0.0; self.names.len()];
+        let mut pc: usize = 0;
+        while pc < self.code.len() {
+            let instr = self.code[pc];
+            let next = pc + 1;
+            match instr.op {
+                BasicOp::Push => {
+                    stack.push(instr.arg);
+                    pc = next;
+                }
+                BasicOp::Load => {
+                    let index = instr.arg as usize;
+                    if index >= variables.len() {
+                        return Self::runtime_error(instr.line, "变量下标越界");
+                    }
+                    stack.push(variables[index]);
+                    pc = next;
+                }
+                BasicOp::Store => {
+                    let index = instr.arg as usize;
+                    let value = Self::pop(&mut stack);
+                    if index >= variables.len() {
+                        return Self::runtime_error(instr.line, "变量下标越界");
+                    }
+                    variables[index] = value;
+                    pc = next;
+                }
+                BasicOp::Add
+                | BasicOp::Sub
+                | BasicOp::Mul
+                | BasicOp::Div
+                | BasicOp::Mod
+                | BasicOp::Eq
+                | BasicOp::Ne
+                | BasicOp::Lt
+                | BasicOp::Le
+                | BasicOp::Gt
+                | BasicOp::Ge => {
+                    let right = Self::pop(&mut stack);
+                    let left = Self::pop(&mut stack);
+                    if (instr.op == BasicOp::Div || instr.op == BasicOp::Mod) && right == 0.0 {
+                        return Self::runtime_error(instr.line, "除以零");
+                    }
+                    let value = match instr.op {
+                        BasicOp::Add => left + right,
+                        BasicOp::Sub => left - right,
+                        BasicOp::Mul => left * right,
+                        BasicOp::Div => left / right,
+                        BasicOp::Mod => left % right,
+                        BasicOp::Eq => if left == right { 1.0 } else { 0.0 },
+                        BasicOp::Ne => if left != right { 1.0 } else { 0.0 },
+                        BasicOp::Lt => if left < right { 1.0 } else { 0.0 },
+                        BasicOp::Le => if left <= right { 1.0 } else { 0.0 },
+                        BasicOp::Gt => if left > right { 1.0 } else { 0.0 },
+                        _ => if left >= right { 1.0 } else { 0.0 },
+                    };
+                    stack.push(value);
+                    pc = next;
+                }
+                BasicOp::Neg => {
+                    let value = Self::pop(&mut stack);
+                    stack.push(0.0 - value);
+                    pc = next;
+                }
+                BasicOp::Jmp => {
+                    let target = instr.arg as usize;
+                    if target >= self.code.len() {
+                        return Self::runtime_error(instr.line, "跳转目标越界");
+                    }
+                    pc = target;
+                }
+                BasicOp::Jz => {
+                    let value = Self::pop(&mut stack);
+                    if value == 0.0 {
+                        let target = instr.arg as usize;
+                        if target >= self.code.len() {
+                            return Self::runtime_error(instr.line, "跳转目标越界");
+                        }
+                        pc = target;
+                    } else {
+                        pc = next;
+                    }
+                }
+                BasicOp::Print => {
+                    println!("{}", format_g(Self::pop(&mut stack)));
+                    pc = next;
+                }
+                BasicOp::Halt => return 0,
+            }
+        }
+        0
+    }
+}
+%endcode
+
+%main
+/* ============================================================
+ * 入口：mini_basic [源文件] —— 不给文件就读标准输入。
+ * 三步：解析出 CST → 发字节码并补 HALT → 跑虚拟机。
+ * ============================================================ */
+
+/// 从标准输入读完全部内容。
+fn read_stdin() -> String {
+    use std::io::Read;
+    let mut text = String::new();
+    let _ = std::io::stdin().read_to_string(&mut text);
+    text
+}
+
+/// 命令行入口：读文件或 stdin → 解析 → 编译字节码 → 执行虚拟机。
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() > 2 {
+        eprintln!("用法: {} [Mini-BASIC 源文件]", args[0]);
+        std::process::exit(2);
+    }
+    let text = if args.len() == 2 {
+        match std::fs::read_to_string(&args[1]) {
+            Ok(content) => content,
+            Err(_) => {
+                eprintln!("打不开文件: {}", args[1]);
+                std::process::exit(2);
+            }
+        }
+    } else {
+        read_stdin()
+    };
+
+    let mut engine = Parser::new();
+    match engine.parse_tree(&text) {
+        Ok(tree) => {
+            let mut compiler = BasicCompiler::new(&tree, &text);
+            compiler.compile(&tree);
+            compiler.finish();
+            if std::env::var_os("MINI_BASIC_DUMP").is_some() {
+                compiler.dump();
+            }
+            std::process::exit(compiler.run());
+        }
+        Err(failure) => {
+            /* 错误消息本身已含「语法错误：期望 X / Y 之一，实际是 Z」，
+             * 这里只把结构化位置拼在最前面。 */
+            match failure.first() {
+                Some(error) => eprintln!(
+                    "第 {} 行第 {} 列：{}",
+                    error.line, error.column, error.message
+                ),
+                None => eprintln!("{}", status_name(failure.status)),
+            }
+            std::process::exit(1);
+        }
+    }
+}

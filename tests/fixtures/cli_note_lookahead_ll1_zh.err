@@ -1,0 +1,1 @@
+错误：%lookahead 只配 %mode lrk / lalrk / slrk / llk / ll0，当前是 %mode ll1：展望符长度要按 k 元组建表，只有这几种模式这么做

@@ -1,0 +1,25 @@
+[生成模式] LL(2)：消除直接左递归 + FIRST_2 / FOLLOW_2 + SELECT_2 预测分析表
+
+[最终产生式]
+P0: S -> A X
+P1: S -> A C
+P2: X -> B C
+P3: X -> B D
+
+[FIRST]
+FIRST(S) = { A }
+FIRST(X) = { B }
+
+[FIRST_2]
+FIRST_2(S) = { A B, A C }
+FIRST_2(X) = { B C, B D }
+
+[FOLLOW_2]
+FOLLOW_2(S) = { END END }
+FOLLOW_2(X) = { END END }
+
+[SELECT_2 预测分析表]
+M[S, A B] = P0（S -> A X）
+M[S, A C] = P1（S -> A C）
+M[X, B C] = P2（X -> B C）
+M[X, B D] = P3（X -> B D）

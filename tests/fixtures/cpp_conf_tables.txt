@@ -1,0 +1,19 @@
+[ACTION 表]
+状态  STRING  NUMBER  VARIABLE  PLUS  STAR  NUM  END
+0     .  .  .  .  .  s2  .
+1     .  .  .  s3  s4  .  acc
+2     .  .  .  r3  r3  .  r3
+3     .  .  .  .  .  s2  .
+4     .  .  .  .  .  s2  .
+5     .  .  .  r1  s4  .  r1
+6     .  .  .  r2  r2  .  r2
+
+[GOTO 表]
+状态  __lalr_start  e
+0     .  1
+1     .  .
+2     .  .
+3     .  5
+4     .  6
+5     .  .
+6     .  .

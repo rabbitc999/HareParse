@@ -1,0 +1,15 @@
+%% ==== 词法 DFA：WS ====
+flowchart LR
+    %% WS：#91; \t\n#93;+（3 个状态，陷阱状态 s1 已省略）
+    ENTRY(["开始"]) --> s0
+    s0(("s0"))
+    s2((("s2")))
+    s0 -->|"	-
+ 空格"| s2
+    s2 -->|"	-
+ 空格"| s2
+    classDef startState fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef dfaState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class s0 startState
+    class s2 acceptState

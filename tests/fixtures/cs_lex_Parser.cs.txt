@@ -1,0 +1,809 @@
+/* Parser.cs —— LEX(词法模式) 解析器（C# 产物）
+ *
+ * 由 HareParse 自动生成，请勿手工修改。
+ *
+ * 目标语言是 C#（只用标准库，没有第三方依赖）：
+ *   - 语义动作按 C# 表达式翻译：`$$` 写 `result.value`，`$1` 读
+ *     `values[0]`（LR 归约）/ `values[1]`（LL 展开），与 Python 一致；
+ *   - 语义值类型由 `%value_type` / `%union` 决定（`%union` 会生成一个带成员
+ *     字段的 `ParserValue` 类），两者都没写时是 `object`；
+ *   - `%code … %endcode` / `%code … %endcode` 的正文插在本文件 namespace 之后、
+ *     类之前（文件级；里面请写 C# 类）；
+ *   - `%class_body` … `%endbody` 的正文插在解析器类内部；`%epilogue` 贴到
+ *     本文件末尾；`%main` 替换 Program.cs 的演示体；
+ *   - 没有 `%destructor`（C# 的语义值由 GC 回收）；
+ *   - 类型名首字母大写（Parser / Token / Tree），公开方法统一为
+ *     runText / errors / lastError / result。
+ *
+ * 典型用法：
+ *
+ *     Parser engine = new Parser();
+ *     int status = engine.runText("1+2*3");
+ *     if (status == Parser.STATUS_OK) {
+ *         System.Console.WriteLine(engine.result());
+ *     } else {
+ *         System.Console.WriteLine(engine.lastError());
+ *     }
+ */
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+
+
+
+
+public class Parser
+{
+    // ============================================================
+    // 状态码 / 容量常量（数值与 C / C++17 / Python 产物一致）
+    // ============================================================
+
+    public const int STATUS_OK = 0;
+    public const int STATUS_ERR_LEXER = -22;
+    public const int STATUS_ERR_LEX_UNTERMINATED = -28;
+    public const int STATUS_ERR_LEX_CHAR = -29;
+
+    /** 一次词法分析最多记录多少条错误（`%max_errors`）。 */
+    public const int MAX_ERRORS = 8;
+
+    private const int TOKEN_INVALID = Token.TOKEN_INVALID;
+    private const int TOKEN_END = Token.TOKEN_END;
+    private const int TOKEN_STRING = Token.TOKEN_STRING;
+    private const int TOKEN_NUMBER = Token.TOKEN_NUMBER;
+    private const int TOKEN_VARIABLE = Token.TOKEN_VARIABLE;
+    /** `_lexNextRaw` 的内部哨兵：%commit 命中（吃掉原文后继续取 Token）。 */
+    private const int _LEX_COMMIT_CONSUMED = 1;
+
+    /** Token 个数（含 END）：与解析产物一致。 */
+    public const int TERMINAL_COUNT = 6;
+
+
+    // 固定字面量词法规则（按长度降序；第 4 张表说明该字面量以
+    // 空白 / \b 通配开头，跳空白时要先看它能不能命中）。
+    private static readonly string[] _LEX_RULES_TEXT = {
+        "123",
+    };
+    private static readonly int[] _LEX_RULES_TYPE = {
+        3,
+    };
+    private static readonly int[] _LEX_RULES_LENGTH = {
+        3,
+    };
+    private static readonly int[] _LEX_RULES_BLANK = {
+        0,
+    };
+    // 词法声明序（%commit 与 Token 同长度时比较「谁先声明」）。
+    private static readonly int[] _LEX_RULES_ORDER = {
+        0,
+    };
+    // 取 Token 前跳过的空白字符（%space；空串表示一个都不跳过）。
+    private const string _LEX_SKIP_CHARS = " \t\n\u000b\u000c\r";
+    // %token regex 声明的 Token：与固定字面量一起做最长匹配，
+    // 同长度时字面量优先（关键字不会被正则吃掉）。
+    private static readonly Regex[] _REGEX_RE_LIST = {
+        new Regex("[A-Za-z_][A-Za-z0-9_]*"),
+    };
+    private static readonly int[] _REGEX_TYPES = {
+        4,
+    };
+    private static readonly int[] _REGEX_ORDERS = {
+        1,
+    };
+    // %identifier 声明的标识符正则（命中关键字时换成关键字 Token）；
+    // 没写 %identifier 时是 null，词法器退回内建的标识符规则。
+    private static readonly Regex _IDENTIFIER_RE = null;
+    // %commit 声明的片段：与 %token 一起做最长匹配；
+    // 同长度时按声明序，先声明优先（skip 命中直接丢掉）。
+    private static readonly Regex[] _COMMIT_RE_LIST = {
+        new Regex("//[^\\n]*"),
+    };
+    private static readonly string[] _COMMIT_TYPES = {
+        "skip",
+    };
+    /** %commit/%trivia 类型到显示别名的映射。 */
+    private static readonly Dictionary<string, string> COMMIT_ALIASES = new Dictionary<string, string>
+    {
+    };
+    private static readonly bool[] _COMMIT_SKIPS = {
+        true,
+    };
+    private static readonly int[] _COMMIT_ORDERS = {
+        2,
+    };
+
+
+    /** `%commit` 收集到的一条片段：行号 + 类型 + 原文（不可变）。 */
+    public sealed class Commit
+    {
+        /** 片段起始行号（1 起）。 */
+        public int Line { get; }
+        /** `%commit` 的类型名（缺省 "default"；skip 不进容器）。 */
+        public string Type { get; }
+        /** 匹配到的原文（含字面量本身）。 */
+        public string Text { get; }
+        /** 起始列号（1 起）。 */
+        public int Column { get; }
+        /** UTF-8 字节偏移（0 起）。 */
+        public int Offset { get; }
+
+        /** 建一条片段。 */
+        public Commit(int line, string type, string text, int column = 0, int offset = 0)
+        {
+            Line = line;
+            Column = column;
+            Offset = offset;
+            Type = type;
+            Text = text;
+        }
+    }
+
+    /** 输入里的一个位置：行 / 列（1 起）+ UTF-8 字节偏移（0 起，值类型）。 */
+    public readonly struct Location
+    {
+        /** 行号（1 起）。 */
+        public int Line { get; }
+        /** 列号（1 起）。 */
+        public int Column { get; }
+        /** UTF-8 字节偏移（0 起）。 */
+        public int Offset { get; }
+
+        /** 建一个位置。 */
+        public Location(int line, int column, int offset)
+        {
+            Line = line;
+            Column = column;
+            Offset = offset;
+        }
+    }
+
+    /** 一条词法错误。 */
+    public class ParserError
+    {
+        public int code;
+        public int line;
+        public int column;
+        public string message;
+
+        public ParserError(int code, int line, int column, string message)
+        {
+            this.code = code;
+            this.line = line;
+            this.column = column;
+            this.message = message;
+        }
+
+        public override string ToString()
+        {
+            return "第 " + line + " 行第 " + column + " 列：" + message;
+        }
+    }
+
+    private readonly List<ParserError> _errors = new List<ParserError>();
+
+    private string _input = "";
+    private int _textPos = 0;
+    private int _line = 1;
+    private int _column = 1;
+    private int _bytePos = 0;
+    private bool _bytePosPairPending = false;
+    private string _lexeme = "";
+    /** `%commit` 收集到的片段（按出现顺序）。 */
+    private readonly List<Commit> _commits = new List<Commit>();
+
+    /** 建一个词法器。 */
+    public Parser()
+    {
+    }
+
+    /** 本次词法分析累积的错误。 */
+    public List<ParserError> errors()
+    {
+        return _errors;
+    }
+
+    /** 最近一条错误；没有错误时返回 null。 */
+    public ParserError lastError()
+    {
+        return (_errors.Count == 0) ? null : _errors[_errors.Count - 1];
+    }
+
+    /** `%commit` 收集到的片段（按出现顺序；没写 %commit 时恒为空）。 */
+    public IReadOnlyList<Commit> Commits
+    {
+        get { return _commits; }
+    }
+
+    /** 当前 lookahead 的位置（行 / 列 1 起，Offset 是 UTF-8 字节偏移）。 */
+    public Location CurrentLocation
+    {
+        get { return new Location(_line, _column, _bytePos); }
+    }
+
+    /** @brief 错误提示函数。
+     * @param code 错误码。@param line 行号。@param column 列号。
+     * @param message 默认提示。@return 自定义文案；null 保留默认。
+     */
+    public delegate string ErrorFormatter(int code, int line, int column, string message);
+    private ErrorFormatter _errorFormatter;
+
+    /** @brief 设置错误提示函数，null 恢复默认，配置跨解析保留。
+     * @param formatter 提示函数；不得重入当前实例，异常向调用方传播。
+     */
+    public void setErrorFormatter(ErrorFormatter formatter)
+    {
+        _errorFormatter = formatter;
+    }
+
+    private void _appendError(ParserError item)
+    {
+        if (_errorFormatter != null)
+            item.message = _errorFormatter(item.code, item.line, item.column, item.message) ?? item.message;
+        _errors.Add(item);
+    }
+
+    private void _setError(int code, int line, int column, string message)
+    {
+        if (_errors.Count >= MAX_ERRORS)
+        {
+            return;
+        }
+        _appendError(new ParserError(code, line, column, message));
+    }
+
+    /** 语义值的缺省值（值类型是 0，引用类型是 null）。 */
+    private static object _defaultValue()
+    {
+        return default(object);
+    }
+
+    /**
+     * 把 text 切成 Token 列表（末尾带一个 TOKEN_END）。
+     * @param text 输入文本；null 当空串。
+     * @param tokens 输出 Token 列表（先清空）。
+     * @return STATUS_OK 表示成功。
+     */
+    public int tokenize(string text, List<Token> tokens)
+    {
+        _errors.Clear();
+        _input = (text == null) ? "" : text;
+        _textPos = 0;
+        _line = 1;
+        _column = 1;
+        _bytePos = 0;
+        _bytePosPairPending = false;
+        _commits.Clear();
+        _lexeme = "";
+        if (tokens != null)
+        {
+            tokens.Clear();
+        }
+        while (true)
+        {
+            Token item = new Token(TOKEN_INVALID, "", _line, _column);
+            int status = _lexNext(item);
+            if (status != STATUS_OK)
+            {
+                string why = (status == STATUS_ERR_LEX_UNTERMINATED)
+                                 ? "字符串没有闭合"
+                                 : ((status == STATUS_ERR_LEX_CHAR)
+                                        ? "认不出来的字符"
+                                        : "词法解析失败");
+                _setError((status == STATUS_ERR_LEX_UNTERMINATED) ||
+                                  (status == STATUS_ERR_LEX_CHAR)
+                              ? status
+                              : STATUS_ERR_LEXER,
+                          item.line, item.column, why);
+                return status;
+            }
+            if (tokens != null)
+            {
+                tokens.Add(item);
+            }
+            if (item.type == TOKEN_END)
+            {
+                break;
+            }
+        }
+        return STATUS_OK;
+    }
+
+    private int _peekChar(int offset)
+    {
+        int index = _textPos + offset;
+        if ((index < 0) || (index >= _input.Length))
+        {
+            return -1;
+        }
+        return _input[index];
+    }
+
+    private char _readChar()
+    {
+        char ch = _input[_textPos];
+        _textPos++;
+        if (_bytePosPairPending)
+        {
+            _bytePosPairPending = false;
+        }
+        else if ((ch >= 0xD800) && (ch <= 0xDBFF) &&
+                 (_textPos < _input.Length) &&
+                 (_input[_textPos] >= 0xDC00) && (_input[_textPos] <= 0xDFFF))
+        {
+            _bytePos += 4;
+            _bytePosPairPending = true;
+        }
+        else if (ch < 0x80)
+        {
+            _bytePos += 1;
+        }
+        else if (ch < 0x800)
+        {
+            _bytePos += 2;
+        }
+        else
+        {
+            _bytePos += 3;
+        }
+        if (ch == '\n')
+        {
+            _line++;
+            _column = 1;
+        }
+        else
+        {
+            _column++;
+        }
+        return ch;
+    }
+
+    private static bool _isDigit(int ch)
+    {
+        return (ch >= '0') && (ch <= '9');
+    }
+
+    private static bool _isAlpha(int ch)
+    {
+        return ((ch >= 'a') && (ch <= 'z')) || ((ch >= 'A') && (ch <= 'Z'));
+    }
+
+    private static bool _isAlnum(int ch)
+    {
+        return _isAlpha(ch) || _isDigit(ch);
+    }
+
+    private static bool _isWord(int ch)
+    {
+        return _isAlnum(ch) || (ch == '_');
+    }
+
+    private static bool _isSpace(int ch)
+    {
+        return (ch == ' ') || (ch == '\t') || (ch == '\n') || (ch == '\v') ||
+               (ch == '\f') || (ch == '\r');
+    }
+
+    private const char _BLANK_WILDCARD = '\u001f';
+
+    private static bool _lexRuleHit(string rule, string text, int start)
+    {
+        for (int offset = 0; offset < rule.Length; offset++)
+        {
+            int code = ((start + offset) < text.Length)
+                           ? text[start + offset]
+                           : -1;
+            char ch = rule[offset];
+            if (ch == _BLANK_WILDCARD)
+            {
+                if (!_isSpace(code))
+                {
+                    return false;
+                }
+            }
+            else if (code != ch)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool _lexBlankRuleHit(string text, int start)
+    {
+        for (int index = 0; index < _LEX_RULES_TEXT.Length; index++)
+        {
+            if ((_LEX_RULES_BLANK[index] == 1) &&
+                _lexRuleHit(_LEX_RULES_TEXT[index], text, start))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool _lexIsSkipChar(int ch)
+    {
+        return (ch >= 0) && (_LEX_SKIP_CHARS.IndexOf((char) ch) >= 0);
+    }
+
+    /** 用 .NET 的 Regex 从 start 起匹配，返回匹配到的字符数（0 = 不匹配）。
+     *
+     * 与解析产物同一套实现：正则都在静态字段里只构造一次，贪婪匹配给出的就是最长
+     * 匹配；`Regex.Match(text, start)` 是从 start 往后找、不锚定，所以要确认
+     * `Match.Index == start`。
+     */
+    private static int _lexRegexMatch(Regex pattern, string text, int start)
+    {
+        if (pattern == null)
+        {
+            return 0;
+        }
+        Match match = pattern.Match(text, start);
+        if (!match.Success || (match.Index != start))
+        {
+            return 0;
+        }
+        return match.Length;
+    }
+
+    /** 新建一个语义值（%union 时是新的 ParserValue）。 */
+    private static object _newValue()
+    {
+        return default(object);
+    }
+
+    /** 把 Token 词素转成语义值（按 %value_type / %union 生成）。 */
+    private static object _valueFromText(int type, string text)
+    {
+        return text;
+    }
+
+    /** 把数字词素转成语义值（按 %value_type / %union 生成）。 */
+    private static object _valueFromNumber(double number, bool isFloat)
+    {
+        return isFloat ? (object) number
+                       : (object) (int) number;
+    }
+
+
+
+
+    // ---------- 词法器 ----------
+
+    /**
+     * 取下一个词法单元。
+     *
+     * `%commit` 命中的片段不是 Token：吃掉原文（收进容器或丢掉）后继续取，
+     * 直到拿到真正的 Token 或词法错误。
+     *
+     * @param item 输出词法单元。
+     * @return 状态码。
+     */
+    private int _lexNext(Token item)
+    {
+        while (true)
+        {
+            int status = _lexNextRaw(item);
+            if (status != _LEX_COMMIT_CONSUMED)
+            {
+                return status;
+            }
+        }
+    }
+
+    /**
+     * 取下一个词法单元（单趟；`%commit` 命中时返回哨兵状态）。
+     *
+     * 顺序与 C 目标一致：跳过空白（%space）→ 双引号字符串 → %token regex 与
+     * 固定字面量一起做最长匹配（字面量优先）→ 数字 → 标识符。
+     *
+     * @param item 输出词法单元。
+     * @return 状态码；词法错误时是 STATUS_ERR_LEXER 或细分码。
+     */
+    private int _lexNextRaw(Token item)
+    {
+        while (_lexIsSkipChar(_peekChar(0)))
+        {
+            // 空白也可能是 Token（%token NL "\n" / %token SP "\b"）：
+            // 命中以空白开头的字面量就停手，交给词法匹配
+            if (_lexBlankRuleHit(_input, _textPos))
+            {
+                break;
+            }
+            _readChar();
+        }
+        // 位置在跳完空白之后再定（与 C / C++17 / Python 目标的列号一致）
+        item.line = _line;
+        item.column = _column;
+        item.offset = _bytePos;
+        if (_peekChar(0) < 0)
+        {
+            item.type = TOKEN_END;
+            return STATUS_OK;
+        }
+
+        // 内建双引号字符串：词法阶段完成反转义，结果就是语义值。
+        if (_peekChar(0) == '"')
+        {
+            _lexeme = "";
+            _readChar();
+            while ((_peekChar(0) >= 0) && (_peekChar(0) != '"'))
+            {
+                char ch = _readChar();
+                if (ch == '\\')
+                {
+                    char escaped = _readChar();
+                    if (escaped == 'n')
+                    {
+                        ch = '\n';
+                    }
+                    else if (escaped == 'r')
+                    {
+                        ch = '\r';
+                    }
+                    else if (escaped == 't')
+                    {
+                        ch = '\t';
+                    }
+                    else if (escaped == '\\')
+                    {
+                        ch = '\\';
+                    }
+                    else if (escaped == '"')
+                    {
+                        ch = '"';
+                    }
+                    else
+                    {
+                        return STATUS_ERR_LEXER;
+                    }
+                }
+                _lexeme += ch;
+            }
+            if (_peekChar(0) != '"')
+            {
+                return STATUS_ERR_LEX_UNTERMINATED;
+            }
+            _readChar();
+            item.type = TOKEN_STRING;
+            item.text = _lexeme;
+            item.value = _valueFromText(TOKEN_STRING, _lexeme);
+            return STATUS_OK;
+        }
+
+
+        // 固定字面量与 %token regex 一起做最长匹配，字面量优先。
+        int bestLength = 0;
+        int bestType = TOKEN_INVALID;
+        bool bestFromRegex = false;
+        bool bestWildcard = false;
+        string bestText = "";
+        int bestOrder = 0;
+        int matchStart = _textPos;
+        for (int ruleIndex = 0; ruleIndex < _LEX_RULES_TEXT.Length; ruleIndex++)
+        {
+            string ruleText = _LEX_RULES_TEXT[ruleIndex];
+            int ruleType = _LEX_RULES_TYPE[ruleIndex];
+            int ruleLength = _LEX_RULES_LENGTH[ruleIndex];
+            if (!_lexRuleHit(ruleText, _input, matchStart))
+            {
+                continue;
+            }
+            char last = ruleText[ruleText.Length - 1];
+            int next = _peekChar(ruleLength);
+            if (_isWord(last) && _isWord(next))
+            {
+                continue;
+            }
+            if (ruleLength > bestLength)
+            {
+                bestLength = ruleLength;
+                bestType = ruleType;
+                bestFromRegex = false;
+                bestWildcard = ruleText.IndexOf(_BLANK_WILDCARD) >= 0;
+                bestText = ruleText;
+                bestOrder = _LEX_RULES_ORDER[ruleIndex];
+            }
+        }
+        for (int regexIndex = 0; regexIndex < _REGEX_RE_LIST.Length; regexIndex++)
+        {
+            int matched =
+                _lexRegexMatch(_REGEX_RE_LIST[regexIndex], _input, matchStart);
+            if (matched > bestLength)
+            {
+                bestLength = matched;
+                bestType = _REGEX_TYPES[regexIndex];
+                bestFromRegex = true;
+                bestOrder = _REGEX_ORDERS[regexIndex];
+            }
+        }
+
+        // %commit：与 Token 规则共用一份最长匹配；同长度时按声明序，
+        // 先声明优先（skip 命中不算 Token，直接丢掉）。
+        int commitLength = 0;
+        int commitIndex = 0;
+        for (int index = 0; index < _COMMIT_RE_LIST.Length; index++)
+        {
+            int matched = _lexRegexMatch(_COMMIT_RE_LIST[index], _input,
+                                         matchStart);
+            if (matched > commitLength)
+            {
+                commitLength = matched;
+                commitIndex = index;
+            }
+        }
+        if ((commitLength != 0) &&
+            ((commitLength > bestLength) ||
+             ((commitLength == bestLength) &&
+              ((bestType == TOKEN_INVALID) ||
+               (_COMMIT_ORDERS[commitIndex] < bestOrder)))))
+        {
+            if (!_COMMIT_SKIPS[commitIndex] &&
+                (_commits.Count == 0 || _commits[_commits.Count - 1].Offset < item.offset))
+            {
+                _commits.Add(new Commit(_line, _COMMIT_TYPES[commitIndex],
+                                        _input.Substring(
+                                            matchStart, commitLength), item.column, item.offset));
+            }
+            for (int index = 0; index < commitLength; index++)
+            {
+                _readChar();
+            }
+            return _LEX_COMMIT_CONSUMED;
+        }
+        if (bestType != TOKEN_INVALID)
+        {
+            for (int index = 0; index < bestLength; index++)
+            {
+                _readChar();
+            }
+            item.type = bestType;
+            if (bestFromRegex || bestWildcard)
+            {
+                _lexeme = _input.Substring(matchStart, bestLength);
+                item.text = _lexeme;
+            }
+            else
+            {
+                item.text = bestText;
+            }
+            item.value = _valueFromText(item.type, item.text);
+            return STATUS_OK;
+        }
+
+
+        // 小数点和指数决定浮点，后缀 d 决定 double；后缀 u 只用于整数。
+        if (_isDigit(_peekChar(0)) ||
+            ((_peekChar(0) == '.') && _isDigit(_peekChar(1))))
+        {
+            int numberStart = _textPos;
+            bool hasDot = false;
+            bool hasExponent = false;
+            char suffix = (char) 0;
+            while (_isDigit(_peekChar(0)))
+            {
+                _readChar();
+            }
+            if (_peekChar(0) == '.')
+            {
+                hasDot = true;
+                _readChar();
+                while (_isDigit(_peekChar(0)))
+                {
+                    _readChar();
+                }
+            }
+            if ((_peekChar(0) == 'e') || (_peekChar(0) == 'E'))
+            {
+                hasExponent = true;
+                _readChar();
+                if ((_peekChar(0) == '+') || (_peekChar(0) == '-'))
+                {
+                    _readChar();
+                }
+                if (!_isDigit(_peekChar(0)))
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                while (_isDigit(_peekChar(0)))
+                {
+                    _readChar();
+                }
+            }
+            if (_isAlpha(_peekChar(0)))
+            {
+                suffix = _readChar();
+            }
+            if (_isAlpha(_peekChar(0)))
+            {
+                return STATUS_ERR_LEXER;
+            }
+            _lexeme = _input.Substring(numberStart, _textPos - numberStart);
+            if (suffix != (char) 0)
+            {
+                _lexeme = _lexeme.Substring(0, _lexeme.Length - 1);
+            }
+            long _lexNumberLong = 0L;
+            double _lexNumberDouble = 0.0;
+            bool _lexNumberIsFloat = false;
+            try
+            {
+                if ((suffix == 'u') || (suffix == 'U'))
+                {
+                    if (hasDot || hasExponent)
+                    {
+                        return STATUS_ERR_LEXER;
+                    }
+                    _lexNumberLong = long.Parse(_lexeme,
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    if ((_lexNumberLong < 0L) ||
+                        (_lexNumberLong > 0xFFFFFFFFL))
+                    {
+                        return STATUS_ERR_LEXER;
+                    }
+                }
+                else if ((suffix == 'd') || (suffix == 'D'))
+                {
+                    if (!hasDot && !hasExponent)
+                    {
+                        return STATUS_ERR_LEXER;
+                    }
+                    _lexNumberDouble = double.Parse(_lexeme,
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    _lexNumberIsFloat = true;
+                }
+                else if (suffix != (char) 0)
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                else if (hasDot || hasExponent)
+                {
+                    _lexNumberDouble = double.Parse(_lexeme,
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    _lexNumberIsFloat = true;
+                }
+                else
+                {
+                    _lexNumberLong = long.Parse(_lexeme,
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    if ((_lexNumberLong < -2147483648L) ||
+                        (_lexNumberLong > 2147483647L))
+                    {
+                        return STATUS_ERR_LEXER;
+                    }
+                }
+            }
+            catch (System.FormatException)
+            {
+                return STATUS_ERR_LEXER;
+            }
+            item.type = TOKEN_NUMBER;
+            item.text = _lexeme;
+            item.value = _valueFromNumber(
+                _lexNumberIsFloat ? _lexNumberDouble : (double) _lexNumberLong,
+                _lexNumberIsFloat);
+            return STATUS_OK;
+        }
+
+
+        // 标识符：没有 %identifier 时的内建 C 风格规则。
+        if (_isAlpha(_peekChar(0)) || (_peekChar(0) == '_'))
+        {
+            int identStart = _textPos;
+            while (_isWord(_peekChar(0)))
+            {
+                _readChar();
+            }
+            _lexeme = _input.Substring(identStart, _textPos - identStart);
+            item.type = TOKEN_VARIABLE;
+            item.text = _lexeme;
+            item.value = _valueFromText(TOKEN_VARIABLE, _lexeme);
+            return STATUS_OK;
+        }
+
+
+        // 一条规则都没命中：认不出来的字符（细分码，与其它目标一致）
+        return STATUS_ERR_LEX_CHAR;
+    }
+
+
+
+}

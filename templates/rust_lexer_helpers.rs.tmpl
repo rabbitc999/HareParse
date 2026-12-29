@@ -1,0 +1,82 @@
+{# 扫描交给 rust_lex_dfa_scan.rs 的 lex_dfa_scan。 #}
+
+/// 字面量里的 `\b` 占位符（生成期写成 0x1F）：命中任意一个空白字符。
+const BLANK_WILDCARD: char = '\u{1f}';
+
+/// 判断预读字符是否为十进制数字；`None` 表示已到输入末尾。
+fn is_digit(ch: Option<char>) -> bool
+{
+    matches!(ch, Some('0'..='9'))
+}
+
+/// 判断预读字符是否为 ASCII 字母。
+fn is_alpha(ch: Option<char>) -> bool
+{
+    matches!(ch, Some('a'..='z') | Some('A'..='Z'))
+}
+
+/// 判断预读字符是否为字母或数字。
+fn is_alnum(ch: Option<char>) -> bool
+{
+    is_alpha(ch) || is_digit(ch)
+}
+
+/// 判断预读字符是否可出现在标识符中（字母、数字或下划线）。
+fn is_word(ch: Option<char>) -> bool
+{
+    is_alnum(ch) || matches!(ch, Some('_'))
+}
+
+/// 判断预读字符是否为 `\b` 所匹配的空白字符。
+fn is_space(ch: Option<char>) -> bool
+{
+    matches!(
+        ch,
+        Some(' ') | Some('\t') | Some('\n') | Some('\u{b}') | Some('\u{c}') | Some('\r')
+    )
+}
+
+/// 固定字面量命中判断（规则里的 0x1F 是 `\b`）。
+fn lex_rule_hit(rule: &str, text: &[char], start: usize) -> bool
+{
+    for (offset, ch) in rule.chars().enumerate()
+    {
+        // 1) 用 checked_add + get 安全预读，越界或加法溢出都视为不匹配。
+        let probe = start.checked_add(offset).and_then(|index| text.get(index)).copied();
+        if ch == BLANK_WILDCARD
+        {
+            // 2) 通配符要求该位置是空白字符。
+            if !is_space(probe)
+            {
+                return false;
+            }
+        }
+        else if probe != Some(ch)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// 当前位置能不能开始一个以空白 / `\b` 通配开头的固定字面量。
+fn lex_blank_rule_hit(text: &[char], start: usize) -> bool
+{
+    // 逐条查 _LEX_RULES_TEXT / _LEX_RULES_BLANK，全部用 .get() 防止表长不一致越界。
+    for (index, rule_text) in _LEX_RULES_TEXT.iter().enumerate()
+    {
+        if (_LEX_RULES_BLANK.get(index) == Some(&1))
+            && lex_rule_hit(rule_text, text, start)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 这个字符在取 Token 前要不要跳过（`%space` 决定的空白集合）。
+fn lex_is_skip_char(ch: Option<char>) -> bool
+{
+    matches!(ch, Some(value) if _LEX_SKIP_CHARS.contains(value))
+}
+

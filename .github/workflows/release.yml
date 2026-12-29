@@ -1,0 +1,43 @@
+name: 发布可执行文件
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的版本标签（如 v1.0.0）'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 构建并发布
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: 运行仓库门禁
+        shell: bash
+        run: sh ci/run.sh
+      - name: 构建发布版可执行文件
+        shell: bash
+        run: sh build.sh
+      - name: 重命名发布附件
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          cp build/bin/HareParse.exe "HareParse-${version}-win64.exe"
+      - name: 创建发行版并上传可执行文件
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          body: 初始化仓库
+          files: HareParse-*-win64.exe
+          fail_on_unmatched_files: true

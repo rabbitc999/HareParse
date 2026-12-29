@@ -1,0 +1,11 @@
+[最终产生式]
+P0: S -> A B
+
+[FIRST]
+FIRST(S) = { A }
+
+[FOLLOW]
+FOLLOW(S) = { END }
+
+[预测分析表]
+M[S, A] = P0

@@ -1,0 +1,18 @@
+    /// 执行一个产生式的语义动作。
+    ///
+    /// - `production`：待执行语义动作的产生式编号；
+    /// - `values`：右部语义值切片（`$1` 就是 `values[0]`）；
+    /// - `result`：语义结果（动作写它的 `value`）；
+    /// - 返回 `STATUS_OK` 表示动作执行成功，未命中产生式时返回 `STATUS_ERR_SYNTAX`。
+    fn apply_action(
+        &mut self,
+        production: i32,
+        values: &[{{ value_type }}],
+        result: &mut Holder,
+    ) -> i32
+    {
+        // 1) 按产生式编号分派到生成期翻译好的语义动作分支
+{{ lr_action_cases }}
+        // 2) 未命中任何产生式时按语法错误返回
+        STATUS_ERR_SYNTAX
+    }

@@ -1,0 +1,37 @@
+
+/**
+ * @brief 直接解析脚本文本并返回语法树根节点（LR 模式 / custom）。
+ *
+ * 返回的树节点由调用方负责用 `Parser_TreeFree()` 释放；解析失败时一律返回
+ * NULL，并释放中途创建的节点。使用模块级单例上下文，不支持重入。
+ * @param pText 以 '\0' 结尾的输入文本，不得为 NULL。
+ * @retval 指向根节点；失败或输入为空返回 NULL。
+ */
+ParserTree_T *Parser_ParseTreeText(const char *pText)
+{
+    ParserCtx_T *pContext = &s_ParserContext;
+    ParserTree_T *pTree = NULL;
+    ParserValue_T value;
+    int32_t status = PARSER_OK;
+    if (pText == NULL) { return NULL; }
+    /* 1) 重置单例上下文与错误 / commit 状态 */
+    PARSER_MEMSET(&value, 0, sizeof(value));
+    PARSER_MEMSET(pContext, 0, sizeof(*pContext));
+    Parser_ClearErrors();
+    pContext->pText = pText;
+    pContext->textMode = 1u;
+    pContext->line = 1u;
+    pContext->column = 1u;
+    /* 2) 取首个 Token，并按需填满 LR(k) 展望窗口 */
+    if (Parser_Advance(pContext) != PARSER_OK) { return NULL; }
+#if PARSER_LOOKAHEAD_K > 1
+    if (Parser_FillLookaheadWindow(pContext) != PARSER_OK) { return NULL; }
+#endif
+    /* 3) 运行分析循环；失败时兜底释放可能残留的根节点 */
+    status = Parser_ParseLoopLR(pContext, &value, &pTree);
+    if ((status != PARSER_OK) && (pTree != NULL)) {
+        Parser_TreeFree(pTree);
+        pTree = NULL;
+    }
+    return pTree;
+}

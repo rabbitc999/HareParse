@@ -1,0 +1,25 @@
+%% ==== 词法 DFA：MANY ====
+flowchart LR
+    %% MANY：#91;acegikmoqsuwy13579BDFHJLNPRTVXZ#93;（3 个状态，陷阱状态 s1 已省略）
+    ENTRY(["开始"]) --> s0
+    s0(("s0"))
+    s2((("s2")))
+    s0 -->|"1 3 5 7 9 B D F H J L N P R T V X Z a c e g i k m o q s u w y"| s2
+    classDef startState fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef dfaState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class s0 startState
+    class s2 acceptState
+%% ==== 词法 DFA：SPACE ====
+flowchart LR
+    %% SPACE：#91; \t#93;+（3 个状态，陷阱状态 s1 已省略）
+    ENTRY(["开始"]) --> s0
+    s0(("s0"))
+    s2((("s2")))
+    s0 -->|"	 空格"| s2
+    s2 -->|"	 空格"| s2
+    classDef startState fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef dfaState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class s0 startState
+    class s2 acceptState

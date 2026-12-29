@@ -1,0 +1,20 @@
+        // 标识符：没有 %identifier 时的内建 C 风格规则。
+        if is_alpha(self.peek(0)) || (self.peek(0) == Some('_'))
+        {
+            // 1) 连续消费字母 / 数字 / 下划线。
+            let ident_start = self.text_pos;
+            while is_word(self.peek(0))
+            {
+                self.read_char();
+            }
+            // 2) 用 .get() 切片生成词素，越界时返回 STATUS_ERR_LEXER。
+            self.lexeme = match self.input.get(ident_start..self.text_pos)
+            {
+                Some(slice) => slice.iter().collect(),
+                None => return STATUS_ERR_LEXER,
+            };
+            item.kind = TOKEN_VARIABLE;
+            item.text = self.lexeme.clone();
+            item.value = value_from_text(TOKEN_VARIABLE, &self.lexeme);
+            return STATUS_OK;
+        }

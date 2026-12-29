@@ -1,0 +1,67 @@
+{# C99 词法器的两个辅助函数（`generatorLexerSkipHelpersC` 的产物）。
+   变量：
+     has_skip_set —— 要不要发「这个字符该不该跳过」（写了 %space，或有以空白 / \b
+                     通配开头的固定字面量时才发）；false 时只发命中判断
+     space_chars  —— %space 的字符集做成的 C 字符串字面量（含引号，已转义过）；
+                     空串 = 没写 %space，那是内置 isspace 版本
+   两个函数的文档注释行尾**带空格**（`/** `、` * @brief …。 `），照原样保留。
+   本文件末尾就是最后一个 `}` + 换行，别在 `{% endif %}` 之后再补空行。 #}
+/**
+ * @brief 固定字面量命中判断（\b 通配命中任意一个空白字符）。
+ * 规则指针、规则原文与长度先做校验；文本提前遇到 NUL 即判不命中，避免越界读。
+ * @param pRule 词法规则，可空。
+ * @param pText 文本起点，须以 NUL 结束。
+ * @retval 命中返回 1，否则 0。
+ */
+static int32_t Parser_LexRuleHit(const ParserLexRule_T *pRule, const char *pText)
+{
+    uint32_t index = 0u;
+    /* 1) 参数与规则长度校验：空规则不能参与匹配 */
+    if ((pRule == NULL) || (pText == NULL) || (pRule->pText == NULL) ||
+        (pRule->length == 0u) || (pText[0] == '\0')) {
+        return 0;
+    }
+    /* 2) 普通字面量：首字母快筛后按长度做定长比较 */
+    if (pRule->wildcard == 0u) {
+        if (pText[0] != pRule->pText[0]) {
+            return 0;
+        }
+        return (strncmp(pText, pRule->pText, pRule->length) == 0) ? 1 : 0;
+    }
+    /* 3) \b 通配：逐字节比较，NUL 提前终止以杜绝读越过输入末尾 */
+    for (index = 0u; index < pRule->length; index++) {
+        const unsigned char ch = (unsigned char)pText[index];
+        if (ch == '\0') {
+            return 0;
+        }
+        if (pRule->pText[index] == '\x1f') {
+            if ((ch != ' ') && (ch != '\t') && (ch != '\n') &&
+                (ch != '\v') && (ch != '\f') && (ch != '\r')) {
+                return 0;
+            }
+        } else if (pRule->pText[index] != (char)ch) {
+            return 0;
+        }
+    }
+    return 1;
+}
+{% if has_skip_set %}
+
+/**
+ * @brief 这个字符在取 Token 前要不要跳过（%space 决定的空白集合）。
+ * NUL 字节始终不跳过，以免把输入终点当空白消费。
+ * @param ch 字符。
+ * @retval 跳过返回 1，否则 0。
+ */
+static int32_t Parser_LexIsSkipChar(unsigned char ch)
+{
+{% if space_chars %}
+    /* 1) strchr 会把 '\0' 视为字符串结尾，必须先排除 */
+    if (ch == '\0') { return 0; }
+    return (strchr({{ space_chars }}, (int)ch) != NULL) ? 1 : 0;
+{% else %}
+    /* 1) 未写 %space 时使用 C 库 isspace（对 '\0' 返回 0） */
+    return (isspace(ch) != 0) ? 1 : 0;
+{% endif %}
+}
+{% endif %}

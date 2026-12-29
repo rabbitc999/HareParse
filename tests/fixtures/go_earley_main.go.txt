@@ -1,0 +1,61 @@
+// main.go —— 演示入口（Go，Earley）
+//
+// 由 HareParse 自动生成，请勿手工修改。
+//
+// 文法里写了 `%main` 时，用户正文整段替换内建 demo（外壳只有文件头注释与
+// `package main`；正文要自己写 `import` 与 `func main()`，**不要**再写
+// `package main`——外壳已经有了）。
+
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// sDemoReadLine 从标准输入读一行（读到换行或 EOF 为止，去掉行尾换行）。
+func sDemoReadLine() string {
+	reader := bufio.NewReader(os.Stdin)
+	line, _ := reader.ReadString('\n')
+	return strings.TrimRight(line, "\r\n")
+}
+
+// main GLR 演示程序入口：读一行输入后解析，并打印全部结果。
+func main() {
+	inputText := sDemoReadLine()
+	fmt.Println("解析输入: " + inputText)
+	engine := NewParser()
+	status := engine.RunGLRTree(inputText)
+	if status != StatusOK {
+		if last := engine.LastError(); last != nil {
+			fmt.Printf("解析失败: code=%d line=%d column=%d message=%s\n",
+				last.Code, last.Line, last.Column, last.Message)
+		} else {
+			fmt.Println("解析失败: " + StatusName(status))
+		}
+		os.Exit(1)
+	}
+	fmt.Printf("解析成功，共 %d 个结果（歧义路径数）\n", engine.GLRResultCount())
+	// %commit：打印收集到的片段（行号 + 类型 + 原文）与当前位置
+	fmt.Printf("commits: %d\n", len(engine.Commits()))
+	for index, entry := range engine.Commits() {
+		fmt.Printf("  [%d] line=%d type=%s text=%s\n",
+			index, entry.Line, entry.Type, entry.Text)
+	}
+	location := engine.CurrentLocation()
+	fmt.Printf("location: line=%d column=%d offset=%d\n",
+		location.Line, location.Column, location.Offset)
+
+	for index := 0; index < engine.GLRResultCount(); index++ {
+		fmt.Printf("结果[%d] 语法树:\n", index)
+		tree := engine.GLRTree(index)
+		if tree != nil {
+			tree.Print()
+		}
+	}
+
+	os.Exit(0)
+}
+

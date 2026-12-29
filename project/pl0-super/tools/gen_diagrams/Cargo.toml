@@ -1,0 +1,15 @@
+# Cargo.toml —— 技术报告 Mermaid 图生成与校验工具（零外部依赖）
+#
+#   cargo run --manifest-path tools/gen_diagrams/Cargo.toml
+#   cargo run --manifest-path tools/gen_diagrams/Cargo.toml -- --check 技术报告.md
+
+[package]
+name = "gen_diagrams"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "gen_diagrams"
+path = "src/main.rs"
+
+[dependencies]

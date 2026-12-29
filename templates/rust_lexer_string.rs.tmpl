@@ -1,0 +1,37 @@
+        // 内建双引号字符串：词法阶段完成反转义，结果就是语义值。
+        if self.peek(0) == Some('"')
+        {
+            // 1) 吃掉起始引号，逐字符扫描并反转义；read_char 越界返回 '\0'，
+            //    非法转义（含反斜杠正好在 EOF）统一由 STATUS_ERR_LEXER 上报。
+            self.lexeme.clear();
+            self.read_char();
+            while (self.peek(0).is_some()) && (self.peek(0) != Some('"'))
+            {
+                let mut ch = self.read_char();
+                if ch == '\\'
+                {
+                    let escaped = self.read_char();
+                    ch = match escaped
+                    {
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        '\\' => '\\',
+                        '"' => '"',
+                        _ => return STATUS_ERR_LEXER,
+                    };
+                }
+                self.lexeme.push(ch);
+            }
+            // 2) 必须以闭合引号收尾，否则按未闭合字符串报错。
+            if self.peek(0) != Some('"')
+            {
+                return STATUS_ERR_LEX_UNTERMINATED;
+            }
+            self.read_char();
+            // 3) 写回 TOKEN_STRING 与语义值。
+            item.kind = TOKEN_STRING;
+            item.text = self.lexeme.clone();
+            item.value = value_from_text(TOKEN_STRING, &self.lexeme);
+            return STATUS_OK;
+        }

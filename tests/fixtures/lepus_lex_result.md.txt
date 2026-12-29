@@ -1,0 +1,16 @@
+# Lepus 词法器
+
+`Parser::tokenize(String)` 返回 `ParserLexResult`，包含 Token、保留注释及词法错误位置。成功时 Token 序列以 END 结尾。
+
+## 正则兼容性与执行引擎
+
+目标：<code>lepus</code>；全部显式规则可配置共享预算：否。
+
+仅分析显式 token/identifier/commit/trivia 正则，不替代目标编译器或原生库的语法检查。
+
+| 规则 | 正则 | 字符模式 | 实际引擎 | 使用能力 | 兼容性 | 默认预算 | 原因 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| token/NAME | <code>&#91;A-Za-z&#95;&#93;&#91;A-Za-z0-9&#95;&#93;&#42;</code> | 原生字符域 / 目标库版本 | <code>std::regex::Regex (ECMAScript)</code> | 字符类、重复 | 已确认/共享 | 无 | 由目标原生正则库执行；处于已确认的保守 ASCII 等价子集 |
+| trivia/skip | <code>//&#91;^&#92;n&#93;&#42;</code> | 原生字符域 / 目标库版本 | <code>std::regex::Regex (ECMAScript)</code> | 字符类、重复 | 原生，未完全确认 | 无 | 由目标原生正则库执行；未证明与共享字节/Unicode 17.0 规范完全等价 |
+
+“原生，未完全确认”不表示语法错误；--strict-regex（或 --strict）会保守拒绝这类规则。

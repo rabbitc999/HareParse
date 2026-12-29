@@ -1,0 +1,64 @@
+{# C99 关键字表 + Parser_TokenKeyword：%define / %token 里像标识符的字面量。
+   变量：
+     keywords      —— 每项 text（转义好的字面量）+ token（枚举名后缀）
+     keyword_count —— 关键字个数（整数文本）
+     static_prefix —— 表定义前的前缀（如 "static "，缺省空串）
+   两版共用一个文件，由下面的条件选：没有关键字时走只返回 TOKEN_INVALID 的短版本。
+   空行位置是照着产物摆的，别随手加空行。 #}
+{% if keywords %}
+/** @brief 关键字条目：%define / %token 里像标识符的字面量及其 Token 类型。 */
+typedef struct ParserKeyword_T
+{
+    const char *pText;        /**< 以 NUL 结束的关键字原文（只读）。 */
+    ParserTokenType_T type;   /**< 对应的 Token 类型。 */
+    uint32_t length;          /**< 关键字字节长度，用于先比长度再比较内容。 */
+} ParserKeyword_T;
+
+/** @brief 关键字个数，也是 s_ParserKeywords 的下标上限。 */
+#define PARSER_KEYWORD_COUNT {{ keyword_count }}u
+/** @brief 关键字表（按声明生成，长度由 PARSER_KEYWORD_COUNT 约束）。 */
+{{ static_prefix }}const ParserKeyword_T s_ParserKeywords[] =
+{
+{% for keyword in keywords %}{% if loop_first %}{% else %},
+{% endif %}    { {{ keyword.text }}, TOKEN_{{ keyword.token }}, sizeof({{ keyword.text }}) - 1u }{% endfor %}
+};
+
+/** @brief 关键字查表：先校验输入长度与表下标，再逐条比较。
+ *  @param pText 文本，可空。
+ *  @retval 关键字对应的 Token；不是关键字、输入为空或长度溢出时返回 TOKEN_INVALID。 */
+ParserTokenType_T Parser_TokenKeyword(const char *pText)
+{
+    uint32_t index = 0u;
+    uint32_t length = 0u;
+    size_t textLength = 0u;
+    uint32_t tableCount = (uint32_t)(sizeof(s_ParserKeywords) /
+                                     sizeof(s_ParserKeywords[0]));
+    if (pText == NULL) { return TOKEN_INVALID; }
+    /* 1) 长度超过 uint32_t 容量时不可能与表中关键字相等 */
+    textLength = strlen(pText);
+    if (textLength > (size_t)UINT32_MAX) { return TOKEN_INVALID; }
+    length = (uint32_t)textLength;
+    /* 2) 同时受宏与数组实际长度约束，避免越界读表 */
+    if (tableCount > PARSER_KEYWORD_COUNT) { tableCount = PARSER_KEYWORD_COUNT; }
+    for (index = 0u; index < tableCount; index++) {
+        if ((s_ParserKeywords[index].pText == NULL) ||
+            (s_ParserKeywords[index].length != length) ||
+            (strcmp(pText, s_ParserKeywords[index].pText) != 0)) {
+            continue;
+        }
+        return s_ParserKeywords[index].type;
+    }
+    return TOKEN_INVALID;
+}
+
+{% else %}
+/** @brief 关键字查表（文法未声明关键字，恒返回 TOKEN_INVALID）。
+ *  @param pText 文本。
+ *  @retval 关键字对应的 Token；不是关键字时返回 TOKEN_INVALID。 */
+ParserTokenType_T Parser_TokenKeyword(const char *pText)
+{
+    (void)pText;
+    return TOKEN_INVALID;
+}
+
+{% endif %}

@@ -1,0 +1,32 @@
+        // 标识符：%identifier 的 DFA（命中关键字时换成关键字 Token）。
+        let (ident_trans, ident_accept, ident_dead) = _lex_dfa_table(1, 0);
+        // 1) 按 DFA 扫描最长标识符前缀。
+        let ident_length =
+            lex_dfa_scan(ident_trans, ident_accept, ident_dead, &self.text, self.byte_pos);
+        if ident_length > 0
+        {
+            let ident_start = self.text_pos;
+            // 2) 消费字符并用切片生成词素；越界返回 STATUS_ERR_LEXER。
+            for _ in 0..ident_length
+            {
+                self.read_char();
+            }
+            self.lexeme = match self.input.get(ident_start..self.text_pos)
+            {
+                Some(slice) => slice.iter().collect(),
+                None => return STATUS_ERR_LEXER,
+            };
+            // 3) 关键字查表，命中则改用关键字类型，否则是普通标识符。
+            let keyword = keyword_type(&self.lexeme);
+            item.kind = if keyword != TOKEN_INVALID
+            {
+                keyword
+            }
+            else
+            {
+                TOKEN_VARIABLE
+            };
+            item.text = self.lexeme.clone();
+            item.value = value_from_text(item.kind, &self.lexeme);
+            return STATUS_OK;
+        }

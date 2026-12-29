@@ -1,0 +1,33 @@
+// ---------- 图表解析数据 ----------
+/// Earley / CYK 图表的起始非终结符编号。
+const CHART_START: usize = {{ start }};
+/// 终结符总数；编号小于该值的符号是终结符。
+const CHART_TERMINAL_COUNT: i32 = {{ terminal_count }};
+/// 非终结符总数（CYK 单元格的第三维长度）。
+const CHART_NONTERM_COUNT: usize = {{ nonterm_count }};
+/// 产生式总数（Earley 图表遍历的产生式范围）。
+const CHART_PRODUCTION_COUNT: usize = {{ production_count }};
+/// 一元产生式总数（CYK 使用）。
+const CHART_UNARY_COUNT: usize = {{ unary_count }};
+/// 二元产生式总数（CYK 使用）。
+const CHART_BINARY_COUNT: usize = {{ binary_count }};
+/// 空输入能否被文法接受（CYK 使用）。
+const CHART_ACCEPTS_EMPTY: bool = {% if accepts_empty %}true{% else %}false{% endif %};
+/// 每条产生式的左部非终结符编号。
+static CHART_LHS: &[i32] = &[{{ lhs }}];
+/// 每条产生式右部在 `CHART_RHS_SYMBOLS` 中的起始下标。
+static CHART_RHS_START: &[i32] = &[{{ rhs_start }}];
+/// 每条产生式右部符号个数。
+static CHART_RHS_LENGTH: &[i32] = &[{{ rhs_length }}];
+/// 所有产生式右部符号的扁平数组（终结符与非终结符统一编号）。
+static CHART_RHS_SYMBOLS: &[i32] = &[{{ rhs_symbols }}];
+/// 每条一元产生式的左部非终结符编号。
+static CHART_UNARY_LHS: &[i32] = &[{{ unary_lhs }}];
+/// 每条一元产生式匹配的终结符编号。
+static CHART_UNARY_TOKEN: &[i32] = &[{{ unary_token }}];
+/// 每条二元产生式的左部非终结符编号。
+static CHART_BINARY_LHS: &[i32] = &[{{ binary_lhs }}];
+/// 每条二元产生式的左子节点非终结符编号。
+static CHART_BINARY_LEFT: &[i32] = &[{{ binary_left }}];
+/// 每条二元产生式的右子节点非终结符编号。
+static CHART_BINARY_RIGHT: &[i32] = &[{{ binary_right }}];

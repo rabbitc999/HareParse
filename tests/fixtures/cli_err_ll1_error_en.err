@@ -1,0 +1,1 @@
+Error: %mode ll1 不支持 error 产生式：自顶向下分析没有「弹栈到最近的恢复点」这个动作，请改用 lr0 / slr / lalr / lr1 / ielr（或 lrk / lalrk / slrk），或改成 %sync SEMI 这种同步 Token

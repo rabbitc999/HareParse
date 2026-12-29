@@ -1,0 +1,236 @@
+/* ============================================================
+ * project/pl0-super/lalr1/pl0-super.gram —— PL/0 超集 → 目标机汇编（Rust）
+ *
+ * 「四元式路线」之外的补偿工程。**本文件是权威语法定义**：完整的产生式、
+ * 关键字、标点、数字与注释规则都写在这里，交给 HareParse 生成 LALR(1) 的
+ * Rust 解析器（`--lang rust`），由 `%tree` 产出具体语法树。
+ *
+ * 因为 Rust 生成产物的语义值必须满足 Copy + Default + Debug，符号表、作用域栈、
+ * AST 与指令流不能放进语义动作，所以统一采用「%tree + CST 遍历」：
+ *   %code   Rust 模块（pub，进入生成的 src/parser.rs，与独立 Rust 工程共享实现）
+ *   %main   Rust 命令行入口（进入生成的 src/main.rs），把 Tree 转成 CST 后
+ *           完成 AST 构造、名字与类型检查、简化、代码生成与虚拟机执行
+ *
+ * 语言：struct（字段表 `( … )`，因为 `{ }` 是注释）/ const / var(int|float|结构体) /
+ *       array(一维) / str / ref(匿名指针：绑定一次、能读能写、不能改绑定) /
+ *       procedure(可嵌套、可递归)；:= / if-then-else / while-do / for to|downto do /
+ *       goto / label / call / write / begin-end；表达式含 + - * / %、比较、
+ *       and or not、int()/float()、下标、结构体字段。
+ *       if / while / for 的分支**强制写 `begin … end`**：悬挂 else 的移进/归约冲突
+ *       在文法结构上就不存在，不需要优先级硬掰。
+ * ============================================================ */
+
+%mode lalr
+%tree
+
+/* ---- 词法：标识符用 %identifier，浮点与注释用 DFA 友好的正则 ---- */
+%identifier "[A-Za-z_][A-Za-z0-9_]*"
+/* 浮点单独一个正则 Token；小数点放进字符类 [.]，避免正则引擎对 '.' 的转义差异。 */
+%token DECIMAL "[0-9]+[.][0-9]+"
+%trivia "\\{[^}]*\\}"
+%trivia "\\(\\*[^*]*\\*\\)"
+%trivia "//[^\\n]*"
+
+%define PROGRAM   "program"
+%define CONST     "const"
+%define VAR       "var"
+%define ARRAY     "array"
+%define STR       "str"
+%define STRUCT    "struct"
+%define REF       "ref"
+%define PROCEDURE "procedure"
+%define BEGIN     "begin"
+%define END       "end"
+%define IF        "if"
+%define THEN      "then"
+%define ELSE      "else"
+%define WHILE     "while"
+%define DO        "do"
+%define FOR       "for"
+%define TO        "to"
+%define DOWNTO    "downto"
+%define CALL      "call"
+%define WRITE     "write"
+%define GOTO      "goto"
+%define LABEL     "label"
+%define AND       "and"
+%define OR        "or"
+%define NOT       "not"
+%define INT       "int"
+%define FLOAT     "float"
+%define ASSIGN    ":="
+%define PLUS      "+"
+%define MINUS     "-"
+%define STAR      "*"
+%define SLASH     "/"
+%define MOD       "%"
+%define EQ        "="
+%define NE        "<>"
+%define LT        "<"
+%define LE        "<="
+%define GT        ">"
+%define GE        ">="
+%define LPAREN    "("
+%define RPAREN    ")"
+%define LBRACK    "["
+%define RBRACK    "]"
+%define SEMI      ";"
+%define COLON     ":"
+%define COMMA     ","
+%define DOT       "."
+
+%left  OR
+%left  AND
+%left  EQ NE LT LE GT GE
+%left  PLUS MINUS
+%left  STAR SLASH MOD
+%right NOT UMINUS
+
+%start program
+
+program := PROGRAM VARIABLE SEMI block DOT ;
+
+block := decls BEGIN stmts END ;
+
+decls := %empty
+       | decls decl ;
+
+decl := struct_decl
+      | const_decl
+      | var_decl
+      | array_decl
+      | str_decl
+      | ref_decl
+      | proc_decl ;
+
+/* 结构体：字段表用 `( … )`（`{ }` 是注释） */
+struct_decl := struct_head fields RPAREN SEMI ;
+struct_head := STRUCT VARIABLE LPAREN ;
+fields := field
+        | fields field ;
+field := VARIABLE COLON type SEMI ;
+
+const_decl := CONST VARIABLE ASSIGN expr SEMI ;
+
+var_decl := VAR id_list COLON type SEMI ;
+
+array_decl := ARRAY VARIABLE LBRACK expr RBRACK COLON type SEMI ;
+
+str_decl := STR id_list SEMI ;
+
+ref_decl := REF VARIABLE ASSIGN designator SEMI ;
+
+/* 过程：proc_head 这个中间非终结符标记作用域切换点，CST 遍历时先建过程名与前缀 */
+proc_head := PROCEDURE VARIABLE SEMI ;
+proc_decl := proc_head block SEMI ;
+
+id_list := VARIABLE
+         | id_list COMMA VARIABLE ;
+
+type := INT
+      | FLOAT
+      | STR
+      | VARIABLE ;
+
+stmts := %empty
+       | stmts SEMI
+       | stmts stmt ;
+
+stmt := designator ASSIGN expr
+      | WRITE expr
+      | IF expr THEN block_stmt
+      | IF expr THEN block_stmt ELSE block_stmt
+      | WHILE expr DO block_stmt
+      | FOR VARIABLE ASSIGN expr TO expr DO block_stmt
+      | FOR VARIABLE ASSIGN expr DOWNTO expr DO block_stmt
+      | GOTO VARIABLE
+      | LABEL VARIABLE
+      | CALL VARIABLE
+      | BEGIN stmts END ;
+
+/* 强制语句块：if / while / for 的分支只能写 `begin … end` */
+block_stmt := BEGIN stmts END ;
+
+designator := VARIABLE
+            | designator DOT VARIABLE
+            | designator LBRACK expr RBRACK ;
+
+expr := NUMBER
+      | DECIMAL
+      | STRING
+      | designator
+      | expr PLUS expr
+      | expr MINUS expr
+      | expr STAR expr
+      | expr SLASH expr
+      | expr MOD expr
+      | expr EQ expr
+      | expr NE expr
+      | expr LT expr
+      | expr LE expr
+      | expr GT expr
+      | expr GE expr
+      | expr AND expr
+      | expr OR expr
+      | MINUS expr %prec UMINUS
+      | NOT expr %prec NOT
+      | LPAREN expr RPAREN
+      | INT LPAREN expr RPAREN
+      | FLOAT LPAREN expr RPAREN ;
+
+%code
+/* 与独立 Rust 工程共享的模块：路径相对本文件 build/src/parser.rs 解析。
+ * %main 里用 pub use parser::{...} 把这些模块再导出到 crate 根，
+ * 于是各模块内部的 `crate::ast` 等路径在生成产物中同样能解析。 */
+#[path = "../../src/ast.rs"]
+pub mod ast;
+#[path = "../../src/detail.rs"]
+pub mod detail;
+#[path = "../../ll1/lexer.rs"]
+pub mod lexer;
+#[path = "../../ll1/parser.rs"]
+pub mod ll1_parser;
+#[path = "../../src/simplify.rs"]
+pub mod simplify;
+#[path = "../../src/codegen.rs"]
+pub mod codegen;
+#[path = "../../src/vm.rs"]
+pub mod vm;
+#[path = "../../src/cli.rs"]
+pub mod cli;
+#[path = "../../src/cst.rs"]
+pub mod cst;
+%endcode
+
+%main
+pub use parser::{ast, detail, lexer, ll1_parser, simplify, codegen, vm, cli, cst};
+
+/// 把生成器产出的 Tree 转成共享 CST 模块使用的轻量节点。
+fn tree_to_cst(node: &Tree) -> cst::CstNode {
+    let line = node.location().map(|loc| loc.line).unwrap_or(0);
+    let children = node.children.iter().map(tree_to_cst).collect();
+    cst::CstNode {
+        name: node.name.clone(),
+        text: node.text.clone(),
+        line,
+        children,
+    }
+}
+
+/// 命令行入口：调用生成器解析文本 → CST 遍历编译 → 简化 / 出汇编 / 跑目标机。
+fn main() {
+    std::process::exit(cli::run_cli(|source| {
+        let mut engine = Parser::new();
+        let tree = engine.parse_tree(source).map_err(|failure| {
+            match failure.first() {
+                Some(error) => format!(
+                    "第 {} 行第 {} 列：{}",
+                    error.line, error.column, error.message
+                ),
+                None => format!("语法错误：{}", status_name(failure.status)),
+            }
+        })?;
+        let root = tree_to_cst(&tree);
+        cst::compile_tree(&root)
+    }));
+}

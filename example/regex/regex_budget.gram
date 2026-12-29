@@ -1,0 +1,8 @@
+/* 生成期 DFA 词法规则；Rust 产物零外部依赖。 */
+%mode lex
+%lang rust
+%lexer dfa
+%example "word-word;"
+%token regex PAIR "[a-z]+-[a-z]+;"
+%token SEMICOLON ";"
+%token regex WORD "[A-Za-z]+"

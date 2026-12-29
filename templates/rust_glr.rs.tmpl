@@ -1,0 +1,1352 @@
+    // ---------- GLR（图结构栈）分析驱动 ----------
+
+    /// 注册歧义解决闭包，用于在多条可接受路径中按语义值取舍。
+    ///
+    /// - `resolver`：返回 `true` 表示保留新路径并丢弃旧结果，返回 `false` 表示保留已有结果。
+    ///   使用 `clear_ambiguity_resolver` 可恢复默认策略（保留全部路径）。
+    pub fn set_ambiguity_resolver(
+        &mut self,
+        resolver: Box<dyn FnMut(&{{ value_type }}, &{{ value_type }}) -> bool>,
+    )
+    {
+        self.glr_resolver = Some(resolver);
+    }
+
+    /// 清除歧义解决闭包，恢复保留全部可接受路径的默认策略。
+    pub fn clear_ambiguity_resolver(&mut self)
+    {
+        self.glr_resolver = None;
+    }
+
+    /// 清空上一次解析留下的归约结果与语法树（保留共享 forest）。
+    fn glr_clear_results(&mut self)
+    {
+        self.glr_result_count = 0;
+        self.glr_results.clear();
+        self.glr_trees.clear();
+        if let Some(forest) = self.glr_forest.as_mut() { forest.roots.clear(); }
+    }
+
+    /// 清掉上一次解析留下的图、工作队列与结果。
+    fn glr_clear(&mut self)
+    {
+        self.glr_clear_results();
+        self.glr_nodes.clear();
+        self.glr_edges.clear();
+        for pos in 0..2
+        {
+            if let Some(ids) = self.glr_node_ids.get_mut(pos) { *ids = Vec::new(); }
+            if let Some(map) = self.glr_node_of.get_mut(pos) { *map = std::collections::HashMap::new(); }
+        }
+        self.glr_work.clear();
+        self.glr_queued.clear();
+        self.glr_names.clear();
+        self.glr_path_visits = 0;
+        self.glr_token_index = 0;
+        self.glr_reduce_entries.clear();
+        for slot in self.glr_path_edges.iter_mut()
+        {
+            *slot = 0;
+        }
+    }
+
+    /// 在指定输入位置取（或新建）状态对应的节点；位置越界或容量不足时返回 `INVALID_INDEX`。
+    fn glr_node_for(&mut self, pos: usize, state: i32) -> i32
+    {
+        if pos >= 2
+        {
+            return INVALID_INDEX;
+        }
+        if let Some(found) = self.glr_node_of.get(pos).and_then(|map| map.get(&state))
+        {
+            return *found as i32;
+        }
+        let index = self.glr_nodes.len();
+        if index >= INVALID_INDEX as usize
+        {
+            return INVALID_INDEX;
+        }
+        self.glr_nodes.push(GlrNode {
+            state,
+            edges: Vec::new(),
+        });
+        self.glr_queued.push(false);
+        if let Some(map) = self.glr_node_of.get_mut(pos) { map.insert(state, index); }
+        if let Some(ids) = self.glr_node_ids.get_mut(pos) { ids.push(index); }
+        index as i32
+    }
+
+    /// 目标节点上是否已经有这条归约边（路径合并的判定）。
+    fn glr_tree_equal(left: Option<&Tree>, right: Option<&Tree>) -> bool
+    {
+        match (left, right)
+        {
+            (None, None) => true,
+            (Some(left_tree), Some(right_tree)) => left_tree.to_string() == right_tree.to_string(),
+            _ => false,
+        }
+    }
+
+    /// 检查目标节点是否已经存在同源、同符号、同产生式的边。
+    fn glr_edge_exists(
+        &self,
+        target: usize,
+        from_node: usize,
+        symbol: i32,
+        production: i32,
+        node_tree: Option<&Tree>,
+        compare_tree: bool,
+    ) -> bool
+    {
+        let edges = match self.glr_nodes.get(target)
+        {
+            Some(node) => &node.edges,
+            None => return false,
+        };
+        for edge_id in edges
+        {
+            let edge = match self.glr_edges.get(*edge_id)
+            {
+                Some(edge) => edge,
+                None => continue,
+            };
+            if (edge.from_node == from_node)
+                && (edge.symbol == symbol)
+                && (edge.production == production)
+                && (!compare_tree
+                    || Self::glr_tree_equal(edge.node_tree.as_ref(), node_tree))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 往目标节点加一条边；相同 `(from_node, symbol, production)` 不重复加。
+    /// 返回 `0` 表示已存在而未添加，`1` 表示添加成功，`-1` 表示容量或索引异常。
+    fn glr_add_edge(
+        &mut self,
+        target: usize,
+        from_node: usize,
+        symbol: i32,
+        production: i32,
+        name_slot: i32,
+        value: {{ value_type }},
+        node_tree: Option<Tree>,
+        merge_existing: bool,
+        compare_tree: bool,
+    ) -> i32
+    {
+        if merge_existing
+            && self.glr_edge_exists(
+                target,
+                from_node,
+                symbol,
+                production,
+                node_tree.as_ref(),
+                compare_tree,
+            )
+        {
+            return 0;
+        }
+        if self.glr_edges.len() >= INVALID_INDEX as usize
+            || self.glr_nodes.get(target).is_none()
+        {
+            return -1;
+        }
+        let forest_node = if production == INVALID_INDEX && self.glr_forest.is_some() {
+            self.glr_forest_node(symbol, self.glr_token_index, self.glr_token_index + 1,
+                                 true, self.current.text.clone())
+        } else { 0 };
+        self.glr_edges.push(GlrEdge {
+            from_node,
+            symbol,
+            production,
+            name_slot,
+            value,
+            node_tree,
+            forest_node,
+            start_token: self.glr_token_index,
+            end_token: self.glr_token_index + 1,
+        });
+        let edge_id = self.glr_edges.len() - 1;
+        match self.glr_nodes.get_mut(target)
+        {
+            Some(node) => node.edges.push(edge_id),
+            None => return -1,
+        }
+        1
+    }
+
+    /// 将尚未入队的节点加入工作队列（去重）。
+    fn glr_queue(&mut self, node: usize)
+    {
+        match self.glr_queued.get_mut(node)
+        {
+            Some(queued) =>
+            {
+                if *queued { return; }
+                *queued = true;
+                self.glr_work.push(node);
+            }
+            None => return,
+        }
+    }
+
+    /// 从工作队列头取出一个节点；队列为空时返回 `0`。
+    fn glr_dequeue(&mut self) -> usize
+    {
+        let mut iter = std::mem::take(&mut self.glr_work).into_iter();
+        let node = match iter.next()
+        {
+            Some(node) => node,
+            None => return 0,
+        };
+        self.glr_work = iter.collect();
+        if let Some(queued) = self.glr_queued.get_mut(node) { *queued = false; }
+        node
+    }
+
+    /// 保存终结符文本槽位；空文本或容量不足时返回 `INVALID_INDEX`。
+    fn glr_store_name(&mut self, name: &str) -> i32
+    {
+        if name.is_empty() || (self.glr_names.len() >= INVALID_INDEX as usize)
+        {
+            return INVALID_INDEX;
+        }
+        self.glr_names.push(name.to_string());
+        (self.glr_names.len() - 1) as i32
+    }
+
+    /// 记录一条被接受的路径（有歧义解决闭包时按闭包取舍）。
+    fn glr_record_result(&mut self, value: {{ value_type }}, node_tree: Option<&Tree>, forest_node: u64)
+    {
+        if let Some(mut resolver) = self.glr_resolver.take()
+        {
+            if self.glr_result_count > 0
+            {
+                match self.glr_results.first().copied()
+                {
+                    Some(existing) =>
+                    {
+                        let keep_new = resolver(&existing, &value);
+                        self.glr_resolver = Some(resolver);
+                        if !keep_new
+                        {
+                            return;
+                        }
+                        self.glr_clear_results();
+                    }
+                    None => { self.glr_resolver = Some(resolver); }
+                }
+            }
+            else
+            {
+                self.glr_resolver = Some(resolver);
+            }
+        }
+        self.glr_results.push(value);
+        if let Some(forest) = self.glr_forest.as_mut() { forest.roots.push(forest_node); }
+        match node_tree
+        {
+            Some(tree) => self.glr_trees.push(tree.clone()),
+            None => self.glr_trees.push(Tree::new("", "")),
+        }
+        self.glr_result_count += 1;
+    }
+
+    /// 用一条路径上的语义值执行一次归约，并按 GOTO 建一条边。
+    fn glr_reduce_apply(
+        &mut self,
+        pos: usize,
+        start_node: usize,
+        production: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        // 1) 查产生式长度与左部符号，并按 GOTO 表定位目标状态。
+        let length = match _PRODUCTION_LENGTH.get(production as usize)
+        {
+            Some(value) if production >= 0 => *value as usize,
+            _ => return STATUS_ERR_SYNTAX,
+        };
+        let lhs = match _PRODUCTION_LHS.get(production as usize)
+        {
+            Some(value) => *value,
+            None => return STATUS_ERR_SYNTAX,
+        };
+        let state = match self.glr_nodes.get(start_node)
+        {
+            Some(node) => node.state,
+            None => return STATUS_ERR_STACK,
+        };
+        let target = _GOTO.get(state as usize)
+            .and_then(|row| row.get(lhs as usize))
+            .copied()
+            .unwrap_or(INVALID_STATE);
+        if target == INVALID_STATE
+        {
+            return STATUS_OK;
+        }
+        let node = self.glr_node_for(pos, target);
+        if node == INVALID_INDEX
+        {
+            return STATUS_ERR_STACK;
+        }
+        let node = node as usize;
+        let symbol = _TERMINAL_COUNT as i32 + lhs;
+        let forest_node = self.glr_forest_reduce(symbol, production, length);
+        if !tree_mode
+            && self.glr_edge_exists(node, start_node, symbol, production, None, false)
+        {
+            return STATUS_OK;
+        }
+        // 2) 建树模式拼装子树；语义模式收集路径语义值并执行语义动作。
+        let mut node_tree: Option<Tree> = None;
+        let mut result_value: {{ value_type }} = Default::default();
+        if tree_mode
+        {
+            let mut branch = Tree::new(tree_name(lhs), "");
+            for index in 0..length
+            {
+                let edge_id = match self.glr_path_edges.get(index)
+                {
+                    Some(edge_id) => *edge_id,
+                    None => return STATUS_ERR_STACK,
+                };
+                if let Some(edge) = self.glr_edges.get(edge_id)
+                {
+                    if let Some(tree) = &edge.node_tree
+                    {
+                        branch.add_child(tree.clone());
+                    }
+                }
+            }
+            node_tree = Some(branch);
+        }
+        else
+        {
+            if length > self.action_values.len()
+            {
+                return STATUS_ERR_STACK;
+            }
+            for index in 0..length
+            {
+                let edge_id = match self.glr_path_edges.get(index)
+                {
+                    Some(edge_id) => *edge_id,
+                    None => return STATUS_ERR_STACK,
+                };
+                let value = match self.glr_edges.get(edge_id)
+                {
+                    Some(edge) => edge.value,
+                    None => return STATUS_ERR_STACK,
+                };
+                if let Some(slot) = self.action_values.get_mut(index) { *slot = value; }
+            }
+            let values = std::mem::take(&mut self.action_values);
+            let mut result = Holder {
+                value: Default::default(),
+            };
+            let status = self.apply_action(production, &values, &mut result);
+            self.action_values = values;
+            if status != STATUS_OK
+            {
+                return STATUS_ERR_SYNTAX;
+            }
+            result_value = result.value;
+        }
+        // 3) 合并同构边并登记归约记录，供增量解析复用。
+        let added = self.glr_add_edge(
+            node,
+            start_node,
+            symbol,
+            production,
+            INVALID_INDEX,
+            result_value,
+            node_tree,
+            true,
+            tree_mode,
+        );
+        if added < 0
+        {
+            return STATUS_ERR_STACK;
+        }
+        if added > 0
+        {
+            let (start_token, end_token) = if length == 0 {
+                (self.glr_token_index, self.glr_token_index)
+            } else {
+                let first_edge = self.glr_path_edges.first()
+                    .and_then(|edge_id| self.glr_edges.get(*edge_id));
+                let last_edge = self.glr_path_edges.get(length - 1)
+                    .and_then(|edge_id| self.glr_edges.get(*edge_id));
+                match (first_edge, last_edge)
+                {
+                    (Some(first), Some(last)) => (first.start_token, last.end_token),
+                    _ => return STATUS_ERR_STACK,
+                }
+            };
+            if let Some(edge) = self.glr_edges.last_mut()
+            {
+                edge.start_token = start_token;
+                edge.end_token = end_token;
+                edge.forest_node = forest_node;
+            }
+            self.glr_reduce_entries.push(GlrReduceEntry {
+                production, start_token, end_token,
+                from_node: start_node, to_node: node, forest_node,
+            });
+            self.glr_queue(node);
+        }
+        STATUS_OK
+    }
+
+    /// 深度优先枚举长度为 `length` 的归约路径。
+    fn glr_reduce_walk(
+        &mut self,
+        pos: usize,
+        node: usize,
+        depth: usize,
+        length: usize,
+        production: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        if depth >= length
+        {
+            return self.glr_reduce_apply(pos, node, production, tree_mode);
+        }
+        self.glr_path_visits += 1;
+        if self.glr_path_visits > _MAX_PATH_VISITS
+        {
+            return STATUS_ERR_STACK;
+        }
+        let slot = length - 1 - depth;
+        if slot >= _MAX_PATH_DEPTH || slot >= self.glr_path_edges.len()
+        {
+            return STATUS_ERR_STACK;
+        }
+        let edge_count = match self.glr_nodes.get(node)
+        {
+            Some(node) => node.edges.len(),
+            None => return STATUS_ERR_STACK,
+        };
+        for offset in 0..edge_count
+        {
+            let edge_id = match self.glr_nodes.get(node)
+                .and_then(|node| node.edges.get(edge_count - 1 - offset))
+                .copied()
+            {
+                Some(edge_id) => edge_id,
+                None => return STATUS_ERR_STACK,
+            };
+            match self.glr_path_edges.get_mut(slot)
+            {
+                Some(target) => *target = edge_id,
+                None => return STATUS_ERR_STACK,
+            }
+            let from_node = match self.glr_edges.get(edge_id)
+            {
+                Some(edge) => edge.from_node,
+                None => return STATUS_ERR_STACK,
+            };
+            let status = self.glr_reduce_walk(
+                pos,
+                from_node,
+                depth + 1,
+                length,
+                production,
+                tree_mode,
+            );
+            if status != STATUS_OK
+            {
+                return status;
+            }
+        }
+        STATUS_OK
+    }
+
+    /// 在一个节点上执行一个候选动作（只处理归约）。
+    fn glr_apply_action(
+        &mut self,
+        pos: usize,
+        node: usize,
+        action: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        if action >= 0
+        {
+            return STATUS_OK;
+        }
+        let production = -action - 1;
+        let length = match _PRODUCTION_LENGTH.get(production as usize)
+        {
+            Some(value) => *value as usize,
+            None => return STATUS_ERR_SYNTAX,
+        };
+        if length > _MAX_PATH_DEPTH
+        {
+            return STATUS_ERR_STACK;
+        }
+        self.glr_reduce_walk(pos, node, 0, length, production, tree_mode)
+    }
+
+    /// 执行一个节点在当前 Token 上的全部归约动作（主动作 + 冲突候选）。
+    fn glr_reduce_node(
+        &mut self,
+        pos: usize,
+        node: usize,
+        token_kind: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        let state = match self.glr_nodes.get(node)
+        {
+            Some(node) => node.state,
+            None => return STATUS_ERR_STACK,
+        };
+        if state < 0
+            || (state as usize) >= _STATE_COUNT
+            || token_kind < 0
+            || (token_kind as usize) >= _TERMINAL_COUNT
+        {
+            return STATUS_ERR_SYNTAX;
+        }
+        let action = _ACTION.get(state as usize)
+            .and_then(|row| row.get(token_kind as usize))
+            .copied()
+            .unwrap_or(0);
+        let status = self.glr_apply_action(pos, node, action, tree_mode);
+        if status != STATUS_OK
+        {
+            return status;
+        }
+        let count = _GLR_EXTRA_COUNT.get(state as usize)
+            .and_then(|row| row.get(token_kind as usize))
+            .copied()
+            .unwrap_or(0);
+        if count <= 0
+        {
+            return STATUS_OK;
+        }
+        let start = _GLR_EXTRA_START.get(state as usize)
+            .and_then(|row| row.get(token_kind as usize))
+            .copied()
+            .unwrap_or(INVALID_INDEX);
+        for index in 0..(count as usize)
+        {
+            let extra = match start.checked_add(index as i32)
+                .and_then(|at| _GLR_EXTRA_DATA.get(at as usize))
+            {
+                Some(extra) => *extra,
+                None => return STATUS_ERR_SYNTAX,
+            };
+            let status = self.glr_apply_action(pos, node, extra, tree_mode);
+            if status != STATUS_OK
+            {
+                return status;
+            }
+        }
+        STATUS_OK
+    }
+
+    /// 把本轮所有活跃节点在 Token 上移进，生成下一轮节点。
+    fn glr_shift_round(
+        &mut self,
+        cur: usize,
+        nxt: usize,
+        token_kind: i32,
+        tree_mode: bool,
+    ) -> i32
+    {
+        let node_ids = match self.glr_node_ids.get(cur)
+        {
+            Some(ids) => ids.clone(),
+            None => return STATUS_ERR_STACK,
+        };
+        for node in node_ids
+        {
+            let state = match self.glr_nodes.get(node)
+            {
+                Some(node) => node.state,
+                None => return STATUS_ERR_STACK,
+            };
+            if state < 0
+                || (state as usize) >= _STATE_COUNT
+                || token_kind < 0
+                || (token_kind as usize) >= _TERMINAL_COUNT
+            {
+                continue;
+            }
+            let count = _GLR_EXTRA_COUNT.get(state as usize)
+                .and_then(|row| row.get(token_kind as usize))
+                .copied()
+                .unwrap_or(0);
+            for slot in 0..=(count.max(0) as usize)
+            {
+                let action = if slot == 0
+                {
+                    _ACTION.get(state as usize)
+                        .and_then(|row| row.get(token_kind as usize))
+                        .copied()
+                        .unwrap_or(0)
+                }
+                else
+                {
+                    let start = _GLR_EXTRA_START.get(state as usize)
+                        .and_then(|row| row.get(token_kind as usize))
+                        .copied()
+                        .unwrap_or(INVALID_INDEX);
+                    (start as usize).checked_add(slot - 1)
+                        .and_then(|at| _GLR_EXTRA_DATA.get(at))
+                        .copied()
+                        .unwrap_or(0)
+                };
+                if action <= 0
+                {
+                    continue;
+                }
+                let target = action - 1;
+                let value = self.current.value;
+                let text = self.current.text.clone();
+                let name_slot = self.glr_store_name(&text);
+                let leaf = if tree_mode
+                {
+                    Some(make_leaf(&self.current))
+                }
+                else
+                {
+                    None
+                };
+                let created = self.glr_node_for(nxt, target);
+                if created == INVALID_INDEX
+                {
+                    return STATUS_ERR_STACK;
+                }
+                if self.glr_add_edge(
+                    created as usize,
+                    node,
+                    token_kind,
+                    INVALID_INDEX,
+                    name_slot,
+                    value,
+                    leaf,
+                    true,
+                    false,
+                ) < 0
+                {
+                    return STATUS_ERR_STACK;
+                }
+            }
+        }
+        STATUS_OK
+    }
+
+    /// 在指定节点上检查接受动作，收集所有被接受路径的结果。
+    fn glr_accept_node(&mut self, node: usize) -> i32
+    {
+        let state = match self.glr_nodes.get(node)
+        {
+            Some(node) => node.state,
+            None => return STATUS_OK,
+        };
+        if state < 0 || (state as usize) >= _STATE_COUNT
+        {
+            return STATUS_OK;
+        }
+        if _ACTION.get(state as usize)
+            .and_then(|row| row.get(TOKEN_END as usize))
+            .copied() != Some(ACCEPT_ACTION)
+        {
+            return STATUS_OK;
+        }
+        let edge_count = self.glr_nodes.get(node)
+            .map(|node| node.edges.len())
+            .unwrap_or(0);
+        for offset in 0..edge_count
+        {
+            let edge_id = match self.glr_nodes.get(node)
+                .and_then(|node| node.edges.get(edge_count - 1 - offset))
+                .copied()
+            {
+                Some(edge_id) => edge_id,
+                None => continue,
+            };
+            let (value, tree, forest_node) = match self.glr_edges.get(edge_id)
+            {
+                Some(edge) if edge.symbol == _GLR_START_SYMBOL =>
+                    (edge.value, edge.node_tree.clone(), edge.forest_node),
+                _ => continue,
+            };
+            self.glr_record_result(value, tree.as_ref(), forest_node);
+        }
+        STATUS_OK
+    }
+
+    /// 拼一句「这个位置期望哪些 Token」的说明（最多列 4 个）。
+    fn glr_expected_tokens(&self, pos: usize) -> String
+    {
+        let mut listed: Vec<&str> = Vec::new();
+        let node_ids = match self.glr_node_ids.get(pos)
+        {
+            Some(ids) => ids,
+            None => return "（未知）".to_string(),
+        };
+        for node in node_ids
+        {
+            if listed.len() >= 4
+            {
+                break;
+            }
+            let state = match self.glr_nodes.get(*node)
+            {
+                Some(node) => node.state,
+                None => continue,
+            };
+            if state < 0 || (state as usize) >= _STATE_COUNT
+            {
+                continue;
+            }
+            let row = match _ACTION.get(state as usize)
+            {
+                Some(row) => row,
+                None => continue,
+            };
+            for kind in 0.._TERMINAL_COUNT
+            {
+                if listed.len() >= 4
+                {
+                    break;
+                }
+                if row.get(kind).copied().unwrap_or(0) == 0
+                {
+                    continue;
+                }
+                let name = Token::token_name(kind as i32);
+                if listed.contains(&name)
+                {
+                    continue;
+                }
+                listed.push(name);
+            }
+        }
+        if listed.is_empty()
+        {
+            "（未知）".to_string()
+        }
+        else
+        {
+            listed.join(" / ")
+        }
+    }
+
+    /// GLR 主循环：按输入位置逐轮并行推进所有可能路径。
+    fn run_glr_loop(&mut self, tree_mode: bool) -> i32
+    {
+{% if chart %}        let chart_status = self.chart_precheck();
+        if chart_status != STATUS_OK
+        {
+            return chart_status;
+        }
+{% endif %}
+        // 1) 初始化 GSS 图与初始状态节点。
+        let mut cur = 0usize;
+        let mut nxt = 1usize;
+        let mut deleted = 0i32;
+        let mut recovering = false;
+        self.glr_clear();
+        let start_node = self.glr_node_for(cur, 0);
+        if start_node == INVALID_INDEX
+        {
+            let (line, column) = (self.current.line, self.current.column);
+            self.set_error(STATUS_ERR_STACK, line, column, "GSS 图容量不足");
+            return STATUS_ERR_STACK;
+        }
+        self.glr_queue(start_node as usize);
+        loop
+        {
+            let token_kind = self.current.kind;
+            // 2) 归约闭包：对当前所有活跃 GSS 节点执行归约并合并同构路径。
+            while !self.glr_work.is_empty()
+            {
+                let node = self.glr_dequeue();
+                let status = self.glr_reduce_node(cur, node, token_kind, tree_mode);
+                if status != STATUS_OK
+                {
+                    let (line, column) = (self.current.line, self.current.column);
+                    self.set_error(status, line, column, "GLR 归约失败");
+                    self.glr_clear_results();
+                    return status;
+                }
+            }
+            // 3) 输入结束时收集全部被接受路径的结果。
+            if self.current.kind == TOKEN_END
+            {
+                let node_ids = self.glr_node_ids.get(cur).cloned().unwrap_or_default();
+                for node in node_ids
+                {
+                    let status = self.glr_accept_node(node);
+                    if status != STATUS_OK
+                    {
+                        let (line, column) = (self.current.line, self.current.column);
+                        self.set_error(status, line, column, "GLR 接受阶段失败");
+                        self.glr_clear_results();
+                        return status;
+                    }
+                }
+                break;
+            }
+            // 4) 移进当前 Token，生成下一轮活跃节点。
+            if let Some(ids) = self.glr_node_ids.get_mut(nxt) { *ids = Vec::new(); }
+            if let Some(map) = self.glr_node_of.get_mut(nxt) { *map = std::collections::HashMap::new(); }
+            let status = self.glr_shift_round(cur, nxt, token_kind, tree_mode);
+            if status != STATUS_OK
+            {
+                let (line, column) = (self.current.line, self.current.column);
+                self.set_error(status, line, column, "GLR 移进失败");
+                self.glr_clear_results();
+                return status;
+            }
+            // 5) 无可用移进动作时执行错误恢复（同步或跳读 Token）。
+            let next_empty = self.glr_node_ids.get(nxt).map(|ids| ids.is_empty()).unwrap_or(true);
+            if next_empty
+            {
+                if !recovering
+                {
+                    let message = format!(
+                        "语法错误：遇到 {}，{} 条活跃路径都没有匹配动作（期望 {}）",
+                        Token::token_name(self.current.kind),
+                        self.glr_node_ids.get(cur).map(|ids| ids.len()).unwrap_or(0),
+                        self.glr_expected_tokens(cur)
+                    );
+                    let (line, column) = (self.current.line, self.current.column);
+                    self.set_error(STATUS_ERR_SYNTAX, line, column, &message);
+                    if self.errors.len() >= MAX_ERRORS
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_SYNTAX;
+                    }
+                    recovering = true;
+                    deleted = 0;
+                }
+                if self.current.kind == TOKEN_END
+                {
+                    self.glr_clear_results();
+                    return STATUS_ERR_SYNTAX;
+                }
+                if !_SYNC_TOKENS.is_empty() && is_sync_token(self.current.kind)
+                {
+                    if self.advance() != STATUS_OK
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_LEXER;
+                    }
+                    recovering = false;
+                    deleted = 0;
+                    self.glr_token_index += 1;
+                }
+                else
+                {
+                    if self.advance() != STATUS_OK
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_LEXER;
+                    }
+                    deleted += 1;
+                    self.glr_token_index += 1;
+                    if deleted > _GLR_MAX_RECOVERY_DELETES
+                    {
+                        self.glr_clear_results();
+                        return STATUS_ERR_SYNTAX;
+                    }
+                }
+                let node_ids = self.glr_node_ids.get(cur).cloned().unwrap_or_default();
+                for node in node_ids
+                {
+                    self.glr_queue(node);
+                }
+                continue;
+            }
+            // 6) 切换到下一轮位置并推进词法器。
+            std::mem::swap(&mut cur, &mut nxt);
+            recovering = false;
+            deleted = 0;
+            let node_ids = self.glr_node_ids.get(cur).cloned().unwrap_or_default();
+            for node in node_ids
+            {
+                self.glr_queue(node);
+            }
+            if self.advance() != STATUS_OK
+            {
+                self.glr_clear_results();
+                return STATUS_ERR_LEXER;
+            }
+            self.glr_token_index += 1;
+        }
+        if self.glr_result_count == 0
+        {
+            let (line, column) = (self.current.line, self.current.column);
+            self.set_error(STATUS_ERR_SYNTAX, line, column, "没有可接受的解析路径");
+            return STATUS_ERR_SYNTAX;
+        }
+        // 7) 把第 0 个结果写进公开字段（与 LR / LL 的收尾一致）。
+        if let Some(value) = self.glr_results.first().copied()
+        {
+            self.result_value = value;
+            if tree_mode
+            {
+                if let Some(tree) = self.glr_trees.first().cloned()
+                {
+                    self.tree_root = Some(tree);
+                }
+            }
+        }
+        STATUS_OK
+    }
+
+    /// GLR 解析的状态码版（内部用）；公开入口见 `run_glr`。
+    fn run_glr_status(&mut self, text: &str) -> i32
+    {
+        if self.prepare_text(text) != STATUS_OK
+        {
+            return STATUS_ERR_LEXER;
+        }
+        self.run_glr_loop(false)
+    }
+
+    /// GLR 解析（文本入口）：按输入位置并行推进所有候选路径。
+    ///
+    /// 成功返回 `Ok(())`，失败返回 `Err(ParserFailure)`；
+    /// 多棵语法树可通过 `glr_result_count` / `glr_result` / `glr_tree` 读取。
+    pub fn run_glr(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_glr_status(text);
+        status_result(status, &self.errors)
+    }
+
+    /// GLR 建树的状态码版（内部用）。
+    fn run_glr_tree_loop_only(&mut self, text: &str) -> i32
+    {
+        if self.prepare_text(text) != STATUS_OK
+        {
+            return STATUS_ERR_LEXER;
+        }
+        self.run_glr_loop(true)
+    }
+
+    /// GLR 解析并构建语法树（`%tree` 文法）。
+    ///
+    /// 结果写入 `tree_root`，歧义下的全部候选树可通过 `glr_tree` 逐个获取。
+    pub fn run_glr_tree(&mut self, text: &str) -> ParseResult<()>
+    {
+        let status = self.run_glr_tree_loop_only(text);
+        status_result(status, &self.errors)
+    }
+
+    /// 增量 GLR 解析；复用缓存中未受文本变动影响的结果与共享 forest。
+    ///
+    /// 默认每次执行动作；Pure 仅允许同文本、同语义环境的成功结果复用。
+    /// 外部环境变化时递增 `semantic_revision` 或调用 `clear()`；有歧义回调时禁用复用。
+    pub fn run_glr_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> ParseResult<()>
+    {
+{% if post_tokens %}        cache.valid = false;
+        let status = self.run_glr_status(text);
+{% else %}        let status = self.run_glr_incremental_mode(text, cache, false);
+{% endif %}        status_result(status, &self.errors)
+    }
+
+    /// 增量 GLR 建树解析。
+    ///
+    /// 局部修补共享 forest；GSS 重新走表，Tree 结果重新物化。
+    pub fn run_glr_tree_incremental(&mut self, text: &str, cache: &mut GlrIncrementalCache) -> ParseResult<()>
+    {
+{% if post_tokens %}        cache.valid = false;
+        let status = self.run_glr_tree_loop_only(text);
+{% else %}        let status = self.run_glr_incremental_mode(text, cache, true);
+{% endif %}        status_result(status, &self.errors)
+    }
+
+    /// 词法扫描当前文本，收集每个 Token 的类型、文本与位置范围。
+    fn collect_glr_token_spans(&mut self, text: &str) -> (i32, Vec<GlrTokenSpan>)
+    {
+        self.input = text.chars().collect();
+        self.text = text.to_string();
+        self.text_pos = 0;
+        self.text_mode = true;
+        self.tokens.clear();
+        self.token_pos = 0;
+        self.errors.clear();
+        self.commits.clear();
+        self.lexeme.clear();
+        self.error_status = 0;
+        self.line = 1;
+        self.column = 1;
+        self.byte_pos = 0;
+        self.current = Token::new();
+        self.lookahead.clear();
+        let mut tokens = Vec::new();
+        loop {
+            let status = self.advance();
+            if status != STATUS_OK { return (status, tokens); }
+            if self.current.kind == TOKEN_END { return (STATUS_OK, tokens); }
+            tokens.push(GlrTokenSpan {
+                kind: self.current.kind,
+                text: self.current.text.clone(),
+                line: self.current.line,
+                column: self.current.column,
+                offset: self.current.offset,
+                length: self.current.text.len(),
+            });
+        }
+    }
+
+    /// 对旧、新两轮 Token 序列做首尾对齐，返回最小变更区间。
+    fn diff_glr_token_spans(old: &[GlrTokenSpan], new: &[GlrTokenSpan]) -> GlrTokenChange
+    {
+        let same = |a: &GlrTokenSpan, b: &GlrTokenSpan| a.kind == b.kind && a.text == b.text;
+        let mut begin = 0;
+        while begin < old.len().min(new.len())
+            && match (old.get(begin), new.get(begin))
+            {
+                (Some(a), Some(b)) => same(a, b),
+                _ => false,
+            }
+        {
+            begin += 1;
+        }
+        let (mut old_end, mut new_end) = (old.len(), new.len());
+        while old_end > begin && new_end > begin
+            && match (old.get(old_end - 1), new.get(new_end - 1))
+            {
+                (Some(a), Some(b)) => same(a, b),
+                _ => false,
+            }
+        {
+            old_end -= 1;
+            new_end -= 1;
+        }
+        GlrTokenChange {
+            changed: begin != old_end || begin != new_end,
+            old_begin: begin, old_end, new_begin: begin, new_end,
+        }
+    }
+
+    /// 在共享 forest 中按 `(symbol, start, end)` 取（或新建）树节点；无 forest 时返回 `0`。
+    fn glr_forest_node(&mut self, symbol: i32, start: usize, end: usize,
+                       terminal: bool, text: String) -> u64
+    {
+        let forest = match self.glr_forest.as_mut()
+        {
+            Some(value) => value,
+            None => return 0,
+        };
+        let key = (symbol, start, end);
+        if let Some(index) = forest.by_span.get(&key)
+        {
+            if let Some(node) = forest.nodes.get(*index)
+            {
+                return node.id;
+            }
+        }
+        let id = forest.next_id;
+        forest.next_id += 1;
+        let index = forest.nodes.len();
+        forest.nodes.push(GlrForestNode {
+            id, symbol, start_token: start, end_token: end, terminal, text,
+            alternatives: Vec::new(), parents: Vec::new(),
+        });
+        forest.by_span.insert(key, index);
+        forest.by_id.insert(id, index);
+        forest.seen.push(Vec::new());
+        id
+    }
+
+    /// 在共享 forest 中登记一条归约候选；路径或索引异常时返回 `0`。
+    fn glr_forest_reduce(&mut self, symbol: i32, production: i32, length: usize) -> u64
+    {
+        if self.glr_forest.is_none() { return 0; }
+        let slice = match self.glr_path_edges.get(..length)
+        {
+            Some(slice) => slice,
+            None => return 0,
+        };
+        let mut children = Vec::with_capacity(slice.len());
+        for edge in slice
+        {
+            match self.glr_edges.get(*edge)
+            {
+                Some(edge) => children.push(edge.forest_node),
+                None => return 0,
+            }
+        }
+        let (start, end) = if length == 0
+        {
+            (self.glr_token_index, self.glr_token_index)
+        }
+        else
+        {
+            let first = slice.first().and_then(|edge| self.glr_edges.get(*edge));
+            let last = slice.last().and_then(|edge| self.glr_edges.get(*edge));
+            match (first, last)
+            {
+                (Some(first), Some(last)) => (first.start_token, last.end_token),
+                _ => return 0,
+            }
+        };
+        let id = self.glr_forest_node(symbol, start, end, false, String::new());
+        let forest = match self.glr_forest.as_mut()
+        {
+            Some(value) => value,
+            None => return id,
+        };
+        let index = match forest.by_id.get(&id).copied()
+        {
+            Some(index) => index,
+            None => return id,
+        };
+        let (node, seen) = match (forest.nodes.get_mut(index), forest.seen.get_mut(index))
+        {
+            (Some(node), Some(seen)) => (node, seen),
+            _ => return id,
+        };
+        let alternative = GlrForestAlternative { production, children };
+        if let Some(slot) = node.alternatives.iter().position(|item| *item == alternative)
+        {
+            if let Some(flag) = seen.get_mut(slot) { *flag = true; }
+        }
+        else
+        {
+            node.alternatives.push(alternative);
+            seen.push(true);
+        }
+        id
+    }
+
+    /// 按 Token 变更区间标记失效的 forest 节点并平移未失效节点的 Token 位置。
+    fn prepare_glr_forest(&mut self, cache: &mut GlrIncrementalCache,
+                          change: &GlrTokenChange, tree_mode: bool)
+    {
+        cache.invalidated_forest_nodes.clear();
+        cache.invalidated_forest_edge_count = 0;
+        cache.reused_forest_node_count = 0;
+        cache.rebuilt_forest_node_count = 0;
+        let by_id: std::collections::HashMap<u64, usize> = cache.forest.iter().enumerate()
+            .map(|(index, node)| (node.id, index)).collect();
+        // 1) 判定是否需要整体重建，并沿父指针传播失效标记。
+        let reset = !cache.valid || cache.status != STATUS_OK || !cache.errors.is_empty()
+            || cache.tree_mode != tree_mode || cache.cached_semantic_revision != cache.semantic_revision
+            || self.glr_resolver.is_some();
+        cache.valid = false;
+        let mut dirty = vec![false; cache.forest.len()];
+        let mut work = Vec::new();
+        for (index, node) in cache.forest.iter().enumerate() {
+            let empty = node.start_token == node.end_token;
+            let touched = change.changed &&
+                ((empty && node.start_token >= change.old_begin && node.start_token <= change.old_end)
+                 || (node.terminal && node.start_token < change.old_end && node.end_token > change.old_begin)
+                 || (change.old_begin == change.old_end && node.start_token < change.old_begin
+                     && node.end_token > change.old_begin));
+            if reset || touched
+            {
+                if let Some(flag) = dirty.get_mut(index) { *flag = true; }
+                work.push(index);
+            }
+        }
+        let mut cursor = 0;
+        while cursor < work.len() {
+            let current = match work.get(cursor).copied() { Some(current) => current, None => break };
+            let parents = match cache.forest.get(current) { Some(node) => &node.parents, None => { cursor += 1; continue; } };
+            for parent in parents {
+                if let Some(index) = by_id.get(parent).copied() {
+                    if let Some(flag) = dirty.get_mut(index) {
+                        if !*flag { *flag = true; work.push(index); }
+                    }
+                }
+            }
+            cursor += 1;
+        }
+        // 2) 保留未失效节点并按新 Token 数平移位置，构造本轮工作 forest。
+        let mut forest = GlrForestWork {
+            nodes: Vec::new(), roots: Vec::new(),
+            by_span: std::collections::HashMap::new(),
+            by_id: std::collections::HashMap::new(), seen: Vec::new(),
+            next_id: cache.next_forest_id, first_new_id: cache.next_forest_id,
+        };
+        for (index, mut node) in std::mem::take(&mut cache.forest).into_iter().enumerate() {
+            if dirty.get(index).copied().unwrap_or(false) {
+                cache.invalidated_forest_nodes.push(node.id);
+                cache.invalidated_forest_edge_count += node.alternatives.iter()
+                    .map(|alternative| alternative.children.len()).sum::<usize>();
+                continue;
+            }
+            if change.changed && node.start_token >= change.old_end {
+                node.start_token = node.start_token.saturating_sub(change.old_end).saturating_add(change.new_end);
+                node.end_token = node.end_token.saturating_sub(change.old_end).saturating_add(change.new_end);
+            }
+            let index = forest.nodes.len();
+            forest.by_span.insert((node.symbol, node.start_token, node.end_token), index);
+            forest.by_id.insert(node.id, index);
+            forest.seen.push(vec![false; node.alternatives.len()]);
+            forest.nodes.push(node);
+        }
+        cache.forest_roots.clear();
+        self.glr_forest = Some(forest);
+    }
+
+    /// 收尾共享 forest：过滤未使用的候选，保留从根可达的节点并回填父指针。
+    fn finish_glr_forest(&mut self, cache: &mut GlrIncrementalCache, status: i32)
+    {
+        let mut forest = match self.glr_forest.take()
+        {
+            Some(value) => value,
+            None => return,
+        };
+        // 1) 只保留本轮实际访问过的候选分支。
+        if status != STATUS_OK { forest.roots.clear(); }
+        for (index, node) in forest.nodes.iter_mut().enumerate() {
+            let seen = match forest.seen.get(index) { Some(seen) => seen, None => continue };
+            node.alternatives = std::mem::take(&mut node.alternatives).into_iter().enumerate()
+                .filter(|(slot, _)| seen.get(*slot).copied().unwrap_or(false))
+                .map(|(_, item)| item).collect();
+            node.parents.clear();
+        }
+        // 2) 从根遍历可达节点，重建父子关系。
+        let mut live = vec![false; forest.nodes.len()];
+        let mut work = forest.roots.clone();
+        let mut cursor = 0;
+        while cursor < work.len() {
+            let id = match work.get(cursor).copied() { Some(id) => id, None => break };
+            cursor += 1;
+            let index = match forest.by_id.get(&id).copied() { Some(index) => index, None => continue };
+            if live.get(index).copied().unwrap_or(false) { continue; }
+            if let Some(flag) = live.get_mut(index) { *flag = true; }
+            let children: Vec<u64> = match forest.nodes.get(index) {
+                Some(node) => node.alternatives.iter()
+                    .flat_map(|item| item.children.iter().copied()).collect(),
+                None => continue,
+            };
+            for child in children {
+                let child_index = match forest.by_id.get(&child).copied() { Some(index) => index, None => continue };
+                if let Some(node) = forest.nodes.get_mut(child_index) {
+                    if !node.parents.contains(&id) { node.parents.push(id); }
+                }
+                work.push(child);
+            }
+        }
+        // 3) 写回缓存并统计复用/重建节点数。
+        for (index, node) in forest.nodes.into_iter().enumerate() {
+            if live.get(index).copied().unwrap_or(false) {
+                if node.id < forest.first_new_id { cache.reused_forest_node_count += 1; }
+                else { cache.rebuilt_forest_node_count += 1; }
+                cache.forest.push(node);
+            }
+        }
+        cache.forest_roots = forest.roots;
+        cache.next_forest_id = forest.next_id;
+    }
+
+    /// 增量 GLR 解析的状态码版：先尝试纯语义复用，再按 Token 差异重跑分析。
+    fn run_glr_incremental_mode(&mut self, text: &str, cache: &mut GlrIncrementalCache,
+                                tree_mode: bool) -> i32
+    {
+        // 1) 同文本且语义环境未变时，直接复用上一次成功结果。
+        cache.reused_semantic_results = false;
+        if cache.semantic_reuse == GlrSemanticReusePolicy::Pure
+            && cache.semantic_results_reusable
+            && cache.cached_semantic_revision == cache.semantic_revision
+            && self.glr_resolver.is_none() && !tree_mode && cache.valid && !cache.tree_mode
+            && cache.status == STATUS_OK && cache.text == text
+        {
+            self.glr_clear();
+            self.errors = cache.errors.clone();
+            self.commits = cache.commits.clone();
+            self.glr_results = cache.results.clone();
+            self.glr_result_count = self.glr_results.len();
+            self.result_value = match self.glr_results.first()
+            {
+                Some(value) => *value,
+                None => Default::default(),
+            };
+            self.tree_root = None;
+            cache.reused_semantic_results = true;
+            cache.token_change = GlrTokenChange::default();
+            cache.invalidated_reduce_entries.clear();
+            cache.invalidated_forest_edge_count = 0;
+            cache.invalidated_forest_nodes.clear();
+            cache.reused_forest_node_count = cache.forest.len();
+            cache.rebuilt_forest_node_count = 0;
+            return cache.status;
+        }
+        // 2) 重新词法扫描并计算 Token 差异，定位受影响的归约记录。
+        let (lex_status, tokens) = self.collect_glr_token_spans(text);
+        let change = if cache.valid {
+            Self::diff_glr_token_spans(&cache.tokens, &tokens)
+        } else { GlrTokenChange::default() };
+        let mut invalidated: Vec<usize> = cache.reduce_entries.iter().enumerate()
+            .filter(|(_, entry)| change.changed && if change.old_begin == change.old_end {
+                entry.start_token <= change.old_begin && change.old_begin <= entry.end_token
+            } else {
+                entry.start_token < change.old_end && entry.end_token > change.old_begin
+            }).map(|(index, _)| index).collect();
+        self.prepare_glr_forest(cache, &change, tree_mode);
+        let invalid_ids: std::collections::HashSet<u64> = cache.invalidated_forest_nodes.iter().copied().collect();
+        let mut invalid_entries = vec![false; cache.reduce_entries.len()];
+        for index in &invalidated {
+            if let Some(flag) = invalid_entries.get_mut(*index) { *flag = true; }
+        }
+        for (index, entry) in cache.reduce_entries.iter().enumerate() {
+            if invalid_ids.contains(&entry.forest_node)
+                && !invalid_entries.get(index).copied().unwrap_or(false) {
+                invalidated.push(index);
+            }
+        }
+        // 3) 重跑 GLR 分析并收尾共享 forest。
+        self.glr_clear();
+        self.result_value = Default::default();
+        self.tree_root = None;
+        let status = if lex_status != STATUS_OK { lex_status }
+            else if tree_mode { self.run_glr_tree_loop_only(text) }
+            else { self.run_glr_status(text) };
+        self.finish_glr_forest(cache, status);
+        // 4) 更新缓存统计与语义复用条件。
+        cache.valid = true;
+        cache.tree_mode = tree_mode;
+        cache.text = text.to_string();
+        cache.status = status;
+        cache.errors = self.errors.clone();
+        cache.commits = self.commits.clone();
+        cache.tokens = tokens;
+        cache.token_change = change;
+        cache.semantic_results_reusable = cache.semantic_reuse == GlrSemanticReusePolicy::Pure
+            && !tree_mode && self.glr_resolver.is_none() && status == STATUS_OK;
+        cache.cached_semantic_revision = cache.semantic_revision;
+        cache.results = if cache.semantic_results_reusable { self.glr_results.clone() }
+            else { Vec::new() };
+        cache.reduce_entries = self.glr_reduce_entries.clone();
+        cache.invalidated_reduce_entries = invalidated;
+        cache.result_count = self.glr_result_count;
+        cache.forest_node_count = self.glr_nodes.len();
+        cache.forest_edge_count = self.glr_edges.len();
+        cache.reduce_visit_count = self.glr_path_visits;
+        status
+    }
+
+    /// 返回本次 GLR 解析保留的可接受结果个数。
+    pub fn glr_result_count(&self) -> usize
+    {
+        self.glr_result_count
+    }
+
+    /// 取第 `index` 个可接受结果的语义值；越界返回 `None`。
+    pub fn glr_result(&self, index: usize) -> Option<{{ value_type }}>
+    {
+        self.glr_results.get(index).copied()
+    }
+
+    /// 取第 `index` 棵候选语法树（`%tree` 模式）；越界返回 `None`。
+    pub fn glr_tree(&self, index: usize) -> Option<&Tree>
+    {
+        self.glr_trees.get(index)
+    }

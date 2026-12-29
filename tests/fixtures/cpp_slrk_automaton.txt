@@ -1,0 +1,53 @@
+[SLR(2) 项集族]
+I0:
+    (S -> . A X C, {})
+    (S -> . A Y D, {})
+    (S -> . B Y C, {})
+    (S -> . B X D, {})
+    (__slrk_start -> . S, {})
+I1:
+    (S -> A . X C, {})
+    (S -> A . Y D, {})
+    (X -> . E, {})
+    (Y -> . E, {})
+I2:
+    (S -> B . Y C, {})
+    (S -> B . X D, {})
+    (X -> . E, {})
+    (Y -> . E, {})
+I3:
+    (__slrk_start -> S ., {})
+I4:
+    (S -> A X . C, {})
+I5:
+    (S -> A Y . D, {})
+I6:
+    (X -> E ., {C END, D END})
+    (Y -> E ., {C END, D END})
+I7:
+    (S -> B Y . C, {})
+I8:
+    (S -> B X . D, {})
+I9:
+    (S -> A X C ., {END END})
+I10:
+    (S -> A Y D ., {END END})
+I11:
+    (S -> B Y C ., {END END})
+I12:
+    (S -> B X D ., {END END})
+
+[GOTO 转移]
+GOTO(I0, A) = I1
+GOTO(I0, B) = I2
+GOTO(I0, S) = I3
+GOTO(I1, E) = I6
+GOTO(I1, X) = I4
+GOTO(I1, Y) = I5
+GOTO(I2, E) = I6
+GOTO(I2, X) = I8
+GOTO(I2, Y) = I7
+GOTO(I4, C) = I9
+GOTO(I5, D) = I10
+GOTO(I7, C) = I11
+GOTO(I8, D) = I12

@@ -1,0 +1,1 @@
+错误：第 4 行：%destructor <num> 需要 %union：清理代码绑在 %union 成员上，请先写 %union { ... }

@@ -1,0 +1,21 @@
+[LR(0) 项集族]
+I0:
+    (__slr_start -> . s)
+    (a -> . a NUM)
+    (a -> . NUM)
+    (s -> . a)
+I1:
+    (__slr_start -> s .)
+I2:
+    (a -> a . NUM)
+    (s -> a .)
+I3:
+    (a -> NUM .)
+I4:
+    (a -> a NUM .)
+
+[GOTO 转移]
+GOTO(I0, NUM) = I3
+GOTO(I0, a) = I2
+GOTO(I0, s) = I1
+GOTO(I2, NUM) = I4

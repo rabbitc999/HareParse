@@ -1,0 +1,19 @@
+[package]
+name = "hareparse"
+version = "1.0.0"
+edition = "2021"
+description = "HareParse 生成器的 Rust 重写：一份文法定义文件 → 多语言解析器产物"
+default-run = "HareParse"
+
+[[bin]]
+name = "HareParse"
+path = "src/main.rs"
+
+# 生成器不带任何第三方 crate：模板引擎内置在 `src/template_engine.rs`，
+# 同源的独立 crate 见 `library/template`。
+[dependencies]
+
+[profile.release]
+strip = true
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Globalization", "Win32_System_Console"] }

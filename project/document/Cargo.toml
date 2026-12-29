@@ -1,0 +1,11 @@
+[package]
+name = "document"
+version = "0.1.0"
+edition = "2021"
+description = "仓库文档生成与受管理片段同步工具，零第三方依赖"
+
+[[bin]]
+name = "generate"
+path = "src/main.rs"
+
+[workspace]

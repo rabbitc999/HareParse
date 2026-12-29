@@ -1,0 +1,6 @@
+%mode ll1
+%lookahead 3
+%token NUM "123"
+%start s
+s := NUM { $$ = $1; }
+  ;

@@ -1,0 +1,201 @@
+{# C99 词法 DFA 的**表段**（`generatorLexDfaC` 的 outTables，紧跟关键字表之后）。
+   变量：
+     has_dfa         —— 没有 %token regex / %identifier / %commit 时整段不出现
+     has_regex / has_identifier / has_commits
+     class_count     —— 字符类个数
+     class_map_lines —— 字符类划分：一维 256 项，每行 25 项
+     dfas            —— 编译出来的每个 DFA，字段见 LexDfaInfo：
+                        label / pattern / trans_name / accept_name /
+                        state_count / class_count / transitions / accept_lines
+     regex_dfas      —— %token regex 的 DFA 描述（非标识符的那些）
+     regex_types_lines / regex_orders_lines —— Token 名 / 词法声明序
+     identifier_dfa  —— %identifier 的 DFA 描述
+     commit_dfas / commit_types_lines / commit_skips_lines /
+     commit_orders_lines / commit_slots
+   一维数字表统一每行 25 项（生成期切好行），二维转移表仍按状态逐行输出；
+   空行位置是照着产物摆的，别随手加空行。 #}
+{% if has_dfa %}
+/** @brief 字符类划分表：共 {{ class_count }} 类，'\0' 之外的 256 个字节各归一类；每行 25 项。 */
+const uint8_t s_ParserLexClassMap[256] =
+{
+{% for line in class_map_lines %}{{ line }}
+{% endfor %}};
+/** @brief 字符类总数，用于校验转移表下标与展平偏移。 */
+const uint16_t s_ParserLexClassCount = {{ class_count }}u;
+
+{% for dfa in dfas %}
+/** @brief {{ dfa.label }}：{{ dfa.pattern }}（{{ dfa.state_count }} 状态 × {{ dfa.class_count }} 字符类）。 */
+static const uint16_t {{ dfa.trans_name }}[{{ dfa.state_count }}][{{ dfa.class_count }}] =
+{
+{% for state in dfa.transitions %}
+    { {% for cls in state.cells %}{% if loop_first %}{% else %}, {% endif %}{{ cls }}u{% endfor %} }{% if loop_last %}{% else %},{% endif %}
+{% endfor %}};
+/** @brief {{ dfa.label }} 的接受状态表（每项 0/1）；每行 25 项。 */
+static const uint8_t {{ dfa.accept_name }}[{{ dfa.state_count }}] =
+{
+{% for line in dfa.accept_lines %}{{ line }}
+{% endfor %}};
+
+{% endfor %}
+{% if has_regex %}
+/** @brief %token regex 声明的 Token DFA 描述符：与固定字面量一起做最长匹配。 */
+const ParserLexDfa_T s_ParserRegexDfas[PARSER_REGEX_COUNT] =
+{
+{% for d in regex_dfas %}
+    { &{{ d.trans_name }}[0][0], {{ d.accept_name }}, {{ d.state_count }}u, {{ d.start_state }}u, {{ d.trap_state }}u }{% if loop_last %}{% else %},{% endif %}
+{% endfor %}};
+/** @brief 每条 %token regex 对应的 Token 类型，下标与 s_ParserRegexDfas 一致。 */
+const ParserTokenType_T s_ParserRegexTypes[PARSER_REGEX_COUNT] =
+{
+{% for line in regex_types_lines %}{{ line }}
+{% endfor %}};
+/** @brief 每条 %token regex 的词法声明序，用于同长度优先级比较。 */
+const int32_t s_ParserRegexOrders[PARSER_REGEX_COUNT] =
+{
+{% for line in regex_orders_lines %}{{ line }}
+{% endfor %}};
+
+{% endif %}
+{% if has_identifier %}
+/** @brief %identifier 声明的标识符 DFA 描述符。 */
+static const ParserLexDfa_T s_ParserIdentifierDfa =
+    { &{{ identifier_dfa.trans_name }}[0][0], {{ identifier_dfa.accept_name }}, {{ identifier_dfa.state_count }}u, {{ identifier_dfa.start_state }}u, {{ identifier_dfa.trap_state }}u };
+
+{% endif %}
+/** @brief %commit 声明的片段 DFA：与 %token 一起做最长匹配；
+ * 同长度时按声明序，先声明优先（skip 命中直接丢掉）。 */
+const ParserLexDfa_T s_ParserCommitDfas[{{ commit_slots }}] =
+{
+{% if has_commits %}
+{% for d in commit_dfas %}
+    { &{{ d.trans_name }}[0][0], {{ d.accept_name }}, {{ d.state_count }}u, {{ d.start_state }}u, {{ d.trap_state }}u }{% if loop_last %}{% else %},{% endif %}
+{% endfor %}
+{% else %}
+    { NULL, NULL, 0u, 0u, 0u }
+{% endif %}
+};
+/** @brief 每条 %commit 片段的类型名，下标与 s_ParserCommitDfas 一致；无声明时仅含 NULL。 */
+const char *const s_ParserCommitTypes[{{ commit_slots }}] =
+{
+{% if has_commits %}
+{% for line in commit_types_lines %}{{ line }}
+{% endfor %}
+{% else %}
+    NULL
+{% endif %}
+};
+/** @brief 每条 %commit 片段是否跳过（1 丢掉原文，0 收进容器）。 */
+const uint8_t s_ParserCommitSkips[{{ commit_slots }}] =
+{
+{% if has_commits %}
+{% for line in commit_skips_lines %}{{ line }}
+{% endfor %}
+{% else %}
+    0u
+{% endif %}
+};
+/** @brief 每条 %commit 片段的词法声明序，用于与 Token 同长度时打破平局。 */
+const int32_t s_ParserCommitOrders[{{ commit_slots }}] =
+{
+{% if has_commits %}
+{% for line in commit_orders_lines %}{{ line }}
+{% endfor %}
+{% else %}
+    0
+{% endif %}
+};
+
+/** @brief 用 DFA 执行受预算控制的最长前缀匹配。
+ *
+ * 所有指针、状态、字符类与展平下标在使用前都做范围检查，任何异常都以
+ * PE_REGEX_NO_MATCH / PE_REGEX_LIMIT / PE_REGEX_CANCELLED 返回，不终止进程。
+ * @param pDfa DFA 描述符，可空。@param pText 输入文本，可空。@param length 输入字节数。
+ * @param pLimits 可空的预算。@return 匹配状态、长度与执行步数。
+ */
+PeRegexResult Parser_LexDfaMatchEx(const ParserLexDfa_T *pDfa, const char *pText,
+                                 size_t length, const PeRegexLimits *pLimits)
+{
+    PeRegexResult result;
+    PeRegexLimits limits;
+    size_t at, best = 0;
+    uint16_t state;
+    int found;
+    memset(&result, 0, sizeof(result));
+    memset(&limits, 0, sizeof(limits));
+    /* 1) 准备预算并校验描述符、起始状态与字符类表 */
+    if (pLimits != NULL) limits = *pLimits;
+    if (!limits.maxSteps) limits.maxSteps = 1000000u;
+    if ((pDfa == NULL) || (pText == NULL) || (pDfa->pTrans == NULL) ||
+        (pDfa->pAccept == NULL) || (s_ParserLexClassCount == 0u)) return result;
+    state = pDfa->startState;
+    if (state >= pDfa->stateCount) return result;
+    found = pDfa->pAccept[state] != 0;
+    /* 2) 按字符类走 DFA：陷阱状态、越界状态/类或展平溢出均提前停止 */
+    for (at = 0; at < length; ++at) {
+        uint8_t cls;
+        uint32_t row, offset;
+        if (limits.cancel != NULL && limits.cancel(limits.userData)) {
+            result.status = PE_REGEX_CANCELLED; return result;
+        }
+        if (result.steps >= limits.maxSteps) {
+            result.status = PE_REGEX_LIMIT; return result;
+        }
+        ++result.steps;
+        cls = s_ParserLexClassMap[(unsigned char)pText[at]];
+        if (cls >= s_ParserLexClassCount) break;
+        row = (uint32_t)state;
+        if (row > (UINT32_MAX - (uint32_t)cls) / (uint32_t)s_ParserLexClassCount) break;
+        offset = row * (uint32_t)s_ParserLexClassCount + (uint32_t)cls;
+        if ((size_t)offset >= (size_t)pDfa->stateCount * (size_t)s_ParserLexClassCount) break;
+        state = pDfa->pTrans[offset];
+        if ((state >= pDfa->stateCount) || (state == pDfa->trapState)) break;
+        if (pDfa->pAccept[state] != 0u) { best = at + 1; found = 1; }
+    }
+    /* 3) 回填最长接受前缀，长度不会超过输入长度 */
+    result.status = found ? PE_REGEX_MATCH : PE_REGEX_NO_MATCH;
+    result.byteLength = found ? best : 0;
+    return result;
+}
+/** @brief 使用配置预算匹配并保存结果；长度超出 uint32_t 容量时返回 0。
+ * @param pDfa DFA。@param pText 输入。@param length 输入字节数。@return 前缀字节数。
+ */
+uint32_t Parser_LexDfaMatchLength(const ParserLexDfa_T *pDfa, const char *pText, size_t length)
+{
+    const PeRegexResult *pResult;
+    if (s_ParserRegexResult.status < 0) return 0;
+    s_ParserRegexResult = Parser_LexDfaMatchEx(pDfa, pText, length, &s_ParserRegexLimits);
+    pResult = &s_ParserRegexResult;
+    if ((pResult->status != PE_REGEX_MATCH) ||
+        (pResult->byteLength > (size_t)UINT32_MAX)) return 0;
+    return (uint32_t)pResult->byteLength;
+}
+/** @brief 兼容以 NUL 结束的输入。@param pDfa DFA。@param pText 文本。@return 字节数。 */
+uint32_t Parser_LexDfaMatch(const ParserLexDfa_T *pDfa, const char *pText)
+{
+    return pText == NULL ? 0 : Parser_LexDfaMatchLength(pDfa, pText, strlen(pText));
+}
+
+{% if has_identifier %}
+/** @brief 取最长标识符前缀长度。 @param pText 文本。
+ *  @retval 长度（0 表示不是标识符开头）。 */
+uint32_t Parser_TokenIdentifierLength(const char *pText)
+{
+    if (pText == NULL) { return 0u; }
+    return Parser_LexDfaMatch(&s_ParserIdentifierDfa, pText);
+}
+
+/** @brief 整串是否是标识符：长度需在输入内且恰好以 NUL 结束。 @param pText 文本。
+ *  @retval 1 是标识符。 */
+uint8_t Parser_TokenIsIdentifier(const char *pText)
+{
+    uint32_t length = 0u;
+    size_t textLength = 0u;
+    if (pText == NULL) { return 0u; }
+    length = Parser_TokenIdentifierLength(pText);
+    textLength = strlen(pText);
+    return ((length > 0u) && ((size_t)length <= textLength) &&
+            (pText[length] == '\0')) ? 1u : 0u;
+}
+
+{% endif %}
+{% endif %}

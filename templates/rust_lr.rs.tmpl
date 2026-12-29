@@ -1,0 +1,617 @@
+    // ---------- LR 分析栈 ----------
+
+    /// 安全读取 ACTION 表：状态或终结符越界时返回 `0`（无动作 / 出错）。
+    fn lr_action_at(&self, state: i32, terminal: i32) -> i32
+    {
+        if (state < 0) || (terminal < 0)
+        {
+            return 0;
+        }
+        _ACTION
+            .get(state as usize)
+            .and_then(|row| row.get(terminal as usize))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// 安全读取 LR(k) 第二层归约表：越界时返回 `0`（该列无归约动作）。
+    fn lr_reduce_at(&self, state: i32, column: i32) -> i32
+    {
+        if (state < 0) || (column < 0)
+        {
+            return 0;
+        }
+        _REDUCE
+            .get(state as usize)
+            .and_then(|row| row.get(column as usize))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// 安全读取 GOTO 表：越界时返回 `INVALID_STATE`。
+    fn lr_goto_at(&self, state: i32, lhs: i32) -> i32
+    {
+        if (state < 0) || (lhs < 0)
+        {
+            return INVALID_STATE;
+        }
+        _GOTO
+            .get(state as usize)
+            .and_then(|row| row.get(lhs as usize))
+            .copied()
+            .unwrap_or(INVALID_STATE)
+    }
+
+    /// 安全读取产生式右部长度；产生式越界时返回 `-1`（无效产生式）。
+    fn lr_production_length(&self, production: i32) -> i32
+    {
+        if production < 0
+        {
+            return -1;
+        }
+        _PRODUCTION_LENGTH
+            .get(production as usize)
+            .copied()
+            .unwrap_or(-1)
+    }
+
+    /// 安全读取产生式左部非终结符编号；越界时返回 `-1`。
+    fn lr_production_lhs(&self, production: i32) -> i32
+    {
+        if production < 0
+        {
+            return -1;
+        }
+        _PRODUCTION_LHS
+            .get(production as usize)
+            .copied()
+            .unwrap_or(-1)
+    }
+
+    /// 读取栈顶状态；栈为空或状态缺失时返回 `INVALID_STATE`。
+    fn lr_top_state(&self) -> i32
+    {
+        self.top
+            .checked_sub(1)
+            .and_then(|pos| self.states.get(pos))
+            .copied()
+            .unwrap_or(INVALID_STATE)
+    }
+
+    /// 把一个状态 / 符号 / 语义值 / 语法树节点压入 LR 分析栈；栈满返回 `STATUS_ERR_STACK`。
+    fn lr_push(
+        &mut self,
+        state: i32,
+        symbol: i32,
+        value: {{ value_type }},
+        name: &str,
+        node: Option<Tree>,
+    ) -> i32
+    {
+        // 1) 栈深上限检查，避免无界增长
+        if MAX_STACK_DEPTH != 0 && self.top >= MAX_STACK_DEPTH
+        {
+            return STATUS_ERR_STACK;
+        }
+        // 2) 各个平行栈同步压入并刷新栈顶高度
+        self.states.push(state);
+        self.symbols.push(symbol);
+        self.values.push(value);
+        self.names.push(name.to_string());
+        self.nodes.push(node);
+        self.top = self.states.len();
+        STATUS_OK
+    }
+
+    /// 把 LR 分析栈截断到 `new_top`（`new_top` 不小于当前栈顶时什么都不做）。
+    fn lr_pop_to(&mut self, new_top: usize)
+    {
+        if new_top >= self.top
+        {
+            return;
+        }
+        self.states.truncate(new_top);
+        self.symbols.truncate(new_top);
+        self.values.truncate(new_top);
+        self.names.truncate(new_top);
+        self.nodes.truncate(new_top);
+        self.top = new_top;
+    }
+
+    /// 弹出 LR 分析栈最上面的一项。
+    fn lr_discard_top(&mut self)
+    {
+        if let Some(new_top) = self.top.checked_sub(1)
+        {
+            self.lr_pop_to(new_top);
+        }
+    }
+
+    /// 移进：把当前 Token 压栈；`%tree` 时顺带建一个叶子节点。
+    fn lr_shift(&mut self, state: i32, tree_mode: bool) -> i32
+    {
+        // 1) 建叶子节点（仅建树模式）并摘取当前 Token 信息
+        let node = if tree_mode
+        {
+            Some(make_leaf(&self.current))
+        }
+        else
+        {
+            None
+        };
+        let (kind, value, text) = (
+            self.current.kind,
+            self.current.value.clone(),
+            self.current.text.clone(),
+        );
+        // 2) 压栈，必要时记录增量解析检查点
+        let status = self.lr_push(state, kind, value.clone(), &text, node);
+{% if lr_incremental %}        if (status == STATUS_OK) && !tree_mode
+        {
+            self.lr_record_incremental_point(kind, value, &text);
+        }
+{% endif %}        status
+    }
+
+{% if lr_incremental %}    /// LR 增量友好记录：保存本次移进的 Token，并按间隔保存前缀栈快照。
+    fn lr_record_incremental_point(&mut self, kind: i32, value: {{ value_type }},
+                                   text: &str)
+    {
+        if !self.lr_incremental_recording
+        {
+            return;
+        }
+        // 1) 追加本次移进的 Token
+        self.lr_incremental_tokens.push(IncrementalToken {
+            kind,
+            value,
+            text: text.to_string(),
+            line: self.current.line,
+            column: self.current.column,
+            offset: self.current.offset,
+        });
+        // 2) 到达设定间隔时保存一份前缀栈快照
+        let token_index = self.lr_incremental_tokens.len();
+        let interval = self.lr_incremental_interval;
+        if (interval == 0) || ((token_index % interval) != 0)
+        {
+            return;
+        }
+        self.lr_incremental_checkpoints.push(LrStackCheckpoint {
+            token_index,
+            top: self.top,
+            states: self.states.clone(),
+            symbols: self.symbols.clone(),
+            values: self.values.clone(),
+            names: self.names.clone(),
+        });
+    }
+
+{% endif %}
+    /// 归约：执行语义动作、弹出右部、按 GOTO 压回结果。
+    fn lr_reduce(&mut self, production: i32, tree_mode: bool) -> i32
+    {
+        // 1) 查产生式元数据并校验右部长度与栈深
+        let length = self.lr_production_length(production);
+        if length < 0
+        {
+            return STATUS_ERR_STACK;
+        }
+        let length = length as usize;
+        let lhs = self.lr_production_lhs(production);
+        if lhs < 0
+        {
+            return STATUS_ERR_STACK;
+        }
+        if length > self.top
+        {
+            return STATUS_ERR_STACK;
+        }
+        let base = self.top - length;
+        let mut node: Option<Tree> = None;
+        let mut result_value: {{ value_type }} = Default::default();
+        // 2) 建树模式收集右部子树；语义模式回填 action_values 并执行动作
+        if tree_mode
+        {
+            let mut branch = Tree::new(tree_name(lhs), "");
+            for index in 0..length
+            {
+                if let Some(child) = base
+                    .checked_add(index)
+                    .and_then(|pos| self.nodes.get_mut(pos))
+                    .and_then(|slot| slot.take())
+                {
+                    branch.add_child(child);
+                }
+            }
+            node = Some(branch);
+        }
+        else
+        {
+            for index in 0..length
+            {
+                let value = match base
+                    .checked_add(index)
+                    .and_then(|pos| self.values.get(pos))
+                {
+                    Some(value) => value.clone(),
+                    None => return STATUS_ERR_STACK,
+                };
+                match self.action_values.get_mut(index)
+                {
+                    Some(slot) => *slot = value,
+                    None => return STATUS_ERR_STACK,
+                }
+            }
+            let values = std::mem::take(&mut self.action_values);
+            let mut result = Holder {
+                value: Default::default(),
+            };
+            let status = self.apply_action(production, &values, &mut result);
+            self.action_values = values;
+            if status != STATUS_OK
+            {
+                return STATUS_ERR_SYNTAX;
+            }
+            result_value = result.value;
+        }
+        // 3) 弹出右部，按 GOTO 表把左部结果压回栈
+        self.lr_pop_to(base);
+        if self.top == 0
+        {
+            let (line, column) = (self.current.line, self.current.column);
+            self.set_error(STATUS_ERR_STACK, line, column, "归约后分析栈为空");
+            return STATUS_ERR_STACK;
+        }
+        let state = self.lr_goto_at(self.lr_top_state(), lhs);
+        if state == INVALID_STATE
+        {
+            let (line, column) = (self.current.line, self.current.column);
+            self.set_error(STATUS_ERR_SYNTAX, line, column, "GOTO 表没有匹配项");
+            return STATUS_ERR_SYNTAX;
+        }
+        self.lr_push(state, lhs, result_value, "", node)
+    }
+
+    /// panic reduce：`%sync` 恢复时先把栈顶状态上待归约的项做掉。
+    fn lr_panic_reduce(&mut self, state: i32, tree_mode: bool) -> i32
+    {
+        // 1) LR(k) / LALR(k)：按归约列查找第一个非空右部归约
+        if _LOOKAHEAD_K > 1
+        {
+            for column in 0.._LOOKAHEAD_COLUMN_COUNT
+            {
+                let action = self.lr_reduce_at(state, column as i32);
+                if action >= 0
+                {
+                    continue;
+                }
+                let production = -action - 1;
+                let length = self.lr_production_length(production);
+                if length <= 0
+                {
+                    continue;
+                }
+                if (length as usize) > self.top
+                {
+                    return STATUS_ERR_SYNTAX;
+                }
+                return self.lr_reduce(production, tree_mode);
+            }
+            return STATUS_ERR_SYNTAX;
+        }
+        // 2) k = 1：直接按终结符查找 ACTION 表中的归约动作
+        for terminal in 0.._TERMINAL_COUNT
+        {
+            let action = self.lr_action_at(state, terminal as i32);
+            if action >= 0
+            {
+                continue;
+            }
+            let production = -action - 1;
+            let length = self.lr_production_length(production);
+            if length <= 0
+            {
+                continue;
+            }
+            if (length as usize) > self.top
+            {
+                return STATUS_ERR_SYNTAX;
+            }
+            return self.lr_reduce(production, tree_mode);
+        }
+        STATUS_ERR_SYNTAX
+    }
+
+    /// 按 k 元组展望符编码出用于二分查找的整数码。
+    fn lookahead_code_long(&self, head_kind: i32) -> i64
+    {
+        let mut code = head_kind as i64;
+        let mut scale = _TERMINAL_COUNT as i64;
+        for index in 1.._LOOKAHEAD_K
+        {
+            let next_kind = self.lookahead
+                .get(index as usize - 1)
+                .map_or(0, |token| token.kind);
+            code += (next_kind as i64) * scale;
+            scale *= _TERMINAL_COUNT as i64;
+        }
+        code
+    }
+
+    /// 二分查找窗口对应的归约列；没有这一列返回 `-1`。
+    fn find_lookahead_column(&self, code: i64) -> i32
+    {
+        if _LOOKAHEAD_COLUMN_COUNT == 0
+        {
+            return -1;
+        }
+        let mut low = 0usize;
+        let mut high = _LOOKAHEAD_COLUMN_COUNT - 1;
+        while low <= high
+        {
+            let mid = low + (high - low) / 2;
+            let mid_code = match _LOOKAHEAD_CODE.get(mid).copied()
+            {
+                Some(value) => value,
+                None => return -1,
+            };
+            if mid_code == code
+            {
+                return _LOOKAHEAD_COLUMN.get(mid).copied().unwrap_or(-1);
+            }
+            if mid_code < code
+            {
+                low = mid + 1;
+            }
+            else
+            {
+                if mid == 0
+                {
+                    break;
+                }
+                high = mid - 1;
+            }
+        }
+        -1
+    }
+
+    /// 两层查表：先按 k 元组展望符查归约列，再按窗口首个 Token 查移进。
+    fn lookup_window_action(&self, state: i32, head_kind: i32) -> i32
+    {
+        if _LOOKAHEAD_K <= 1
+        {
+            return self.lr_action_at(state, head_kind);
+        }
+        let column = self.find_lookahead_column(self.lookahead_code_long(head_kind));
+        if column >= 0
+        {
+            let reduced = self.lr_reduce_at(state, column);
+            if reduced != 0
+            {
+                return reduced;
+            }
+        }
+        self.lr_action_at(state, head_kind)
+    }
+
+    /// 当前状态下是否存在可移进的同步 Token。
+    fn lr_can_shift_sync_token(&self, state: i32) -> bool
+    {
+        for kind in _SYNC_TOKENS
+        {
+            if self.lr_action_at(state, *kind) > 0
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 语法错误恢复：`error` 产生式优先，`%sync` 兜底。
+    fn lr_recover(&mut self, tree_mode: bool) -> i32
+    {
+        // ① 已经在错误状态里：先丢掉当前 lookahead 再试
+        if self.error_status > 0
+        {
+            while self.current.kind != TOKEN_END
+            {
+                if self.advance_window() != STATUS_OK
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                let kind = self.current.kind;
+                let state = self.lr_top_state();
+                if (state != INVALID_STATE)
+                    && (kind >= 0)
+                    && ((kind as usize) < _TERMINAL_COUNT)
+                    && (self.lookup_window_action(state, kind) != 0)
+                {
+                    self.error_status = ERROR_RECOVERY_TOKENS;
+                    return STATUS_OK;
+                }
+            }
+            return STATUS_ERR_SYNTAX;
+        }
+        // ② error 产生式：弹栈到能移进 error 的状态
+        if _HAS_ERROR_TOKEN
+        {
+            while self.top > 0
+            {
+                let action = self.lr_action_at(self.lr_top_state(), _ERROR_TOKEN_ID);
+                if action > 0
+                {
+                    let status = self.lr_push(
+                        action - 1,
+                        _ERROR_TOKEN_ID,
+                        Default::default(),
+                        "error",
+                        None,
+                    );
+                    if status != STATUS_OK
+                    {
+                        return STATUS_ERR_STACK;
+                    }
+                    self.error_status = ERROR_RECOVERY_TOKENS;
+                    return STATUS_OK;
+                }
+                self.lr_discard_top();
+            }
+        }
+        // ③ %sync panic mode：弹栈到能移进某个同步 Token 的状态，再丢输入到它
+        if !_SYNC_TOKENS.is_empty()
+        {
+            let mut reduce_budget = 256;
+            while self.top > 0
+            {
+                let state = self.lr_top_state();
+                if state == INVALID_STATE
+                {
+                    return STATUS_ERR_SYNTAX;
+                }
+                if self.lr_can_shift_sync_token(state)
+                {
+                    while (self.current.kind != TOKEN_END)
+                        && !is_sync_token(self.current.kind)
+                    {
+                        if self.advance_window() != STATUS_OK
+                        {
+                            return STATUS_ERR_LEXER;
+                        }
+                    }
+                    if self.current.kind == TOKEN_END
+                    {
+                        return STATUS_ERR_SYNTAX;
+                    }
+                    let action = self.lr_action_at(state, self.current.kind);
+                    if action > 0
+                    {
+                        if self.lr_shift(action - 1, tree_mode) != STATUS_OK
+                        {
+                            return STATUS_ERR_STACK;
+                        }
+                        if self.advance_window() != STATUS_OK
+                        {
+                            return STATUS_ERR_LEXER;
+                        }
+                        self.error_status = ERROR_RECOVERY_TOKENS;
+                        return STATUS_OK;
+                    }
+                }
+                else if (reduce_budget > 0)
+                    && (self.lr_panic_reduce(state, tree_mode) == STATUS_OK)
+                {
+                    reduce_budget -= 1;
+                    if _LOOKAHEAD_K > 1
+                    {
+                        let next_state = self.lr_top_state();
+                        if next_state == INVALID_STATE
+                        {
+                            return STATUS_ERR_SYNTAX;
+                        }
+                        if self.lookup_window_action(next_state, self.current.kind) != 0
+                        {
+                            self.error_status = ERROR_RECOVERY_TOKENS;
+                            return STATUS_OK;
+                        }
+                    }
+                    continue;
+                }
+                self.lr_discard_top();
+            }
+        }
+        STATUS_ERR_SYNTAX
+    }
+
+    /// LR 主循环：移进 / 归约 / 接受。
+    fn run_lr_loop(&mut self, tree_mode: bool) -> i32
+    {
+        // 重置状态栈到初始状态 0，再继续主循环
+        self.reset_states();
+        self.continue_lr_loop(tree_mode)
+    }
+
+    /// 从当前 lookahead 与现有 LR 栈继续主循环。
+    fn continue_lr_loop(&mut self, tree_mode: bool) -> i32
+    {
+        loop
+        {
+            // 1) 读取栈顶状态并检查状态 / Token 越界
+            let state = self.lr_top_state();
+            let kind = self.current.kind;
+            if (state < 0) || (state == INVALID_STATE)
+                || (state >= _STATE_COUNT as i32)
+                || (kind < 0) || ((kind as usize) >= _TERMINAL_COUNT)
+            {
+                let (line, column) = (self.current.line, self.current.column);
+                self.set_error(STATUS_ERR_SYNTAX, line, column, "状态或 Token 越界");
+                return STATUS_ERR_SYNTAX;
+            }
+            // 2) 查 ACTION / REDUCE 表决定接受、移进或归约
+            let action = self.lookup_window_action(state, kind);
+            if action == ACCEPT_ACTION
+            {
+                // 3) 接受：取出栈顶语义值与语法树根节点
+                let top_index = self.top.saturating_sub(1);
+                match self.values.get(top_index)
+                {
+                    Some(value) => self.result_value = value.clone(),
+                    None =>
+                    {
+                        let (line, column) = (self.current.line, self.current.column);
+                        self.set_error(STATUS_ERR_STACK, line, column, "分析栈为空");
+                        return STATUS_ERR_STACK;
+                    }
+                }
+                if tree_mode
+                {
+                    self.tree_root = self.nodes
+                        .get_mut(top_index)
+                        .and_then(|node| node.take());
+                }
+                return STATUS_OK;
+            }
+            // 4) 移进：压入目标状态并推进输入窗口
+            if action > 0
+            {
+                if self.lr_shift(action - 1, tree_mode) != STATUS_OK
+                {
+                    let (line, column) = (self.current.line, self.current.column);
+                    self.set_error(STATUS_ERR_STACK, line, column, "分析栈已满");
+                    return STATUS_ERR_STACK;
+                }
+                if self.advance_window() != STATUS_OK
+                {
+                    return STATUS_ERR_LEXER;
+                }
+                if self.error_status > 0
+                {
+                    self.error_status -= 1;
+                }
+                continue;
+            }
+            // 5) 归约：按 -action - 1 执行对应产生式
+            if action < 0
+            {
+                if self.lr_reduce(-action - 1, tree_mode) != STATUS_OK
+                {
+                    return STATUS_ERR_SYNTAX;
+                }
+                continue;
+            }
+            // 6) 无动作：记录期望 Token 并尝试错误恢复
+            if self.error_status == 0
+            {
+                let expected = _EXPECTED.get(state as usize).copied().unwrap_or(&[]);
+                self.set_syntax_error(state, expected);
+                if self.errors.len() >= MAX_ERRORS
+                {
+                    return STATUS_ERR_SYNTAX;
+                }
+            }
+            if self.lr_recover(tree_mode) != STATUS_OK
+            {
+                return STATUS_ERR_SYNTAX;
+            }
+        }
+    }

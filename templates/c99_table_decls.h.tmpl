@@ -1,0 +1,68 @@
+{# C99 分析表的**声明**（`CodeGenC99::tableDeclsC` 的产物，插在 parser.c 里
+   `c99_parser_c_custom.c.tmpl` 的 `{{ table_decls }}`）。
+   变量：
+     lr_mode            —— LR 家族还是 LL 家族（两套 extern 完全不同）
+     state_count / terminal_count / nonterm_count
+     expected_rows      —— 「每一行期望哪些 Token」的行数（LR 按状态、LL 按非终结符）
+     expected_start_count —— expectedRows + 1
+     expected_fallback  —— 期望集为空时的兜底说明（LL 说「产生式」、LR 说「动作」）
+     lr_reduce / reduce_columns —— LR(k) 第二层归约表要不要发、多少列
+     ll_columns         —— 预测分析表的列数（k=1 用终结符数，否则用 k 元组列数）
+     ll_lookahead / ll_follow —— LL 的列编码表 / FOLLOW 集要不要发
+   「每一行期望哪些 Token」那段声明在两条分支里各写了一遍（模板里重复几行没关系，
+   总比让生成器拼字符串好）；`{{ expected_decls }}` 的值自带尾换行，所以两个分支里
+   都把它紧贴在下一行内容前面。 #}
+{% if lr_mode %}
+/* 分析表定义在 parser_table.c，由链接器解析 */
+/** @brief ACTION 表：0 出错、>0 移进到 action-1、<0 归约 -action-1、INT32_MAX 接受。 */
+extern const int32_t s_ParserAction[{{ state_count }}][{{ terminal_count }}];
+/** @brief GOTO 表：UINT16_MAX 表示无匹配项。 */
+extern const uint16_t s_ParserGoto[{{ state_count }}][{{ nonterm_count }}];
+/** @brief 产生式总数；s_ParserProductionLength / s_ParserProductionLhs 分文件定义，
+ *         本文件只见 extern 声明，不能用 sizeof 求元素个数。 */
+#define PARSER_PRODUCTION_COUNT {{ production_count }}u
+/** @brief 每个产生式右部长度。 */
+extern const uint16_t s_ParserProductionLength[];
+/** @brief 每个产生式左部非终结符编号。 */
+extern const uint16_t s_ParserProductionLhs[];
+/** @brief 每一行「期望的 Token」的行数（语法错误时填 ParserError_T::expected）。 */
+#define PARSER_EXPECTED_ROW_COUNT {{ expected_rows }}u
+/** @brief 每一行期望集合在 s_ParserExpectedData 中的起止下标（长度比行数多 1）。 */
+extern const uint32_t s_ParserExpectedStart[{{ expected_start_count }}];
+/** @brief 各行期望 Token 编号的紧凑数据。 */
+extern const uint32_t s_ParserExpectedData[];
+/** @brief 期望集为空时的兜底说明（LL 说「产生式」、LR 说「动作」）。 */
+#define PARSER_EXPECTED_FALLBACK "{{ expected_fallback }}"
+{% if lr_reduce %}
+/** @brief LR(k) 第二层归约/接受表（按 k 元组展望符建列）。 */
+extern const int32_t s_ParserReduce[{{ state_count }}][{{ reduce_columns }}];
+/** @brief 升序排列的列编码，供二分查找。 */
+extern const int64_t s_ParserLookaheadCode[];
+/** @brief 列编码对应的列号。 */
+extern const uint16_t s_ParserLookaheadColumn[];
+{% endif %}
+{% else %}
+/* 预测分析表定义在 parser_table.c，由链接器解析 */
+/** @brief LL(k) 预测分析表。 */
+extern const int16_t s_ParserTable[{{ nonterm_count }}][{{ ll_columns }}];
+{% if ll_lookahead %}
+/** @brief 升序排列的列编码，供二分查找。 */
+extern const int64_t s_ParserLookaheadCode[];
+/** @brief 列编码对应的列号。 */
+extern const uint16_t s_ParserLookaheadColumn[];
+{% endif %}
+{% if ll_follow %}
+/** @brief FOLLOW 集（LL 的错误恢复用）。 */
+extern const uint8_t s_ParserFollow[{{ nonterm_count }}][{{ terminal_count }}];
+{% endif %}
+/** @brief 每一行「期望的 Token」的行数（语法错误时填 ParserError_T::expected）。 */
+#define PARSER_EXPECTED_ROW_COUNT {{ expected_rows }}u
+/** @brief 每一行期望集合在 s_ParserExpectedData 中的起止下标（长度比行数多 1）。 */
+extern const uint32_t s_ParserExpectedStart[{{ expected_start_count }}];
+/** @brief 各行期望 Token 编号的紧凑数据。 */
+extern const uint32_t s_ParserExpectedData[];
+/** @brief 期望集为空时的兜底说明（LL 说「产生式」、LR 说「动作」）。 */
+#define PARSER_EXPECTED_FALLBACK "{{ expected_fallback }}"
+/** @brief 标记每个非终结符是否可推导空串。 */
+extern const uint8_t s_ParserProductionIsLeftEmpty[];
+{% endif %}

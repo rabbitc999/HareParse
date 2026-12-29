@@ -1,0 +1,7 @@
+%mode ll1
+%token NUM "123"
+%token SEMI ";"
+%start s
+s := NUM SEMI { $$ = $1; }
+  | error SEMI { $$ = 0; }
+  ;

@@ -1,0 +1,48 @@
+/// 从标准输入读一行（读到换行或 EOF 为止，去掉行尾换行）。
+fn read_line() -> String
+{
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    // 1) 去掉行尾的 \n / \r，兼容 CRLF 与 LF 两种换行。
+    while line.ends_with('\n') || line.ends_with('\r')
+    {
+        line.pop();
+    }
+    line
+}
+
+/// 演示程序入口：读一行输入（到换行或 EOF）后开始解析。
+fn main()
+{
+    // 1) 读取一行输入并打印，便于对照解析结果。
+    let input_text = read_line();
+    println!("解析输入: {}", input_text);
+    // 2) 调用公开解析入口；失败时使用 first() 安全取首条错误，不做下标访问。
+    let mut engine = Parser::new();
+    if let Err(failure) = engine.run_text(&input_text)
+    {
+        match failure.first()
+        {
+            Some(error) => println!(
+                "解析失败: code={} line={} column={} message={}",
+                error.code, error.line, error.column, error.message
+            ),
+            None => println!("解析失败: {}", parser::status_name(failure.status)),
+        }
+        std::process::exit(1);
+    }
+    // 3) 打印成功信息、%commit 片段与最终解析结果 / 语法树。
+    println!("解析成功");
+{% if dd %}    // 递归下降只保留第 1 条匹配路径的结果（按产生式声明顺序逐条试，失败回退
+    // 输入位置再试下一条）；有歧义的文法不会像 GLR 那样列出全部解释。
+{% endif %}{{ demo_commits }}
+{% if tree %}    if let Ok(tree) = engine.parse_tree(&input_text)
+    {
+        println!("语法树:");
+        tree.print();
+    }
+
+{% else %}    println!("解析结果: {:?}", engine.result());
+
+{% endif %}    std::process::exit(0);
+}

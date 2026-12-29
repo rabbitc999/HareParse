@@ -1,0 +1,62 @@
+    /// 取下一个词法单元。
+    ///
+    /// 顺序与 C 目标一致：跳过空白（`%space`）→ 双引号字符串 → `%token regex`
+    /// 与固定字面量一起做最长匹配（字面量优先）→ 数字 → 标识符。
+{% if post_lex %}    /// 调用词法成功后执行的 `%post_lex` 动作，可在返回前改写 Token。
+    fn lex_next(&mut self, token: &mut Token) -> i32
+    {
+        let status = self.lex_next_raw(token);
+        if status == STATUS_OK && token.kind != TOKEN_END
+        {
+            Self::post_lex(token);
+        }
+        status
+    }
+
+    /// `%post_lex` 用户动作：对刚生成的 Token 做后处理。
+    fn post_lex(token: &mut Token)
+    {
+{{ post_lex }}
+    }
+
+{% endif %}    /// 真正执行词法扫描（不含 `%post_lex` 后处理），成功返回 `STATUS_OK`。
+    fn lex_next{% if post_lex %}_raw{% endif %}(&mut self, item: &mut Token) -> i32
+    {
+        // %commit 命中时是「吃掉这段原文（收进容器或丢掉）再继续取 Token」，
+        // 不是 Token，所以整段套一个循环。
+        loop
+        {
+        // 1) 跳过 %space 空白；命中以空白 / \b 开头的字面量时留给用户规则。
+        while lex_is_skip_char(self.peek(0))
+        {
+            // 空白也可能是 Token（%token NL "\n" / %token SP "\b"）：
+            // 命中以空白开头的字面量就停手，交给词法匹配
+            if lex_blank_rule_hit(&self.input, self.text_pos)
+            {
+                break;
+            }
+            self.read_char();
+        }
+        // 2) 位置在跳完空白之后再定（与其它目标的列号一致）；EOF 直接产出 TOKEN_END。
+        item.line = self.line;
+        item.column = self.column;
+        item.offset = self.byte_pos as u32;
+        if self.peek(0).is_none()
+        {
+            item.kind = TOKEN_END;
+            return STATUS_OK;
+        }
+
+        // 3) 按优先级依次尝试：内建字符串、固定字面量与正则 DFA、数字、标识符。
+{{ lex_string_block }}
+
+{{ lex_match_block }}
+
+{{ lex_number_block }}
+
+{{ lex_identifier_block }}
+
+        // 4) 一条规则都没命中：认不出来的字符（细分码，与其它目标一致）。
+        return STATUS_ERR_LEX_CHAR;
+        }
+    }

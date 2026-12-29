@@ -1,0 +1,105 @@
+{# C99 词法 DFA 的**声明段**（`generatorLexDfaC` 的 outDecls）。
+   变量：
+     has_dfa        —— 有没有 %token regex / %identifier / %commit（没有就只发壳）
+     has_regex      —— 有没有 %token regex（决定 PARSER_REGEX_COUNT 那三行）
+     has_identifier —— 有没有 %identifier
+     regex_count    —— %token regex 的条数
+     commit_count   —— %commit / %trivia 的条数
+     commit_slots   —— commit 表长度（没有 commit 时是 1，发一张占位表）
+   壳（首尾那两行 #ifndef / #endif）与关键字查表的声明是固定文案；
+   中间三段各自按条件出现。空行位置是照着产物摆的，别随手加空行。 #}
+#ifndef PARSER_LEX_DFA_DECLARED
+#define PARSER_LEX_DFA_DECLARED
+
+/* ============ 正则 Token 与标识符识别（由 %token regex / %identifier 生成） ============ */
+/** @brief 关键字查表。 @param pText 文本。
+ *  @retval 关键字对应的 Token；不是关键字时返回 TOKEN_INVALID。 */
+ParserTokenType_T Parser_TokenKeyword(const char *pText);
+{% if has_dfa %}
+#define PARSER_HAS_REGEX_RUNTIME 1
+{{ regex_limits }}
+/** @brief 配置单规则匹配预算，跨解析保留。@param pLimits NULL 使用默认。@return 无。 */
+void Parser_SetRegexLimits(const PeRegexLimits *pLimits);
+/** @brief 最近一次匹配或本轮资源失败。@return 内部只读结果。 */
+const PeRegexResult *Parser_GetLastRegexResult(void);
+/** @brief 清除结果而保留预算；解析初始化自动调用。@return 无。 */
+void Parser_ResetRegexResult(void);
+{% if has_vm %}
+struct PeRegexInst;
+/** @brief 有序正则程序描述，沿用词法器规则接口。 */
+typedef struct ParserLexDfa_T
+{
+    const struct PeRegexInst *code; /**< 指令数组（只读，不得释放）。 */
+    size_t count;                   /**< 指令条数，用于校验入口与 pc 下标。 */
+    size_t entry;                   /**< 起始指令下标。 */
+    size_t groups;                  /**< 捕获组个数。 */
+    const uint32_t *ranges;         /**< Unicode 区间表（只读）。 */
+    int unicode;                    /**< 是否按 Unicode 模式匹配。 */
+} ParserLexDfa_T;
+{% else %}
+/** @brief DFA 描述：转移表按“状态 × 字符类”展平，附带陷阱状态提前停止条件。 */
+typedef struct ParserLexDfa_T
+{
+    const uint16_t *pTrans;    /**< 展平转移表，长度 stateCount × s_ParserLexClassCount。 */
+    const uint8_t *pAccept;    /**< 接受状态标记表，长度 stateCount。 */
+    uint16_t stateCount;       /**< 状态总数，用于校验状态下标。 */
+    uint16_t startState;       /**< 初始状态（须小于 stateCount）。 */
+    uint16_t trapState;        /**< 死状态：转移到它即停止扫描。 */
+} ParserLexDfa_T;
+{% endif %}
+
+/** @brief 从当前位置匹配一条以 NUL 结束的文本，返回最长接受前缀。
+ * @param pDfa DFA 或有序程序，可空。@param pText 文本，可空。
+ * @retval 匹配到的字节数（0 表示不匹配或参数无效）。 */
+uint32_t Parser_LexDfaMatch(const ParserLexDfa_T *pDfa, const char *pText);
+/** @brief 用已知长度匹配，使用当前配置并保存结构化结果。
+ * @param pDfa 程序，可空。@param pText 输入，可空。@param length 字节数。
+ * @return 前缀字节数；资源失败时返回 0，可用 Parser_GetLastRegexResult 查看原因。
+ */
+uint32_t Parser_LexDfaMatchLength(const ParserLexDfa_T *pDfa, const char *pText, size_t length);
+/** @brief 独立的结构化匹配，不修改全局配置或最近结果。
+ * @param pDfa 程序。@param pText 输入。@param length 输入字节数。
+ * @param pLimits 可空的预算。@return 状态、匹配长度和资源计数。
+ */
+PeRegexResult Parser_LexDfaMatchEx(const ParserLexDfa_T *pDfa, const char *pText,
+                                 size_t length, const PeRegexLimits *pLimits);
+
+{% if has_vm %}{% else %}
+/** @brief 字节到字符类的映射表（256 项，下标为无符号字节值）。 */
+extern const uint8_t s_ParserLexClassMap[256];
+/** @brief 字符类总数，用于转移表下标检查。 */
+extern const uint16_t s_ParserLexClassCount;
+{% endif %}
+{% if has_regex %}
+/** @brief %token regex 规则的条数，也是下列三张表的长度。 */
+#define PARSER_REGEX_COUNT {{ regex_count }}u
+/** @brief %token regex 的 DFA 描述符表。 */
+extern const ParserLexDfa_T s_ParserRegexDfas[PARSER_REGEX_COUNT];
+/** @brief 与 s_ParserRegexDfas 一一对应的 Token 类型表。 */
+extern const ParserTokenType_T s_ParserRegexTypes[PARSER_REGEX_COUNT];
+/** @brief 与 s_ParserRegexDfas 一一对应的词法声明序表。 */
+extern const int32_t s_ParserRegexOrders[PARSER_REGEX_COUNT];
+{% endif %}
+{% if has_identifier %}
+
+/** @brief 取最长标识符前缀长度。 @param pText 文本。
+ *  @retval 长度（0 表示不是标识符开头）。 */
+uint32_t Parser_TokenIdentifierLength(const char *pText);
+
+/** @brief 整串是否是标识符。 @param pText 文本。
+ *  @retval 1 是标识符。 */
+uint8_t Parser_TokenIsIdentifier(const char *pText);
+{% endif %}
+/** @brief %commit 片段的条数（下标检查上限，不超过 commit 表槽位数）。 */
+#define PARSER_COMMIT_COUNT {{ commit_count }}u
+/** @brief %commit 片段的 DFA 描述符表（无声明时为单槽占位表）。 */
+extern const ParserLexDfa_T s_ParserCommitDfas[{{ commit_slots }}];
+/** @brief 与 s_ParserCommitDfas 一一对应的片段类型名表。 */
+extern const char *const s_ParserCommitTypes[{{ commit_slots }}];
+/** @brief 与 s_ParserCommitDfas 一一对应的跳过标志表。 */
+extern const uint8_t s_ParserCommitSkips[{{ commit_slots }}];
+/** @brief 与 s_ParserCommitDfas 一一对应的词法声明序表。 */
+extern const int32_t s_ParserCommitOrders[{{ commit_slots }}];
+{% endif %}
+
+#endif /* PARSER_LEX_DFA_DECLARED */

@@ -1,0 +1,45 @@
+[生成模式] LALR(1)：LR(1) 项集 + 同心项集合并 lookahead
+
+[最终产生式]
+P0: __lalr_start -> e
+P1: e -> e PLUS e
+P2: e -> e STAR e
+P3: e -> NUM
+
+[FIRST]
+FIRST(__lalr_start) = { NUM }
+FIRST(e) = { NUM }
+
+[LALR 自动机]
+LR(1) 状态数 = 7，合并后 LALR 状态数 = 7，GOTO 转移数 = 12
+
+[ACTION 表]
+ACTION[0, NUM] = 移进 2
+ACTION[1, PLUS] = 移进 3
+ACTION[1, STAR] = 移进 4
+ACTION[1, END] = 接受
+ACTION[2, PLUS] = 归约 P3
+ACTION[2, STAR] = 归约 P3
+ACTION[2, END] = 归约 P3
+ACTION[3, NUM] = 移进 2
+ACTION[4, NUM] = 移进 2
+ACTION[5, PLUS] = 归约 P1
+ACTION[5, STAR] = 移进 4
+ACTION[5, END] = 归约 P1
+ACTION[6, PLUS] = 归约 P2
+ACTION[6, STAR] = 归约 P2
+ACTION[6, END] = 归约 P2
+
+[GOTO 表]
+GOTO[0, e] = 1
+GOTO[3, e] = 5
+GOTO[4, e] = 6
+
+[冲突消解]
+状态 5，Token PLUS：移进/归约冲突，按%left 结合性（PLUS）选择归约
+状态 5，Token STAR：移进/归约冲突，按优先级（移进 STAR 优先级 2 高于产生式 P1 的 1）选择移进
+状态 6，Token PLUS：移进/归约冲突，按优先级（产生式 P2 优先级 2 高于移进 PLUS 的 1）选择归约
+状态 6，Token STAR：移进/归约冲突，按%left 结合性（STAR）选择归约
+
+[未消解冲突]
+（无）

@@ -1,0 +1,118 @@
+# ---- 生成器自己的构建产物 ----
+# cargo 的落点（本仓库根目录跑 cargo build / cargo test 都往这里写）
+/target/
+# build.sh 复制出来的可执行文件；vscode 扩展从这里取二进制内嵌
+/build/
+# 手工试样例、对拍脚本用的临时目录
+/tmp/
+# 生成器的本地二进制分析缓存
+.hareparse-cache/
+
+# ---- 生成产物：由 ./build/bin/HareParse 生成，可随时重新生成 ----
+out/
+*_out/
+parser.c
+parser.h
+parser_config.h
+parser_token.c
+parser_token.h
+parser_table.c
+variable_runtime.c
+variable_runtime.h
+main.c
+RESULT.md
+# 每次生成的清单文件：只有把产物直接生成到仓库根目录时才会出现
+/.hareparse-manifest
+
+# ---- 编译产物 ----
+*.exe
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.dylib
+*.out
+*.gcda
+*.gcno
+
+# ---- Python（tools/ 下的生成脚本） ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+# 手工对拍 C++ 版与 Rust 版时用的中间目录
+tmp_diff/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.vs/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---- AI 协作工具的本地状态（会话记忆等），不进版本库 ----
+.workbuddy/
+
+# ---- 备份 / 临时文件 ----
+* - 副本.*
+*-copy.*
+*.bak
+*.tmp
+*.log
+
+# ---- 对拍基线例外 ----
+# 上面两节按「生成产物」与「编译产物」的**文件名**忽略，但 `tests/fixtures/` 下正是
+# 这些名字的期望产物与标准输出基线（`pj_*/parser.c`、`pj_*/RESULT.md`、`cli_*.out` …），
+# 必须入库：少了它们 CI 上只剩半套 fixture，测试会以「文件集合不一致」直接红。
+# gitignore 的规则后写的优先，所以这条必须放在上面那些名字之后。
+!tests/fixtures/**
+
+# VS Code 插件的 F5 调试配置要进仓库（上面的 .vscode/ 规则会忽略它们）
+!/.vscode/
+!/.vscode/launch.json
+!/vscode/.vscode/
+!/vscode/.vscode/launch.json
+
+# VS Code 插件的打包产物
+/vscode/dist/
+
+# 内嵌进插件的可执行文件：打包前由 vscode/tools/embed-compiler.js 从 build/bin/ 拷过来
+/vscode/bin/
+
+# 附属模块（library/）里各 Rust crate 的 cargo 落点：在 crate 目录里跑 cargo 时
+# 会落在各自 crate 下（在仓库根跑时都归到根 target/，上面已忽略）
+/library/*/target/
+/library/simple_ast/tmp/
+/project/lab_report_nju/source/backend/target/
+/project/lab_report_nju/source/backend/core-rust/target/
+/project/lab_report_nju/build/
+
+# 附属模块（library/）里各 C/C++ 模块沿用原来的构建输出位置
+/library/*/build/
+/library/*/tmp/
+
+# 发布打包产物
+/dist/
+
+# ---- 只在本机存在的临时/脚手架目录 ----
+# MCP 服务是独立工程（自带 venv 与下载缓存，168 MB 量级），不随本仓库走
+/mcp-servers/
+# pytest 的临时工作目录
+/pytest-of-rabbitc/
+# Windows ACL 备份/修复时留下的现场记录
+/acl-recovery/
+
+# metro-lang 是**自带 .git 的独立仓库**（不是子模块：没有 .gitmodules、索引里也没有 gitlink）。
+# 父仓库不再跟踪它的文件，只在本地保留目录；要改 MetroLang 请进 metro-lang/ 用那份
+# 仓库提交（远端 https://github.com/rabbitc999/metro-lang.git）。
+/metro-lang/
+
+# rust-view 是**自带 .git 的独立仓库**（不是子模块：没有 .gitmodules、索引里也没有 gitlink）。
+# 父仓库不再跟踪它的文件，只在本地保留目录；要改 RustView 请进 rust-view/ 用那份
+# 仓库提交（远端 https://github.com/rabbitc999/rust-view.git）。
+/rust-view/

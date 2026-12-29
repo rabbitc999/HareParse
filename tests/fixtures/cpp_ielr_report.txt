@@ -1,0 +1,83 @@
+[生成模式] IELR(1)：LALR 项集 + 冲突驱动的状态拆分（按需拆分，表规模接近 LALR）
+
+[最终产生式]
+P0: __ielr_start -> s
+P1: p -> J_TOK
+P2: q -> J_TOK
+P3: s -> A_TOK x D_TOK
+P4: s -> B_TOK y D_TOK
+P5: s -> A_TOK y E_TOK
+P6: s -> B_TOK x E_TOK
+P7: s -> F_TOK p H_TOK
+P8: s -> G_TOK q H_TOK
+P9: s -> F_TOK q I_TOK
+P10: s -> G_TOK p I_TOK
+P11: x -> C_TOK
+P12: y -> C_TOK
+
+[FIRST]
+FIRST(__ielr_start) = { A_TOK, B_TOK, F_TOK, G_TOK }
+FIRST(p) = { J_TOK }
+FIRST(q) = { J_TOK }
+FIRST(s) = { A_TOK, B_TOK, F_TOK, G_TOK }
+FIRST(x) = { C_TOK }
+FIRST(y) = { C_TOK }
+
+[IELR 自动机]
+LALR 状态数 = 24，拆分后 IELR 状态数 = 26，规范 LR(1) 状态数 = 26，ACTION 表项数 = 33，GOTO 转移数 = 25
+
+[IELR 状态拆分]
+LALR 状态 I6 -> I6, I24：Token D_TOK 上的归约/归约冲突；合并自不同 LR(1) 上下文的项在该 Token 上同时可归约（(x -> C_TOK .) 与 (y -> C_TOK .)），拆分后各子状态只保留自己的 lookahead
+LALR 状态 I11 -> I11, I25：Token H_TOK 上的归约/归约冲突；合并自不同 LR(1) 上下文的项在该 Token 上同时可归约（(p -> J_TOK .) 与 (q -> J_TOK .)），拆分后各子状态只保留自己的 lookahead
+
+[ACTION 表]
+ACTION[0, A_TOK] = 移进 1
+ACTION[0, B_TOK] = 移进 2
+ACTION[0, F_TOK] = 移进 3
+ACTION[0, G_TOK] = 移进 4
+ACTION[1, C_TOK] = 移进 6
+ACTION[2, C_TOK] = 移进 24
+ACTION[3, J_TOK] = 移进 11
+ACTION[4, J_TOK] = 移进 25
+ACTION[5, END] = 接受
+ACTION[6, D_TOK] = 归约 P11
+ACTION[6, E_TOK] = 归约 P12
+ACTION[7, D_TOK] = 移进 16
+ACTION[8, E_TOK] = 移进 17
+ACTION[9, E_TOK] = 移进 18
+ACTION[10, D_TOK] = 移进 19
+ACTION[11, H_TOK] = 归约 P1
+ACTION[11, I_TOK] = 归约 P2
+ACTION[12, H_TOK] = 移进 20
+ACTION[13, I_TOK] = 移进 21
+ACTION[14, I_TOK] = 移进 22
+ACTION[15, H_TOK] = 移进 23
+ACTION[16, END] = 归约 P3
+ACTION[17, END] = 归约 P5
+ACTION[18, END] = 归约 P6
+ACTION[19, END] = 归约 P4
+ACTION[20, END] = 归约 P7
+ACTION[21, END] = 归约 P9
+ACTION[22, END] = 归约 P10
+ACTION[23, END] = 归约 P8
+ACTION[24, D_TOK] = 归约 P12
+ACTION[24, E_TOK] = 归约 P11
+ACTION[25, H_TOK] = 归约 P2
+ACTION[25, I_TOK] = 归约 P1
+
+[GOTO 表]
+GOTO[0, s] = 5
+GOTO[1, x] = 7
+GOTO[1, y] = 8
+GOTO[2, x] = 9
+GOTO[2, y] = 10
+GOTO[3, p] = 12
+GOTO[3, q] = 13
+GOTO[4, p] = 14
+GOTO[4, q] = 15
+
+[冲突消解]
+（无）
+
+[未消解冲突]
+（无）

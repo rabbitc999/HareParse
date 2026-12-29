@@ -1,0 +1,83 @@
+# HareParse 产物冒烟清单：name<TAB>langs<TAB>input（手工小测按它逐行跑，见 doc/04-build-and-test.md §4）
+#
+# 示例按主题分子目录组织，每个目录有一份 README.md 说明文件表与运行方式。
+#
+# 列（TAB 分隔）：
+#   name     example/<name>.gram（name 可含主题子目录，如 calculator/calc）
+#   langs    这份文法验证过的语言档，逗号分隔，取值：
+#            c / rust
+#   input    喂给演示程序的固定输入（单行；printf '%b' 解 \n 之类的转义）；
+#            留空 = 只做「生成 + 编译」，不跑输入（该文法的输出按语言不同）
+#
+# 期望输出：与文法同目录的 <名字>.expected；需要按语言分开时写
+# <名字>.<lang>.expected（脚本优先用它）。期望文件都是 LF，比对前
+# 会把两侧的 CRLF 归一化（C# / Rust 在 Windows 上是平台行尾）。
+#
+# 目录速览：
+#   calculator/       算术与布尔表达式、优先级、分支
+#   data-formats/     JSON、INI 等数据格式
+#   language-subsets/ C89 / C++11 子集
+#   pl0/              PL/0 经典教学文法
+#   mini-lang/        小型命令式语言
+#   english/          英语句子结构分析
+#   glr/              GLR：歧义、悬挂 else、错误恢复
+#   chart/            Chart 解析模式
+#   recovery/         错误恢复策略
+#   modes/            解析模式演示（LR(0)/LALR/LR(k)/LL(0)/LL(k)/IELR/%dd）
+#   lexer/            词法模式：%commit、token 别名、字典、空白
+#   directives/       生成指令演示（%code/%copy/%include/%namespace 等）
+#   regex/            正则词法能力（预算、扩展、Unicode）
+#
+# 关于被排除的语言档（都是实测结论，不是猜的）：
+#   - Rust 词法只支持生成期 DFA；前瞻 / 后顾 / 反向引用等正则会在生成期报错；
+#   - %union 的成员在 Rust 产物里要写成 Rust 字段（`ival: i32`）而不是 C 的声明
+#     （`int ival;`），这类 C 文法只列 c；
+#   - %destructor 只对 C 有意义，Rust 的语义值按值拷贝、由所有权回收。
+#
+# name	langs	input
+language-subsets/c89_subset	c,rust	int f(void) { return 1; }
+calculator/calc	c,rust	1+2*3
+directives/prefix_demo	c	1
+calculator/calc_branch	c,rust	-2^2
+calculator/calc_prec	c,rust	2+3*4
+directives/code_demo	c,rust	1+2*3
+lexer/commit_demo	c,rust	/* c1 */ 1+2 0x1F @tag #tag // c2
+lexer/alias_demo	c,rust	a + b * c
+directives/custom_tree	rust	a + b * c
+directives/destructor_demo	c,rust	1+2; 3 4;
+modes/dd_expr	c,rust	1 + 2
+english/english-clauses	rust	the man saw the girl with the telescope
+english/english-syntax	rust	the teacher made the student happy
+chart/chart_nullable	rust	a b c b b
+directives/epilogue_demo	c,rust	1+2*3
+directives/include_demo	c,rust	1+2*3
+recovery/error_recovery	c,rust	1+2; 3;
+modes/ielr_demo	c,rust	int a : int ,
+modes/ielr_split	c,rust	a c d
+directives/if_demo	c,rust	1+2*3
+data-formats/ini	c,rust	[server] host = localhost port = 8080
+glr/glr_dangling_else	rust	if cond then if cond then other else other
+glr/glr_expr	rust	2 + 3 * 4
+glr/glr_recovery	rust	1 + + 2 ; 3 ;
+data-formats/json	c,rust	{"a": [1,2]}
+lexer/lex_demo	c,rust	begin x := 1.5 end
+lexer/lexer_only	c,rust	a + 12 if 3.5 (x)
+directives/line_demo	c,rust	1+2*3
+modes/ll0_demo	c,rust	a b
+modes/llk_demo	c,rust	a b c
+recovery/ll_follow_recovery	c,rust	1 + 2 ; 3 ;
+calculator/logic	c,rust	true && !false || 0
+modes/lr0	c,rust	a b
+modes/lrk_demo	c,rust	a b c d
+directives/main_demo	c,rust	1+2*3
+mini-lang/mini_lang	c,rust	let a = 1 + 2 * 3; print a;
+directives/namespace_demo	rust	1+2*3
+calculator/or_branch	c,rust	a or b
+pl0/pl0	c,rust	x := 1 + 2 * 3 .
+pl0/pl0_ll1	c,rust	x := 1 + 2 * 3 .
+directives/python_demo	rust	1+2*3
+lexer/space_demo	c,rust	a b
+recovery/sync_recovery	c,rust	1 + + 2 ; 3
+lexer/token_dict_demo	c,rust	let num2 + num3 manual_b
+directives/union_demo	c,rust	1 + 2 * 3
+regex/regex_budget	language-subsets/cpp11_subset	

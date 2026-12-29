@@ -1,0 +1,1 @@
+Error: lookahead length (%lookahead / --lookahead) applies only to lrk / lalrk / slrk / llk; current mode: SLR(1); use --mode lrk / lalrk / slrk / llk for k-tuple tables

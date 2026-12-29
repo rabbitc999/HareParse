@@ -1,0 +1,6 @@
+%mode slr
+%lang c
+%naming_style snake_case
+%token NUM "123"
+%start s
+s := NUM { $$ = $1; } ;

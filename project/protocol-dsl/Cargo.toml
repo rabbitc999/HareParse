@@ -1,0 +1,18 @@
+# Cargo 工程：二进制协议描述语言的零依赖运行时库。
+#
+#   cargo test --offline    运行协议模型、语义校验与模板渲染单元测试
+#
+# 编译器入口由 protocol.gram 生成到 build/（--lang rust），它把本工程的
+# protocol_runtime.rs 与 templates/ 一起拷贝进生成产物，离线即可构建。
+
+[package]
+name = "protocol-dsl-runtime"
+version = "0.1.0"
+edition = "2021"
+# tests/ 下是给 rustc 编译用的 codec 夹具与独立校验程序，不作为 Cargo 集成测试
+autotests = false
+
+[lib]
+path = "protocol_runtime.rs"
+
+[dependencies]

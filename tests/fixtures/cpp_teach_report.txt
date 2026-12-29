@@ -1,0 +1,48 @@
+[生成模式] LR(0)：规范 LR(0) 项集族 + 完整项在所有终结符上归约
+
+（LR(0) 不看展望符：既不用 FIRST，也不用 FOLLOW，所以下面没有这两个小节）
+
+[最终产生式]
+P0: __lr0_start -> s
+P1: a -> a NUM
+P2: a -> NUM
+P3: s -> a
+
+[LR(0) 自动机]
+状态数 = 5，GOTO 转移数 = 4
+
+[ACTION 表]
+ACTION[0, NUM] = 移进 3
+ACTION[1, END] = 接受
+ACTION[2, STRING] = 归约 P3
+ACTION[2, NUMBER] = 归约 P3
+ACTION[2, VARIABLE] = 归约 P3
+ACTION[2, NUM] = 移进 4
+ACTION[2, END] = 归约 P3
+ACTION[3, STRING] = 归约 P2
+ACTION[3, NUMBER] = 归约 P2
+ACTION[3, VARIABLE] = 归约 P2
+ACTION[3, NUM] = 归约 P2
+ACTION[3, END] = 归约 P2
+ACTION[4, STRING] = 归约 P1
+ACTION[4, NUMBER] = 归约 P1
+ACTION[4, VARIABLE] = 归约 P1
+ACTION[4, NUM] = 归约 P1
+ACTION[4, END] = 归约 P1
+
+[GOTO 表]
+GOTO[0, a] = 2
+GOTO[0, s] = 1
+
+[冲突消解]
+（无）
+
+[未消解冲突]
+LR(0) 冲突（状态 2，Token NUM）：移进/归约冲突；已有 移进到状态 4，新增 按产生式 3（s -> a）归约；涉及项集 [(a -> a . NUM), (s -> a .)]；没有可用的优先级，默认移进优先（可用 %expect 放行）
+
+[教学提示]
+该文法不是 LR(0) 文法：表里有 1 处未消解冲突（移进/归约 1 处，归约/归约 0 处）。教学模式不中止生成：移进/归约取移进（yacc 默认），归约/归约取先到的归约；生成的解析器在这几处不再是唯一的 LR 分析。
+
+[教学对照]
+LR(0) 状态数 = 5
+LR(0) 表未消解冲突数 = 1

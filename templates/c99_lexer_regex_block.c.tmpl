@@ -1,0 +1,139 @@
+    /* 1) 固定字面量与 %token regex / %commit 的 DFA 一起做最长匹配，字面量优先。 */
+    {
+        const size_t regexRemaining = strlen(pStart);
+        const PeRegexResult *pRegexResult = Parser_GetLastRegexResult();
+        uint32_t bestLength = 0u;
+        ParserTokenType_T bestType = TOKEN_INVALID;
+        uint8_t bestFromRegex = 0u;
+        uint8_t bestWildcard = 0u;
+        int32_t bestOrder = 0;
+        const char *pBestText = NULL;
+        /* 输入长度超出 uint32_t 容量时无法安全记录匹配长度 */
+        if (regexRemaining > (size_t)UINT32_MAX) { return PARSER_ERR_LEXER; }
+        /* 2) 固定字面量：先校验规则长度不超过剩余输入，再检查标识符边界 */
+        for (index = 0u; index < (uint32_t)(sizeof(s_ParserLexRules) /
+                                            sizeof(s_ParserLexRules[0]));
+             index++) {
+            const ParserLexRule_T *pRule = &s_ParserLexRules[index];
+            if ((pRule->pText != NULL) && (pRule->length > 0u) &&
+                ((size_t)pRule->length <= regexRemaining) &&
+                (Parser_LexRuleHit(pRule, pStart) != 0)) {
+                unsigned char last =
+                    (unsigned char)pRule->pText[pRule->length - 1u];
+                unsigned char next = (unsigned char)pStart[pRule->length];
+                if (((isalnum(last) != 0) || (last == '_')) &&
+                    ((isalnum(next) != 0) || (next == '_'))) {
+                    continue;
+                }
+                if ((uint32_t)pRule->length > bestLength) {
+                    bestLength = (uint32_t)pRule->length;
+                    bestType = pRule->type;
+                    bestFromRegex = 0u;
+                    bestWildcard = pRule->wildcard;
+                    pBestText = pRule->pText;
+                    bestOrder = pRule->order;
+                }
+            }
+        }
+{% if has_regex %}        /* 3) %token regex：逐条匹配，表下标与结果长度双重校验 */
+        for (uint32_t regexIndex = 0u;
+             regexIndex < PARSER_REGEX_COUNT;
+             regexIndex++) {
+            uint32_t matched;
+            if (regexIndex >= (uint32_t)(sizeof(s_ParserRegexDfas) /
+                                         sizeof(s_ParserRegexDfas[0]))) {
+                break;
+            }
+            matched = Parser_LexDfaMatchLength(
+                &s_ParserRegexDfas[regexIndex], pStart, regexRemaining);
+            pRegexResult = Parser_GetLastRegexResult();
+            if ((pRegexResult == NULL) || (pRegexResult->status < 0)) {
+                return (pRegexResult != NULL)
+                           ? (int32_t)pRegexResult->status : PARSER_ERR_LEXER;
+            }
+            if ((size_t)matched > regexRemaining) { return PARSER_ERR_LEXER; }
+            if (matched > bestLength) {
+                bestLength = matched;
+                bestType = s_ParserRegexTypes[regexIndex];
+                bestFromRegex = 1u;
+                bestWildcard = 0u;
+                pBestText = NULL;
+                bestOrder = s_ParserRegexOrders[regexIndex];
+            }
+        }
+{% endif %}        /* 4) %commit：最长匹配优先，同长度按声明序；skip 命中直接丢掉 */
+        {
+            uint32_t commitLength = 0u;
+            uint32_t commitIndex = 0u;
+            const uint32_t commitSlots = (uint32_t)(sizeof(s_ParserCommitDfas) /
+                                                    sizeof(s_ParserCommitDfas[0]));
+            for (index = 0u; (index < PARSER_COMMIT_COUNT) &&
+                             (index < commitSlots); index++) {
+                uint32_t matched = Parser_LexDfaMatchLength(
+                    &s_ParserCommitDfas[index], pStart, regexRemaining);
+                pRegexResult = Parser_GetLastRegexResult();
+                if ((pRegexResult == NULL) || (pRegexResult->status < 0)) {
+                    return (pRegexResult != NULL)
+                               ? (int32_t)pRegexResult->status : PARSER_ERR_LEXER;
+                }
+                if ((size_t)matched > regexRemaining) { return PARSER_ERR_LEXER; }
+                if (matched > commitLength) {
+                    commitLength = matched;
+                    commitIndex = index;
+                }
+            }
+            /* %commit：与 Token 规则共用一份最长匹配；同长度时按声明序，
+             * 先声明优先（skip 命中不算 Token，直接丢掉）。 */
+            if ((commitLength != 0u) &&
+                ((commitLength > bestLength) ||
+                 ((commitLength == bestLength) &&
+                  ((bestType == TOKEN_INVALID) ||
+                   (s_ParserCommitOrders[commitIndex] < bestOrder))))) {
+                if (s_ParserCommitSkips[commitIndex] == 0u) {
+                    const char *pCommitType = s_ParserCommitTypes[commitIndex];
+                    if (pCommitType == NULL) { return PARSER_ERR_LEXER; }
+                    if (Parser_CommitAppend(pToken,
+                                            pCommitType,
+                                            pStart,
+                                            commitLength) != PARSER_OK) {
+                        return PARSER_ERR_LEXER;
+                    }
+                }
+                for (length = 0u; length < commitLength; length++) {
+                    Parser_ReadChar(pCtx);
+                }
+                continue;
+            }
+        }
+        /* 5) 命中 Token：词素先校验容量与输入范围，再拷贝并保证 NUL 结尾 */
+        if (bestType != TOKEN_INVALID) {
+            if ((size_t)bestLength > regexRemaining) { return PARSER_ERR_LEXER; }
+            if (bestLength >= sizeof(pCtx->lexeme)) { return PARSER_ERR_LEXER; }
+            for (length = 0u; length < bestLength; length++) {
+                Parser_ReadChar(pCtx);
+            }
+            pToken->type = bestType;
+            if (bestFromRegex != 0u) {
+                PARSER_MEMCPY(pLexeme, pStart, bestLength);
+                pLexeme[bestLength] = '\0';
+                pToken->pName = pLexeme;
+            } else if (bestWildcard != 0u) {
+                /* \b 通配命中：词素要按输入抄一份，不能直接指字面量 */
+                PARSER_MEMCPY(pLexeme, pStart, bestLength);
+                pLexeme[bestLength] = '\0';
+                pToken->pName = pLexeme;
+{% if regex_cases %}
+                switch ((int)bestType) {
+{% for c in regex_cases %}
+                case TOKEN_{{ c.token }}: pToken->value.{{ c.member }} = pLexeme; break;
+{% endfor %}
+                default: break;
+                }
+{% endif %}
+            } else {
+                if (pBestText == NULL) { return PARSER_ERR_LEXER; }
+                pToken->pName = pBestText;
+            }
+            return PARSER_OK;
+        }
+    }

@@ -1,0 +1,9 @@
+{
+  "name": "HareParse",
+  "file": "bin/HareParse.exe",
+  "source": "build/bin/HareParse.exe",
+  "bytes": 5682176,
+  "sha256": "f43be7f4a335eff5204bee2e38da41113b6d8b18f7d85f30c398dfc603c38a2f",
+  "builtAt": "2026-12-19T16:51:06.828Z",
+  "packagedAt": "2026-12-19T16:52:29.268Z"
+}

@@ -1,0 +1,111 @@
+/* ============================================================
+ * 实验二 · PL/0 词法分析程序
+ *
+ * 本文件只描述 PL/0 的**词法规则**：关键字、运算符、分隔符、标识符、
+ * 无符号整数。用 %mode lex 生成产物，产物里没有语法分析器，只把输入切成
+ * Token（lexer.c / lexer.h + 演示入口 main.c）。
+ *
+ * 词法规则（与实验要求一致）：
+ *   关键字  begin call const do end if odd procedure read then var while write
+ *   运算符  + - * / := # <> > < >= <= = （:=、<=、>= 是双字符，最长匹配优先）
+ *   分隔符  ; , ( ) .
+ *   标识符  字母开头的字母数字串（内建规则，命中 VARIABLE）
+ *   字面量  无符号整数（内建规则，命中 NUMBER）
+ *
+ * 生成与运行：
+ *   HareParse project/lab_report_axhu/lab2_lexer/lab2_lexer.gram --lang rust \
+ *                 --out-dir out && cargo build --manifest-path out/Cargo.toml
+ *   cargo run --quiet --manifest-path out/Cargo.toml -- < project/lab_report_axhu/lab2_lexer/pl0_sample.pl0
+ * ============================================================ */
+
+%mode lex
+
+/* ---------- 关键字 ---------- */
+%define CONST     "const"
+%define VAR       "var"
+%define PROCEDURE "procedure"
+%define BEGIN     "begin"
+/* 注意：end 对应的 Token 不能叫 END——END 是运行时「输入结束」这个哨兵
+ * Token 的保留名，两者合并后词法器就分不出「读到 end」和「读到文件末尾」
+ * 了。按实验里的写法叫 PEND 即可。 */
+%define PEND      "end"
+%define IF        "if"
+%define THEN      "then"
+%define WHILE     "while"
+%define DO        "do"
+%define CALL      "call"
+%define ODD       "odd"
+%define READ      "read"
+%define WRITE     "write"
+
+/* ---------- 运算符（:= / <= / >= 必须排在单字符前面，最长匹配优先） ---------- */
+%define ASSIGN ":="
+%define NE     "#"
+%define LE     "<="
+%define GE     ">="
+%define LT     "<"
+%define GT     ">"
+%define EQ     "="
+%define PLUS   "+"
+%define MINUS  "-"
+%define STAR   "*"
+%define SLASH  "/"
+
+/* ---------- 分隔符 ---------- */
+%define COMMA  ","
+%define SEMI   ";"
+%define DOT    "."
+%define LPAREN "("
+%define RPAREN ")"
+
+%main
+fn read_all() -> String {
+    let mut text = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text);
+    text
+}
+
+fn category(name: &str) -> &'static str {
+    match name {
+        "VARIABLE" => "标识符",
+        "NUMBER" => "字面量",
+        "CONST" | "VAR" | "PROCEDURE" | "BEGIN" | "END" | "IF" | "THEN" | "WHILE" | "DO"
+        | "CALL" | "ODD" | "READ" | "WRITE" | "PEND" => "关键字",
+        "PLUS" | "MINUS" | "STAR" | "SLASH" | "ASSIGN" | "NE" | "LE" | "GE" | "LT" | "GT"
+        | "EQ" => "运算符",
+        "COMMA" | "SEMI" | "DOT" | "LPAREN" | "RPAREN" => "分隔符",
+        _ => "未知",
+    }
+}
+
+fn main() {
+    let text = read_all();
+    let mut lexer = Parser::new();
+    let tokens = match lexer.tokenize(&text) {
+        Ok(tokens) => tokens,
+        Err(failure) => {
+            match failure.first() {
+                Some(error) => println!(
+                    "词法错误: code={} line={} column={} message={}",
+                    error.code, error.line, error.column, error.message
+                ),
+                None => println!("词法错误: {}", parser::status_name(failure.status)),
+            }
+            std::process::exit(1);
+        }
+    };
+    println!("-----------------------------------------------------------------");
+    println!("词法分析结果");
+    println!("<类型, 源串>");
+    println!("-----------------------------------------------------------------");
+    let mut current_line = 0u32;
+    for item in &tokens {
+        let name = Token::token_name(item.kind);
+        if name == "END" { break; }
+        if item.line != current_line {
+            current_line = item.line;
+            println!("Line {}:", current_line);
+        }
+        println!("<{}, \"{}\">", category(name), item.text);
+    }
+}

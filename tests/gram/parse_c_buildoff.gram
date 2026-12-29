@@ -1,0 +1,6 @@
+%mode slr
+%lang c
+%build_files off
+%token NUM "123"
+%start s
+s := NUM { $$ = $1; } ;

@@ -1,0 +1,1 @@
+错误：文法文件给了两个（--grammar-file a.gram 与位置参数 b.gram），只能留一个

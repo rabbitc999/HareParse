@@ -1,0 +1,45 @@
+    /* 1) 双引号字符串在词法阶段完成反转义；反斜杠后必须还有字符才能读取。 */
+    if (*pStart == '"') {
+        uint32_t outputIndex = 0u;
+        Parser_ReadChar(pCtx);
+        while ((pCtx->pText[pCtx->textPosition] != '\0') &&
+               (pCtx->pText[pCtx->textPosition] != '"')) {
+            char ch = Parser_ReadChar(pCtx);
+            if (ch == '\\') {
+                char escaped;
+                /* 输入以反斜杠结尾时直接报未闭合，避免越过 NUL 读取 */
+                if (pCtx->pText[pCtx->textPosition] == '\0') {
+                    return PARSER_ERR_LEX_UNTERMINATED;
+                }
+                escaped = Parser_ReadChar(pCtx);
+                switch (escaped) {
+                    case 'n': ch = '\n'; break;
+                    case 'r': ch = '\r'; break;
+                    case 't': ch = '\t'; break;
+                    case '0': return PARSER_ERR_LEXER;
+                    case '\\': ch = '\\'; break;
+                    case '"': ch = '"'; break;
+                    default: return PARSER_ERR_LEXER;
+                }
+            }
+            /* 2) 反转义结果写入词素缓冲区，至少留一个字节给结尾 NUL */
+            if (outputIndex >= sizeof(pCtx->lexeme) - 1u) {
+                return PARSER_ERR_LEXER;
+            }
+            pLexeme[outputIndex++] = ch;
+        }
+        /* 3) 收尾引号与 NUL 结尾 */
+        if (pCtx->pText[pCtx->textPosition] != '"') {
+            /* 读到输入末尾还没等到收尾的引号：细分码 PARSER_ERR_LEX_UNTERMINATED */
+            return PARSER_ERR_LEX_UNTERMINATED;
+        }
+        Parser_ReadChar(pCtx);
+        pLexeme[outputIndex] = '\0';
+        pToken->type = TOKEN_STRING;
+        pToken->name = pLexeme;
+{% if string_member %}
+        pToken->value.{{ string_member }} = pLexeme;
+{% endif %}
+        return PARSER_OK;
+    }
+

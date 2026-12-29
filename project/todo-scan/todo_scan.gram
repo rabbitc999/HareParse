@@ -1,0 +1,171 @@
+/* ============================================================
+ * project/todo-scan/todo_scan.gram —— 从源码里扫 TODO / FIXME / NOTE
+ *
+ * 仓库里「完整工程」示例中最小的一份：只有词法器（%mode lex），
+ * 一条产生式都不写——因为「把注释抽出来」这件事本来就只发生在词法层。
+ *
+ * 它演示的是 %commit 最直接的那个用途：**匹配到的东西不当 Token、也不丢掉，
+ * 而是按 {行号, 类型, 原文} 交出来**。这里的「类型」就是 %commit 声明里写的
+ * 关键字（todo / fixme / note），正好对应报告里的一列。
+ *
+ * 为什么要声明 CHAR 兜底：词法器只认它认识的规则，没被任何规则覆盖的字符会报
+ * 「认不出来的字符」并停下。要让整份源码都能扫过去，就得有一条「吃掉任意一个
+ * 非换行字符」的兜底 Token（换行单独一条，行号才对得上）。这些 Token 我们不
+ * 用——扫出来的东西全在 engine.commits() 里。
+ *
+ * 目标语言是 Rust（--lang rust）：%code 与 %main 都是 Rust，产物零外部依赖。
+ * ============================================================ */
+
+%mode lex
+
+/* 兜底 Token：一个非换行字符 / 一个换行。词法层负责「走过去」，我们只要 commits。 */
+%token regex CHAR "[^\n]"
+%token NL "\n"
+
+/* %commit 的第 2 种写法：类型 + 模式。类型名会原样出现在 ParserCommit.kind 里。 */
+%commit todo  "TODO[^\n]*"
+%commit fixme "FIXME[^\n]*"
+%commit note  "NOTE[^\n]*"
+
+%code
+    /// 报告里三种标记的类型名与固定展示顺序。
+    const COMMENT_TYPES: [(&str, &str); 3] =
+        [("todo", "TODO"), ("fixme", "FIXME"), ("note", "NOTE")];
+
+    /// 把 (文件名, commits) 列表摊成报告里的行，并统计各类型条数。
+    ///
+    /// 行元组依次为 (类型, 文件, 行号, 去首尾空白后的原文)；计数数组与
+    /// `COMMENT_TYPES` 一一对应。
+    pub fn report_rows(
+        scanned: &[(String, Vec<ParserCommit>)],
+    ) -> (Vec<(String, String, i32, String)>, [usize; 3]) {
+        let mut rows = Vec::new();
+        let mut counts = [0usize; 3];
+        for (name, commits) in scanned {
+            for item in commits {
+                for (index, (kind, _)) in COMMENT_TYPES.iter().enumerate() {
+                    if item.kind == *kind {
+                        counts[index] += 1;
+                        break;
+                    }
+                }
+                rows.push((
+                    item.kind.clone(),
+                    name.clone(),
+                    item.line,
+                    item.text.trim().to_string(),
+                ));
+            }
+        }
+        (rows, counts)
+    }
+
+    /// 生成 Markdown 报告（固定格式，方便与期望文件逐行比对）。
+    pub fn render_report(scanned: &[(String, Vec<ParserCommit>)]) -> String {
+        let (rows, counts) = report_rows(scanned);
+        let summary = COMMENT_TYPES
+            .iter()
+            .enumerate()
+            .map(|(index, (kind, _))| format!("{} {}", kind, counts[index]))
+            .collect::<Vec<String>>()
+            .join(" / ");
+        let mut lines = vec![
+            "# TODO 扫描报告".to_string(),
+            String::new(),
+            format!("共 {} 条（{}）", rows.len(), summary),
+            String::new(),
+            "| 类型 | 文件 | 行 | 内容 |".to_string(),
+            "| --- | --- | ---: | --- |".to_string(),
+        ];
+        for (kind, name, line, text) in rows {
+            lines.push(format!("| {} | {} | {} | {} |", kind, name, line, text));
+        }
+        lines.join("\n")
+    }
+%endcode
+
+%main
+/// 把 CRLF / CR 统一成 LF，与 Python 文本模式的通用换行行为一致。
+fn normalize_newlines(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            out.push('\n');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// 把非 ASCII 字符逐个换成一个 ASCII 占位符 `~`。
+///
+/// Rust 词法 DFA 只按 ASCII 等价字符类走表，直接喂 UTF-8 中文会在兜底
+/// `CHAR "[^\n]"` 上报「认不出来的字符」。一对一替换保持行号与列号不变，
+/// 报告原文随后按列号从原始行切回。
+fn ascii_mask(text: &str) -> String {
+    text.chars()
+        .map(|ch| if ch.is_ascii() { ch } else { '~' })
+        .collect()
+}
+
+/// 按 commit 的行号与列号，从原始行切出未脱敏的原文（标记延伸到行尾）。
+fn restore_commit_text(item: &ParserCommit, lines: &[&str]) -> String {
+    let line = match (item.line - 1) as usize {
+        index if index < lines.len() => lines[index],
+        _ => return item.text.trim().to_string(),
+    };
+    let start = (item.column.saturating_sub(1)) as usize;
+    line.chars().skip(start).collect::<String>().trim().to_string()
+}
+
+/// 命令行入口：逐个文件 tokenize（顺便收集 commits），最后一次性渲染报告。
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        // 用法文案保留 build/main.py，与既有 expected-error/usage.txt 一致。
+        eprintln!("用法: build/main.py <源码文件> [更多文件…]");
+        std::process::exit(2);
+    }
+
+    let mut scanned: Vec<(String, Vec<ParserCommit>)> = Vec::new();
+    for name in args.iter().skip(1) {
+        let raw = match std::fs::read_to_string(name) {
+            Ok(content) => content,
+            Err(_) => {
+                eprintln!("打不开文件: {}", name);
+                std::process::exit(2);
+            }
+        };
+        let text = normalize_newlines(&raw);
+        let lines: Vec<&str> = text.lines().collect();
+        let mut lexer = Parser::new();
+        match lexer.tokenize(&ascii_mask(&text)) {
+            Ok(_tokens) => {
+                let mut commits = Vec::new();
+                for item in lexer.commits() {
+                    let mut restored = item.clone();
+                    restored.text = restore_commit_text(item, &lines);
+                    commits.push(restored);
+                }
+                scanned.push((name.clone(), commits));
+            }
+            Err(failure) => {
+                match failure.first() {
+                    Some(error) => eprintln!(
+                        "第 {} 行第 {} 列：{}",
+                        error.line, error.column, error.message
+                    ),
+                    None => eprintln!("{}", status_name(failure.status)),
+                }
+                std::process::exit(1);
+            }
+        }
+    }
+
+    println!("{}", render_report(&scanned));
+}

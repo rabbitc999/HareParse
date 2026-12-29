@@ -1,0 +1,15 @@
+[ACTION 表]
+状态  STRING  NUMBER  VARIABLE  NUM  END
+0     .  .  .  s3  .
+1     .  .  .  .  acc
+2     .  .  .  s4  r3
+3     .  .  .  r2  r2
+4     .  .  .  r1  r1
+
+[GOTO 表]
+状态  __slr_start  a  s
+0     .  2  1
+1     .  .  .
+2     .  .  .
+3     .  .  .
+4     .  .  .

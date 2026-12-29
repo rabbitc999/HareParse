@@ -1,0 +1,40 @@
+[生成模式] SLR(1)：LR(0) 项集 + FOLLOW 集合
+
+[最终产生式]
+P0: __slr_start -> s
+P1: a -> a NUM
+P2: a -> NUM
+P3: s -> a
+
+[FIRST]
+FIRST(__slr_start) = { NUM }
+FIRST(a) = { NUM }
+FIRST(s) = { NUM }
+
+[FOLLOW]
+FOLLOW(__slr_start) = { END }
+FOLLOW(a) = { NUM, END }
+FOLLOW(s) = { END }
+
+[LR(0) 自动机]
+状态数 = 5，GOTO 转移数 = 4
+
+[ACTION 表]
+ACTION[0, NUM] = 移进 3
+ACTION[1, END] = 接受
+ACTION[2, NUM] = 移进 4
+ACTION[2, END] = 归约 P3
+ACTION[3, NUM] = 归约 P2
+ACTION[3, END] = 归约 P2
+ACTION[4, NUM] = 归约 P1
+ACTION[4, END] = 归约 P1
+
+[GOTO 表]
+GOTO[0, a] = 2
+GOTO[0, s] = 1
+
+[冲突消解]
+（无）
+
+[未消解冲突]
+（无）

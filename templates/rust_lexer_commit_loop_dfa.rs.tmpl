@@ -1,0 +1,67 @@
+        // %commit：与 Token 规则共用最长匹配；同长度按声明序，先声明优先。
+        // skip 命中直接丢掉（不算 Token）。
+        let mut commit_length = 0usize;
+        let mut commit_index = 0usize;
+        // 1) 扫描所有 %commit 的 DFA，取最长接受前缀。
+        for index in 0.._COMMIT_COUNT
+        {
+            let (trans, accept, dead) = _lex_dfa_table(2, index);
+            let matched = lex_dfa_scan(trans, accept, dead, &self.text, self.byte_pos);
+            if matched > commit_length
+            {
+                commit_length = matched;
+                commit_index = index;
+            }
+        }
+        // 2) 与 Token 最长匹配比较；表项缺失时返回错误码，绝不做越界下标。
+        if commit_length != 0
+        {
+            let commit_order = match _COMMIT_ORDERS.get(commit_index).copied()
+            {
+                Some(order) => order,
+                None => return STATUS_ERR_LEXER,
+            };
+            if (commit_length > best_length)
+                || ((commit_length == best_length)
+                    && ((best_kind == TOKEN_INVALID) || (commit_order < best_order)))
+            {
+                let skip = match _COMMIT_SKIPS.get(commit_index).copied()
+                {
+                    Some(skip) => skip,
+                    None => return STATUS_ERR_LEXER,
+                };
+                let kind = match _COMMIT_TYPES.get(commit_index).copied()
+                {
+                    Some(kind) => kind,
+                    None => return STATUS_ERR_LEXER,
+                };
+                // 3) 非 skip 且未重复记录时收集片段；切片越界返回 STATUS_ERR_LEXER。
+                if !skip
+                    && self.commits.last().map_or(true, |last| last.offset < item.offset)
+                {
+                    let end = match match_start.checked_add(commit_length)
+                    {
+                        Some(end) => end,
+                        None => return STATUS_ERR_LEXER,
+                    };
+                    let text: String = match self.input.get(match_start..end)
+                    {
+                        Some(slice) => slice.iter().collect(),
+                        None => return STATUS_ERR_LEXER,
+                    };
+                    self.commits.push(ParserCommit {
+                        line: item.line as i32,
+                        column: item.column,
+                        offset: item.offset,
+                        kind: kind.to_string(),
+                        text,
+                    });
+                }
+                // 4) 吃掉 commit 原文后继续取下一个 Token。
+                for _ in 0..commit_length
+                {
+                    self.read_char();
+                }
+                continue;
+            }
+        }

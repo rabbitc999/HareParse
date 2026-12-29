@@ -1,0 +1,25 @@
+{# LL 家族的预测分析表（CodeGenRust 的 rustLlTables）。
+   变量：
+     ll_table / follow             —— 二维整数表
+     left_empty / lookahead_code / lookahead_column —— 一维整数表正文
+     has_columns                   —— k >= 2（有列编码表）
+     has_follow                    —— k != 0（有 FOLLOW 集）
+   本模板自带行尾换行。 #}
+/// 预测分析表：按「非终结符编号 × 展望列号」索引的产生式编号，
+/// `-1` 表示没有可用产生式；运行时按行、列分别用 `.get()` 安全读取。
+static _LL_TABLE: &[&[i32]] = {{ ll_table }};
+{% if has_columns %}/// LL(k)：分析表列编码（升序），供二分查找列号。
+static _LOOKAHEAD_CODE: &[i64] = &[{{ lookahead_code }}];
+/// 与 `_LOOKAHEAD_CODE` 一一对应的分析表列号。
+static _LOOKAHEAD_COLUMN: &[i32] = &[{{ lookahead_column }}];
+{% else %}/// LL(0) / LL(1) 无需列编码表（占位让常量始终存在）。
+static _LOOKAHEAD_CODE: &[i64] = &[];
+/// 与 `_LOOKAHEAD_CODE` 一一对应的列号表（LL(0) / LL(1) 时为空）。
+static _LOOKAHEAD_COLUMN: &[i32] = &[];
+{% endif %}/// 各产生式是否为左递归空尾：非 0 表示空尾，可由左循环直接完成语义帧。
+static _PRODUCTION_IS_LEFT_EMPTY: &[i32] = &[{{ left_empty }}];
+{% if has_follow %}/// FOLLOW 集：按非终结符编号索引的终结符列表，供错误恢复使用。
+static _LL_FOLLOW: &[&[i32]] = {{ follow }};
+{% else %}/// LL(0) 没有可用的 FOLLOW 信息（恢复在 LL(0) 下不启用）。
+static _LL_FOLLOW: &[&[i32]] = &[];
+{% endif %}

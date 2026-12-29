@@ -1,0 +1,18 @@
+    /* 1) C 风格标识符默认映射到 VARIABLE；逐字节扫描前先排除 NUL。 */
+    if ((isalpha((unsigned char)*pStart) != 0) || (*pStart == '_')) {
+        while ((pCtx->pText[pCtx->textPosition] != '\0') &&
+               ((isalnum((unsigned char)pCtx->pText[pCtx->textPosition]) != 0) ||
+                (pCtx->pText[pCtx->textPosition] == '_'))) {
+            /* 2) 词素缓冲区至少留一个字节给结尾 NUL */
+            if (length >= sizeof(pCtx->lexeme) - 1u) { return PARSER_ERR_LEXER; }
+            pLexeme[length++] = Parser_ReadChar(pCtx);
+        }
+        /* 3) 写 NUL 结尾并填充 Token */
+        pLexeme[length] = '\0';
+        pToken->type = TOKEN_VARIABLE;
+        pToken->pName = pLexeme;
+{% if variant_member %}
+        pToken->value.{{ variant_member }} = pLexeme;
+{% endif %}
+        return PARSER_OK;
+    }

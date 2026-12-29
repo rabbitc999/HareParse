@@ -1,0 +1,5 @@
+# 生成时复制到本目录的生成器副本、清单与 cargo 中间产物
+HareParse.exe
+.hareparse-manifest
+RESULT.md
+target/

@@ -1,0 +1,248 @@
+{{ lex_skip_helpers }}
+{% if post_tokens %}
+/** @brief %posttokens 的可变 Token 数组。插入后 items 可能重新分配。 */
+typedef struct ParserPostTokens {
+    ParserToken_T *items;
+    uint32_t count;
+    uint32_t capacity;
+    int32_t status;
+} ParserPostTokens;
+
+/** @brief %posttokens 批次里的词素副本节点（内嵌定长缓冲，零结尾）。 */
+typedef struct ParserBatchLexeme {
+    struct ParserBatchLexeme *next;
+    char text[PARSER_MAX_STRING_LENGTH];
+} ParserBatchLexeme;
+
+static ParserPostTokens s_ParserBatch;
+static ParserBatchLexeme *s_ParserBatchLexemes;
+
+/**
+ * @brief 释放上一轮词法结果和它引用的词素。
+ *
+ * 先逐个摘链释放词素节点，再释放 Token 数组，最后清零批次状态；
+ * 供错误路径统一清理临时内存，避免重复释放或悬空指针。
+ * @retval 无。
+ */
+static void Parser_FreeBatch(void)
+{
+    while (s_ParserBatchLexemes != NULL) {
+        ParserBatchLexeme *node = s_ParserBatchLexemes;
+        s_ParserBatchLexemes = node->next;
+        free(node);
+    }
+    free(s_ParserBatch.items);
+    PARSER_MEMSET(&s_ParserBatch, 0, sizeof(s_ParserBatch));
+}
+
+/**
+ * @brief 向 %posttokens 数组插入一枚 Token。
+ * @param tokens 当前批次。
+ * @param index 插入位置，count 表示追加。
+ * @param token 要插入的 Token。
+ * @return PARSER_OK，或记录在批次上的词法错误。
+ */
+static int32_t Parser_PostTokensInsert(ParserPostTokens *tokens, uint32_t index,
+                                       ParserToken_T token)
+{
+    if (tokens == NULL) return PARSER_ERR_LEXER;
+    if (tokens->status != PARSER_OK) return tokens->status;
+    /* 阶段一：校验插入下标与计数上界 */
+    if (index > tokens->count || tokens->count == UINT32_MAX) {
+        return tokens->status = PARSER_ERR_LEXER;
+    }
+    /* 阶段二：按需扩容，先防 uint32_t / size_t 溢出，失败保留原 items */
+    if (tokens->count == tokens->capacity) {
+        uint32_t capacity = tokens->capacity == 0u ? 8u : tokens->capacity;
+        if (capacity <= tokens->count)
+            capacity = capacity <= UINT32_MAX / 2u ? capacity * 2u : UINT32_MAX;
+        if (capacity > SIZE_MAX / sizeof(ParserToken_T)) {
+            return tokens->status = PARSER_ERR_LEXER;
+        }
+        ParserToken_T *items = (ParserToken_T *)realloc(
+            tokens->items, (size_t)capacity * sizeof(ParserToken_T));
+        if (items == NULL) return tokens->status = PARSER_ERR_LEXER;
+        tokens->items = items;
+        tokens->capacity = capacity;
+    }
+    if (tokens->items == NULL) return tokens->status = PARSER_ERR_LEXER;
+    /* 阶段三：后移并写入；index <= count < capacity，index + 1 不越界 */
+    memmove(tokens->items + index + 1u, tokens->items + index,
+            (size_t)(tokens->count - index) * sizeof(ParserToken_T));
+    tokens->items[index] = token;
+    ++tokens->count;
+    return PARSER_OK;
+}
+
+/** @brief 调用 %posttokens 用户段变换整批 Token。
+ * @param tokens 批次（items 非 NULL 且 count 已填好）。
+ * @retval 无；失败通过 tokens->status 报告。
+ */
+static void Parser_PostTokens(ParserPostTokens *tokens)
+{
+    (void)tokens;
+{{ post_tokens }}
+}
+{% endif %}
+/** @brief 调用 %postlex 用户段对刚取出的单个 Token 做变换。
+ * @param token 刚取出的非 TOKEN_END Token。
+ * @retval 无。
+ */
+{% if post_lex %}static void Parser_PostLex(ParserToken_T *token)
+{
+{{ post_lex }}
+}
+
+static int32_t Parser_LexNextRaw(ParserCtx_T *pCtx, ParserToken_T *pToken);
+
+/** @brief 取一个原始 Token 后应用 %postlex 变换。
+ * @param pCtx 上下文。
+ * @param pToken 输出 Token。
+ * @retval 状态码；EOF（TOKEN_END）不调用 %postlex。
+ */
+static int32_t Parser_LexNext(ParserCtx_T *pCtx, ParserToken_T *pToken)
+{
+    const int32_t status = Parser_LexNextRaw(pCtx, pToken);
+    if (status == PARSER_OK && pToken->type != TOKEN_END) {
+        Parser_PostLex(pToken);
+    }
+    return status;
+}
+
+{% endif %}static int32_t Parser_LexNext{% if post_lex %}Raw{% endif %}(ParserCtx_T *pCtx, ParserToken_T *pToken)
+{
+    const char *pStart = NULL;
+    uint32_t length = 0u;
+    uint32_t index = 0u;
+    char *pLexeme = NULL;
+    /* 阶段一：参数与输入检查，失败不访问任何下标 */
+    if ((pCtx == NULL) || (pToken == NULL) || (pCtx->pText == NULL) ||
+        (pCtx->textPosition == UINT32_MAX)) {
+        return PARSER_ERR_SYNTAX;
+    }
+    pLexeme = pCtx->lexeme;
+    (void)pLexeme;
+{% if post_tokens %}    ParserBatchLexeme *node = (ParserBatchLexeme *)malloc(sizeof(*node));
+    if (node == NULL) { Parser_FreeBatch(); return PARSER_ERR_LEXER; }
+    node->text[0] = '\0';
+    node->next = s_ParserBatchLexemes;
+    s_ParserBatchLexemes = node;
+    pLexeme = node->text;
+{% endif %}
+    /* 阶段二：%commit 命中时是「吃掉这段原文（收进容器或丢掉）再继续取 Token」，
+     * 不是 Token，所以整段套一个循环；Parser_ReadChar 保证下标不越过结尾零。 */
+    for (;;) {
+{{ lex_skip_loop }}
+    /* 阶段三：记录 Token 位置并检查 EOF，EOF 后不再读取文本 */
+    PARSER_MEMSET(pToken, 0, sizeof(*pToken));
+    pToken->line = pCtx->line;
+    pToken->column = pCtx->column;
+    pToken->offset = pCtx->textPosition;
+    if (pCtx->pText[pCtx->textPosition] == '\0') {
+        pToken->type = TOKEN_END;
+        return PARSER_OK;
+    }
+    pStart = &pCtx->pText[pCtx->textPosition];
+
+    /* 阶段四：按字面量 / 正则 / 数字 / 串 / 标识符的顺序匹配 */
+    {{ lex_string_block }}
+    {{ lex_regex_block }}
+    {{ lex_number_block }}
+    {{ lex_fixed_block }}
+    {{ lex_identifier_block }}
+    /* 一条规则都没命中：认不出来的字符（细分码） */
+    return PARSER_ERR_LEX_CHAR;
+    }
+}
+
+/**
+ * @brief 前移 Token。
+ * @param pCtx 上下文。
+ * @retval 状态码。
+ */
+{% if post_tokens %}static int32_t Parser_AdvanceRaw(ParserCtx_T *pCtx);
+
+/**
+ * @brief 先准备并变换整批 Token，再从数组读取首个 Token。
+ * @param pCtx 上下文。
+ * @retval PARSER_OK 或负的错误码；失败时释放本批临时内存。
+ */
+static int32_t Parser_Advance(ParserCtx_T *pCtx)
+{
+    if ((pCtx == NULL)) { return PARSER_ERR_SYNTAX; }
+    if (pCtx->textMode != 0u) {
+        int32_t status;
+        uint32_t index;
+        ParserToken_T end;
+        /* 阶段一：把整段输入词法化并收集到批次数组 */
+        for (;;) {
+            status = Parser_AdvanceRaw(pCtx);
+            if (status != PARSER_OK) { Parser_FreeBatch(); return status; }
+            if (pCtx->current.type == TOKEN_END) break;
+            if (Parser_PostTokensInsert(&s_ParserBatch, s_ParserBatch.count,
+                                        pCtx->current) != PARSER_OK) break;
+        }
+        /* 阶段二：应用 %posttokens 变换并校验结果合法性 */
+        if (s_ParserBatch.status == PARSER_OK) {
+            end = pCtx->current;
+            Parser_PostTokens(&s_ParserBatch);
+            for (index = 0u; index < s_ParserBatch.count; ++index) {
+                if ((s_ParserBatch.items == NULL) ||
+                    ((uint32_t)s_ParserBatch.items[index].type >= (uint32_t)TOKEN_END)) {
+                    s_ParserBatch.status = PARSER_ERR_LEXER;
+                    break;
+                }
+            }
+            if (s_ParserBatch.status == PARSER_OK) {
+                Parser_PostTokensInsert(&s_ParserBatch, s_ParserBatch.count, end);
+            }
+        }
+        /* 阶段三：失败即清理临时内存；成功则把批次挂到上下文 */
+        if (s_ParserBatch.status != PARSER_OK) {
+            Parser_SetError(PARSER_ERR_LEXER, pCtx->current.line, pCtx->current.column,
+                            "%posttokens 无法生成有效的 Token 数组");
+            Parser_FreeBatch();
+            return PARSER_ERR_LEXER;
+        }
+        pCtx->pTokens = s_ParserBatch.items;
+        pCtx->tokenCount = s_ParserBatch.count;
+        pCtx->tokenPosition = 0u;
+        pCtx->textMode = 0u;
+    }
+    return Parser_AdvanceRaw(pCtx);
+}
+
+/**
+ * @brief 前移 Token（文本模式现取一词，Token 数组模式按游标取一个）。
+ * @param pCtx 上下文。
+ * @retval PARSER_OK 或负的错误码；词法失败时填入错误表并标记 TOKEN_INVALID。
+ */
+{% endif %}static int32_t Parser_Advance{% if post_tokens %}Raw{% endif %}(ParserCtx_T *pCtx)
+{
+    int32_t ret = PARSER_OK;
+    if (pCtx == NULL) { return PARSER_ERR_SYNTAX; }
+    if (pCtx->textMode != 0u) {
+        ret = Parser_LexNext(pCtx, &pCtx->current);
+        if (ret != PARSER_OK) {
+            /* 按细分码给一句人话：未闭合字符串 / 认不出来的字符 / 其它 */
+            const char *pWhy = (ret == PARSER_ERR_LEX_UNTERMINATED)
+                                   ? "字符串没有闭合"
+                                   : ((ret == PARSER_ERR_LEX_CHAR)
+                                          ? "认不出来的字符"
+                                          : (ret == PARSER_ERR_REGEX_LIMIT ? "正则匹配超出资源预算" :
+                                             ret == PARSER_ERR_REGEX_CANCELLED ? "正则匹配已取消" :
+                                             ret == PARSER_ERR_REGEX_MEMORY ? "正则匹配内存不足" : "词法解析失败"));
+            Parser_SetError(ret, pCtx->current.line, pCtx->current.column,
+                            pWhy);
+            pCtx->current.type = TOKEN_INVALID;
+            return ret;
+        }
+    }{% if array_mode %} else if ((pCtx->pTokens != NULL) &&
+                               (pCtx->tokenPosition < pCtx->tokenCount)) {
+        pCtx->current = pCtx->pTokens[pCtx->tokenPosition++];
+    } else {
+        PARSER_MEMSET(&pCtx->current, 0, sizeof(pCtx->current));
+        pCtx->current.type = TOKEN_END;
+    }{% endif %}
+    return PARSER_OK;
+}

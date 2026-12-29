@@ -1,0 +1,63 @@
+[生成模式] LR(2)：规范 LR(2) 项集 + 按 2 元组展望符归约（不合并同心状态）
+
+[最终产生式]
+P0: S -> A X C
+P1: S -> A Y D
+P2: S -> B Y C
+P3: S -> B X D
+P4: X -> E
+P5: Y -> E
+P6: __lrk_start -> S
+
+[FIRST]
+FIRST(S) = { A, B }
+FIRST(X) = { E }
+FIRST(Y) = { E }
+FIRST(__lrk_start) = { A, B }
+
+[FIRST_2]（长度 ≤ 2 的终结符串）
+FIRST_2(S) = { A E, B E }
+FIRST_2(X) = { E }
+FIRST_2(Y) = { E }
+FIRST_2(__lrk_start) = { A E, B E }
+
+[LR(2) 自动机]
+状态数 = 14（未合并），GOTO 转移数 = 13
+
+[ACTION 表]
+（移进 / 接受：列是单个 Token）
+ACTION[0, A] = 移进 1
+ACTION[0, B] = 移进 2
+ACTION[1, E] = 移进 4
+ACTION[2, E] = 移进 7
+ACTION[5, C] = 移进 10
+ACTION[6, D] = 移进 11
+ACTION[8, D] = 移进 12
+ACTION[9, C] = 移进 13
+
+（归约：列是 2 元组展望符；运行时先查这一层，查不到再查上面的移进）
+列 0 = C END
+列 1 = D END
+列 2 = END END（接受列）
+ACTION[3, 列 2] = 接受
+ACTION[4, 列 0] = 归约 P4
+ACTION[4, 列 1] = 归约 P5
+ACTION[7, 列 0] = 归约 P5
+ACTION[7, 列 1] = 归约 P4
+ACTION[10, 列 2] = 归约 P0
+ACTION[11, 列 2] = 归约 P1
+ACTION[12, 列 2] = 归约 P3
+ACTION[13, 列 2] = 归约 P2
+
+[GOTO 表]
+GOTO[0, S] = 3
+GOTO[1, X] = 5
+GOTO[1, Y] = 6
+GOTO[2, X] = 8
+GOTO[2, Y] = 9
+
+[冲突消解]
+（无）
+
+[未消解冲突]
+（无）

@@ -1,0 +1,78 @@
+{# 可选 DFA 词法器（%lexer dfa）的表段 + 扫描器。
+   变量：
+     class_count    —— 字符类个数
+     class_map_lines —— 256 项：字节 -> 字符类，每行 25 项
+     regex_count    —— %token regex 条数
+     regex_entries  —— %token regex 元信息：token / order
+     commit_count   —— %commit 条数
+     commit_entries —— %commit 元信息：type / alias / placeholder / skip / order
+     rows           —— 每条正则的 DFA 表：kind / label / slot / name /
+                       accept_name / dead_name / dead / kind_id /
+                       trans_lines / accept_lines（每行 25 项）
+     has_regex / has_identifier / has_commit —— 对应规则是否存在
+   本模板自带行尾换行。 #}
+
+/// 字符类个数（所有正则合起来的划分，转移表按它展平）。
+const _LEX_CLASS_COUNT: usize = {{ class_count }};
+
+/// 0..255 的字节 → 字符类（DFA 模式只编译 ASCII 等价子集，按字节直接查表）。
+/// 一维长数组统一每行 25 项，便于阅读与 diff。
+static _LEX_CLASS_MAP: &[u16] = &[
+{% for line in class_map_lines %}{{ line }}
+{% endfor %}];
+
+{% if has_regex %}/// %token regex 的元信息：Token 类型 / 声明序。
+const _REGEX_COUNT: usize = {{ regex_count }};
+/// 每条 %token regex 对应的 Token 类型编号。
+static _REGEX_TYPES: &[i32] = &[
+{% for r in regex_entries %}    TOKEN_{{ r.token }},
+{% endfor %}];
+/// 每条 %token regex 在文法中的声明序（同长度时先声明优先）。
+static _REGEX_ORDERS: &[i32] = &[
+{% for r in regex_entries %}    {{ r.order }},
+{% endfor %}];
+{% endif %}{% if has_commit %}/// %commit / %trivia：类型 / 别名 / skip / 声明序。
+/// 每条 %commit 的类型名（占位规则为空串）。
+static _COMMIT_TYPES: &[&str] = &[
+{% for c in commit_entries %}{% if c.placeholder %}    "",
+{% else %}    {{ c.type }},
+{% endif %}{% endfor %}];
+/// 每条 %commit 的别名（占位规则为空串）。
+static _COMMIT_ALIASES: &[&str] = &[
+{% for c in commit_entries %}{% if c.placeholder %}    "",
+{% else %}    {{ c.alias }},
+{% endif %}{% endfor %}];
+/// 每条 %commit 命中后是否直接丢弃原文而不收集。
+static _COMMIT_SKIPS: &[bool] = &[
+{% for c in commit_entries %}    {{ c.skip }},
+{% endfor %}];
+/// 每条 %commit 在文法中的声明序。
+static _COMMIT_ORDERS: &[i32] = &[
+{% for c in commit_entries %}    {{ c.order }},
+{% endfor %}];
+/// %commit 规则条数。
+const _COMMIT_COUNT: usize = {{ commit_count }};
+{% endif %}
+{% for dfa in rows %}/// {{ dfa.kind }} · {{ dfa.label }}：slot {{ dfa.slot }}
+/// 转移表按状态 × 字符类展平成一维，每行 25 项；接受表同样每行 25 项。
+static {{ dfa.name }}: &[u16] = &[
+{% for line in dfa.trans_lines %}{{ line }}
+{% endfor %}];
+/// {{ dfa.kind }} · {{ dfa.label }} 的接受状态表（0 = 非接受，非 0 = 接受）。
+static {{ dfa.accept_name }}: &[u8] = &[
+{% for line in dfa.accept_lines %}{{ line }}
+{% endfor %}];
+/// {{ dfa.kind }} · {{ dfa.label }} 的陷阱状态号（死状态，进入即停止扫描）。
+const {{ dfa.dead_name }}: usize = {{ dfa.dead }};
+
+{% endfor %}/// 按 (规则种类, 规则号) 取一张 DFA 的转移表、接受表与陷阱状态号。
+/// kind：0 = %token regex，1 = %identifier，2 = %commit。
+fn _lex_dfa_table(kind: u8, index: usize) -> (&'static [u16], &'static [u8], usize)
+{
+    // 未匹配到 (kind, index) 时返回空表与 usize::MAX，交给调用方安全降级。
+    match (kind, index)
+    {
+{% for dfa in rows %}        ({{ dfa.kind_id }}, {{ dfa.slot }}) => ({{ dfa.name }}, {{ dfa.accept_name }}, {{ dfa.dead_name }}),
+{% endfor %}        _ => (&[], &[], usize::MAX),
+    }
+}

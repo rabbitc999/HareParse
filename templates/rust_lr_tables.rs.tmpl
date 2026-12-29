@@ -1,0 +1,30 @@
+{# LR 家族的分析表（CodeGenRust 的 rustLrTables）。
+   变量：
+     action / goto / reduce        —— 二维整数表（已渲染好的 `&[...]` 字面量，
+                                      含换行、不带行尾换行）
+     lookahead_code / lookahead_column / production_length / production_lhs
+                                   —— 一维整数表正文（不带方括号）
+     has_reduce                    —— 有没有 LR(k) 第二层（k > 1）
+   本模板自带行尾换行。 #}
+/// ACTION：按「状态 × 终结符」索引，0 出错，>0 移进到 action-1，<0 归约 -action-1；
+/// 运行时先查行再查列，越界按 0（出错）处理。
+static _ACTION: &[&[i32]] = {{ action }};
+/// GOTO：按「状态 × 非终结符」索引，给出归约后应转入的新状态，
+/// `INVALID_STATE` 表示没有匹配项；越界同样按 `INVALID_STATE` 处理。
+static _GOTO: &[&[i32]] = {{ goto }};
+{% if has_reduce %}/// LR(k) / LALR(k) 的第二层 ACTION（按 k 元组展望符建列，0 表示该列无归约）。
+static _REDUCE: &[&[i32]] = {{ reduce }};
+/// LR(k) 归约列的升序编码表，用于二分查找归约列号。
+static _LOOKAHEAD_CODE: &[i64] = &[{{ lookahead_code }}];
+/// 与 `_LOOKAHEAD_CODE` 一一对应的归约列号表。
+static _LOOKAHEAD_COLUMN: &[i32] = &[{{ lookahead_column }}];
+{% else %}/// k = 1：没有第二层（占位让常量始终存在）。
+static _REDUCE: &[&[i32]] = &[];
+/// k = 1 时无需列编码表（占位让常量始终存在）。
+static _LOOKAHEAD_CODE: &[i64] = &[];
+/// 与 `_LOOKAHEAD_CODE` 一一对应的归约列号表（k = 1 时为空）。
+static _LOOKAHEAD_COLUMN: &[i32] = &[];
+{% endif %}/// 各产生式右部符号个数，按产生式编号索引（归约时据此弹出分析栈）。
+static _PRODUCTION_LENGTH: &[i32] = &[{{ production_length }}];
+/// 各产生式左部非终结符编号，按产生式编号索引（归约后按 GOTO 压回）。
+static _PRODUCTION_LHS: &[i32] = &[{{ production_lhs }}];

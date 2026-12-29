@@ -1,0 +1,36 @@
+    /* 1) 固定规则按最长候选优先，并在关键字末尾检查标识符边界。 */
+    {
+        const size_t remaining = strlen(pStart);
+        for (index = 0u; index < (uint32_t)(sizeof(s_ParserLexRules) /
+                                            sizeof(s_ParserLexRules[0])); index++) {
+            const ParserLexRule_T *pRule = &s_ParserLexRules[index];
+            /* 规则长度须在 1..剩余输入之间，避免 pRule->length - 1 下溢或读越界 */
+            if ((pRule->pText != NULL) && (pRule->length > 0u) &&
+                ((size_t)pRule->length <= remaining) &&
+                (Parser_LexRuleHit(pRule, pStart) != 0)) {
+                unsigned char last = (unsigned char)pRule->pText[pRule->length - 1u];
+                unsigned char next = (unsigned char)pStart[pRule->length];
+                if (((isalnum(last) != 0) || (last == '_')) &&
+                    ((isalnum(next) != 0) || (next == '_'))) {
+                    continue;
+                }
+                /* 2) 消费整条字面量，并按是否通配决定词素来源 */
+                for (length = 0u; length < pRule->length; length++) {
+                    Parser_ReadChar(pCtx);
+                }
+                pToken->type = pRule->type;
+                if (pRule->wildcard != 0u) {
+                    /* \b 通配命中：词素要按输入抄一份，不能直接指字面量 */
+                    if (pRule->length >= (uint32_t)sizeof(pCtx->lexeme)) {
+                        return PARSER_ERR_LEXER;
+                    }
+                    PARSER_MEMCPY(pLexeme, pStart, pRule->length);
+                    pLexeme[pRule->length] = '\0';
+                    pToken->pName = pLexeme;
+                } else {
+                    pToken->pName = pRule->pText;
+                }
+                return PARSER_OK;
+            }
+        }
+    }

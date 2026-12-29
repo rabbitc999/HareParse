@@ -1,0 +1,22 @@
+# Cargo.toml —— pl0-super 独立 Rust 工程（手写 LL(1) 前端 + 共享后端）
+#
+#   cargo build --manifest-path Cargo.toml                 编译
+#   cargo build --manifest-path Cargo.toml --target-dir build/lib-target
+#   cargo clippy --manifest-path Cargo.toml --all-targets   静态检查
+#
+# 零外部依赖，可离线编译；生成器产物在 build/ 下另行构建。
+
+[package]
+name = "pl0-super"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pl0_super"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pl0-super"
+path = "src/main.rs"
+
+[dependencies]

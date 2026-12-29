@@ -1,0 +1,12 @@
+%mode slr
+%namespace graph
+%class GraphParser
+%package graphpkg
+%import System
+%class_body
+  int extra;
+%endbody
+%start s
+s := NUM { $$ = $1; }
+  ;
+%token NUM "123"

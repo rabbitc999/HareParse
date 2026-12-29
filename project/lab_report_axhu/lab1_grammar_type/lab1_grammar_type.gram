@@ -1,0 +1,212 @@
+/* ============================================================
+ * 实验一 · 文法类型的判断
+ *
+ * 输入一份文法的产生式（一行一条，`->` 左边是左部，右边是用 `|` 隔开的
+ * 若干候选式），输出它的四元组信息与 Chomsky 类型（0 / 1 / 2 / 3 型）。
+ *
+ * 输入格式（一行一条产生式）：
+ *   S->ACaB
+ *   Ca->aaC
+ *   CB->BC
+ *   ...
+ * 开始符号 = 第一条产生式的左部。
+ * 约定：大写字母（可带数字）是非终结符，其余单个字符是终结符；`e` 按实验
+ * 报告的习惯写成一个小写终结符 e（当作「空串」写也可以，长度记 1）。
+ *
+ * 这个 .gram 只描述**输入格式**的词法与语法：一行 = 左部 + `->` + 候选式
+ * 列表，候选式之间用 `|` 隔开。类型判断交给 %main 里对 CST 的一次遍历，
+ * 算法就是实验报告里那句「先假设是 3 型，逐条产生式不满足就往下降」。
+ *
+ * 生成与运行：
+ *   HareParse project/lab_report_axhu/lab1_grammar_type/lab1_grammar_type.gram \
+ *                 --lang rust --out-dir out && cargo build --manifest-path out/Cargo.toml
+ *   cargo run --quiet --manifest-path out/Cargo.toml -- < project/lab_report_axhu/lab1_grammar_type/case1.txt
+ * ============================================================ */
+
+%mode lalr
+%tree
+
+/* 一个符号 = 一个字符（字母 / 数字），所以用正则只吃一个字符 */
+%token regex SYM "[A-Za-z0-9]"
+/* 换行是真实 Token：一行一条产生式，靠它断句 */
+%token NL "\n"
+
+%define ARROW "->"
+/* 字面量里的 `|` 要转义——它本身是 %define 多分支的分隔符 */
+%define PIPE  "\|"
+
+/* 括号、运算符这类单字符终结符也当符号用 */
+%define LP    "("
+%define RP    ")"
+%define STAR  "*"
+%define PLUS  "+"
+%define SLASH "/"
+%define MINUS "-"
+%define EQ    "="
+%define LT    "<"
+%define GT    ">"
+%define COMMA ","
+
+%start Grammar
+
+Grammar := Lines;
+
+/* 空行直接丢掉 */
+Lines := Line
+       | NL Lines
+       | Line Lines;
+
+Line := SYMS ARROW ALTS NL;
+
+/* 左部：至少一个符号 */
+SYMS := SYMBOL
+      | SYMBOL SYMS;
+
+/* 右部：候选式之间用 `|` 隔开，候选式可以为空 */
+ALTS := ALT
+      | ALT PIPE ALTS;
+
+ALT := SYMS
+     | %empty;
+
+SYMBOL := SYM | LP | RP | STAR | PLUS | SLASH | MINUS | EQ | LT | GT | COMMA;
+
+%main
+use std::collections::BTreeSet;
+
+fn read_all() -> String {
+    let mut text = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text);
+    text
+}
+
+fn is_single_nonterminal(text: &str) -> bool {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) => ch.is_ascii_uppercase(),
+        _ => false,
+    }
+}
+
+fn is_terminal(ch: char) -> bool {
+    !ch.is_ascii_uppercase()
+}
+
+fn collect_symbols(node: &Tree, out: &mut String) {
+    if node.name == "SYMBOL" {
+        if let Some(child) = node.child(0) {
+            if let Some(ch) = child.text.chars().next() {
+                out.push(ch);
+            }
+        }
+        return;
+    }
+    for child in &node.children {
+        collect_symbols(child, out);
+    }
+}
+
+fn visit_alts(lhs: &str, node: &Tree, productions: &mut Vec<(String, String)>) {
+    for child in &node.children {
+        match child.name.as_str() {
+            "ALT" => {
+                let mut rhs = String::new();
+                collect_symbols(child, &mut rhs);
+                productions.push((lhs.to_string(), rhs));
+            }
+            "ALTS" => visit_alts(lhs, child, productions),
+            _ => {}
+        }
+    }
+}
+
+fn visit_line(node: &Tree, productions: &mut Vec<(String, String)>) {
+    let mut lhs = String::new();
+    let mut alts = None;
+    for child in &node.children {
+        match child.name.as_str() {
+            "SYMS" => collect_symbols(child, &mut lhs),
+            "ALTS" => alts = Some(child),
+            _ => {}
+        }
+    }
+    if let Some(alts) = alts {
+        if !lhs.is_empty() {
+            visit_alts(&lhs, alts, productions);
+        }
+    }
+}
+
+fn visit_lines(node: &Tree, productions: &mut Vec<(String, String)>) {
+    for child in &node.children {
+        match child.name.as_str() {
+            "Line" => visit_line(child, productions),
+            "Lines" => visit_lines(child, productions),
+            _ => {}
+        }
+    }
+}
+
+fn main() {
+    let text = read_all();
+    let mut parser = Parser::new();
+    let tree = match parser.parse_tree(&text) {
+        Ok(tree) => tree,
+        Err(failure) => {
+            match failure.first() {
+                Some(error) => println!(
+                    "读入的产生式无法识别: code={} line={} column={} {}",
+                    error.code, error.line, error.column, error.message
+                ),
+                None => println!("读入的产生式无法识别: {}", parser::status_name(failure.status)),
+            }
+            std::process::exit(1);
+        }
+    };
+    let mut productions = Vec::new();
+    if let Some(root) = tree.child(0) {
+        visit_lines(root, &mut productions);
+    }
+    if productions.is_empty() {
+        println!("没有读入任何产生式。");
+        std::process::exit(1);
+    }
+
+    let mut terminals = BTreeSet::new();
+    let mut nonterminals = BTreeSet::new();
+    let start = productions[0].0.chars().next().unwrap_or('?');
+    for (lhs, rhs) in &productions {
+        for ch in lhs.chars() {
+            if ch.is_ascii_uppercase() { nonterminals.insert(ch); } else { terminals.insert(ch); }
+        }
+        for ch in rhs.chars() {
+            if ch.is_ascii_uppercase() { nonterminals.insert(ch); } else { terminals.insert(ch); }
+        }
+    }
+
+    let type3 = productions.iter().all(|(lhs, rhs)| {
+        if !is_single_nonterminal(lhs) { return false; }
+        let chars: Vec<char> = rhs.chars().collect();
+        match chars.len() {
+            0 => true,
+            1 => is_terminal(chars[0]),
+            2 => (is_terminal(chars[0]) && !is_terminal(chars[1]))
+                || (!is_terminal(chars[0]) && is_terminal(chars[1])),
+            _ => false,
+        }
+    });
+    let type2 = productions.iter().all(|(lhs, _)| is_single_nonterminal(lhs));
+    let type1 = productions.iter().all(|(lhs, rhs)| lhs.chars().count() <= rhs.chars().count());
+    let kind = if type3 { 3 } else if type2 { 2 } else if type1 { 1 } else { 0 };
+    let distinct_lhs: BTreeSet<&str> = productions.iter().map(|(lhs, _)| lhs.as_str()).collect();
+
+    let format_set = |set: &BTreeSet<char>| {
+        set.iter().map(|ch| ch.to_string()).collect::<Vec<_>>().join(", ")
+    };
+    println!("该文法为{}型文法。", kind);
+    println!("终结符集合:{{{}}}", format_set(&terminals));
+    println!("非终结符集合:{{{}}}", format_set(&nonterminals));
+    println!("开始符号: {}", start);
+    println!("产生式个数: {}", distinct_lhs.len());
+    println!("（候选式条数: {}）", productions.len());
+}

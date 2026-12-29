@@ -1,0 +1,6 @@
+# 从仓库根带 --manifest-path 跑 cargo 时的落点（crate 目录里跑会按 .cargo/config.toml
+# 落到仓库的 build/json/rust）。
+#
+# 仓库根 .gitignore 用 `/library/*/target/` 统一覆盖所有 library crate；
+# 本 crate 自己再兜一层，避免单独 clone 时漏掉。
+/target/

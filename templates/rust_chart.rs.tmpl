@@ -1,0 +1,262 @@
+    // ---------- Earley / CYK 图表判定 ----------
+
+    /// 图表预检：先把当前输入收集成 Token 序列，再用 Earley / CYK 判定是否可接受。
+    ///
+    /// 预检通过后将词法状态复位回输入开头，供后续主分析流程使用。
+    fn chart_precheck(&mut self) -> i32
+    {
+        // 1) 收集当前输入里的全部终结符 Token
+        let text_mode = self.text_mode;
+        let source = if text_mode { self.text.clone() } else { String::new() };
+        let mut tokens = Vec::new();
+        while self.current.kind != TOKEN_END
+        {
+            tokens.push(self.current.kind);
+            let status = self.advance();
+            if status != STATUS_OK
+            {
+                return status;
+            }
+        }
+        // 2) 复位到输入起点（文本模式重新扫描；Token 模式从 0 重放）
+        let status = if text_mode
+        {
+            self.prepare_text(&source)
+        }
+        else
+        {
+            self.token_pos = 0;
+            self.advance()
+        };
+        if status != STATUS_OK
+        {
+            return status;
+        }
+        // 3) 图表判定；失败时按当前位置报语法错误
+        if self.chart_accept(&tokens)
+        {
+            return STATUS_OK;
+        }
+        let (line, column) = (self.current.line, self.current.column);
+        self.set_error(STATUS_ERR_SYNTAX, line, column,
+                       "没有可接受的解析路径");
+        STATUS_ERR_SYNTAX
+    }
+
+{% if earley %}    /// 用 Earley 图表判定 Token 序列能否被文法接受。
+    ///
+    /// 静态表与图表槽位全部经 `.get()` 访问，缺失表项按「该产生式不可用」跳过。
+    fn chart_accept(&self, tokens: &[i32]) -> bool
+    {
+        use std::collections::HashSet;
+        // 1) 初始化图表：chart[position] 保存 (产生式, 圆点, 起点) 三元组
+        let count = tokens.len();
+        let mut chart: Vec<HashSet<(usize, usize, usize)>> =
+            vec![HashSet::new(); count + 1];
+        // 安全读取静态表：下标越界或表项为负时返回 None
+        let table_usize = |table: &[i32], index: usize| -> Option<usize> {
+            match table.get(index).copied()
+            {
+                Some(value) if value >= 0 => usize::try_from(value).ok(),
+                _ => None,
+            }
+        };
+        if let Some(seed) = chart.get_mut(0)
+        {
+            for production in 0..CHART_PRODUCTION_COUNT
+            {
+                if table_usize(CHART_LHS, production) == Some(CHART_START)
+                {
+                    seed.insert((production, 0, 0));
+                }
+            }
+        }
+        // 2) 逐位置循环：预测 / 扫描 / 完成，直到 item 集合不再增长
+        for position in 0..=count
+        {
+            loop
+            {
+                let mut changed = false;
+                let items = chart.get(position).cloned().unwrap_or_default();
+                for (production, dot, origin) in items
+                {
+                    let length = match table_usize(CHART_RHS_LENGTH, production)
+                    {
+                        Some(value) => value,
+                        None => continue,
+                    };
+                    if dot == length
+                    {
+                        // 3) 完成项：回填所有等待该非终结符的父项
+                        let lhs = match CHART_LHS.get(production).copied()
+                        {
+                            Some(value) => value,
+                            None => continue,
+                        };
+                        let completed = CHART_TERMINAL_COUNT + lhs;
+                        let parents = chart.get(origin).cloned().unwrap_or_default();
+                        for (parent, parent_dot, parent_origin) in parents
+                        {
+                            let can_complete = match (
+                                table_usize(CHART_RHS_LENGTH, parent),
+                                table_usize(CHART_RHS_START, parent),
+                            )
+                            {
+                                (Some(parent_len), Some(parent_start))
+                                    if parent_dot < parent_len =>
+                                {
+                                    CHART_RHS_SYMBOLS
+                                        .get(parent_start.saturating_add(parent_dot))
+                                        .copied() == Some(completed)
+                                }
+                                _ => false,
+                            };
+                            if can_complete
+                            {
+                                if let Some(slot) = chart.get_mut(position)
+                                {
+                                    changed |= slot.insert((
+                                        parent,
+                                        parent_dot.saturating_add(1),
+                                        parent_origin,
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // 4) 预测项 / 移进项：展开非终结符或匹配当前终结符
+                        let symbol = match table_usize(CHART_RHS_START, production)
+                            .and_then(|start| {
+                                CHART_RHS_SYMBOLS
+                                    .get(start.saturating_add(dot))
+                                    .copied()
+                            })
+                        {
+                            Some(value) => value,
+                            None => continue,
+                        };
+                        if symbol >= CHART_TERMINAL_COUNT
+                        {
+                            let nonterm = symbol - CHART_TERMINAL_COUNT;
+                            for next in 0..CHART_PRODUCTION_COUNT
+                            {
+                                if CHART_LHS.get(next).copied() == Some(nonterm)
+                                {
+                                    if let Some(slot) = chart.get_mut(position)
+                                    {
+                                        changed |= slot.insert((next, 0, position));
+                                    }
+                                }
+                            }
+                        }
+                        else if position < count && tokens.get(position) == Some(&symbol)
+                        {
+                            if let Some(slot) = chart.get_mut(position.saturating_add(1))
+                            {
+                                slot.insert((production, dot.saturating_add(1), origin));
+                            }
+                        }
+                    }
+                }
+                if !changed
+                {
+                    break;
+                }
+            }
+        }
+        // 5) 最终位置须有覆盖全部输入、起点为 0 的起始符号完成项
+        chart.get(count).map_or(false, |items| {
+            items.iter().any(|(production, dot, origin)| {
+                table_usize(CHART_LHS, *production) == Some(CHART_START)
+                    && *origin == 0
+                    && table_usize(CHART_RHS_LENGTH, *production) == Some(*dot)
+            })
+        })
+    }
+{% else %}    /// 用 CYK 图表判定 Token 序列能否被文法接受。
+    ///
+    /// 静态表与单元格全部经 `.get()` 访问，缺失表项按「该产生式不可用」跳过。
+    fn chart_accept(&self, tokens: &[i32]) -> bool
+    {
+        // 1) 空输入直接返回静态的「是否接受空串」结论
+        let count = tokens.len();
+        if count == 0
+        {
+            return CHART_ACCEPTS_EMPTY;
+        }
+        // 2) 初始化 cells[begin][end][nonterm] 三维布尔格
+        let mut cells = vec![
+            vec![vec![false; CHART_NONTERM_COUNT]; count + 1]; count];
+        // 安全读取静态表：下标越界或表项为负时返回 None
+        let table_index = |table: &[i32], index: usize| -> Option<usize> {
+            match table.get(index).copied()
+            {
+                Some(value) if value >= 0 => usize::try_from(value).ok(),
+                _ => None,
+            }
+        };
+        let cell_get = |cells: &[Vec<Vec<bool>>], begin: usize, end: usize,
+                        nonterm: usize| -> bool
+        {
+            cells.get(begin)
+                .and_then(|row| row.get(end))
+                .and_then(|col| col.get(nonterm))
+                .copied()
+                .unwrap_or(false)
+        };
+        let cell_set = |cells: &mut [Vec<Vec<bool>>], begin: usize, end: usize,
+                        nonterm: usize|
+        {
+            if let Some(slot) = cells.get_mut(begin)
+                .and_then(|row| row.get_mut(end))
+                .and_then(|col| col.get_mut(nonterm))
+            {
+                *slot = true;
+            }
+        };
+        // 3) 长度为 1 的跨度：填入一元产生式
+        for (index, token) in tokens.iter().enumerate()
+        {
+            for rule in 0..CHART_UNARY_COUNT
+            {
+                if CHART_UNARY_TOKEN.get(rule) == Some(token)
+                {
+                    if let Some(lhs) = table_index(CHART_UNARY_LHS, rule)
+                    {
+                        cell_set(&mut cells, index, index.saturating_add(1), lhs);
+                    }
+                }
+            }
+        }
+        // 4) 长度 >= 2 的跨度：按中点组合二元产生式
+        for length in 2..=count
+        {
+            for begin in 0..=count - length
+            {
+                let end = begin + length;
+                for middle in begin + 1..end
+                {
+                    for rule in 0..CHART_BINARY_COUNT
+                    {
+                        if let (Some(left), Some(right), Some(lhs)) = (
+                            table_index(CHART_BINARY_LEFT, rule),
+                            table_index(CHART_BINARY_RIGHT, rule),
+                            table_index(CHART_BINARY_LHS, rule),
+                        )
+                        {
+                            if cell_get(&cells, begin, middle, left)
+                                && cell_get(&cells, middle, end, right)
+                            {
+                                cell_set(&mut cells, begin, end, lhs);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 5) 检查起点跨度是否覆盖起始非终结符
+        cell_get(&cells, 0, count, CHART_START)
+    }
+{% endif %}

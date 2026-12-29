@@ -1,0 +1,336 @@
+// ============================================================
+// 状态码 / 容量常量（数值与其它目标一致）
+// ============================================================
+
+/// 解析 / 词法成功状态码。
+pub const STATUS_OK: i32 = 0;
+/// 词法或语法分析失败状态码。
+pub const STATUS_ERR_LEXER: i32 = -22;
+/// 字符串字面量未闭合状态码。
+pub const STATUS_ERR_LEX_UNTERMINATED: i32 = -28;
+/// 无法识别的字符状态码。
+pub const STATUS_ERR_LEX_CHAR: i32 = -29;
+
+/// 一次词法分析最多记录多少条错误（`%max_errors`）。
+const MAX_ERRORS: usize = {{ max_errors }};
+
+{{ constants }}
+
+{{ tables }}
+
+/// 取状态码的名字（如 `"Ok"` / `"ErrLexer"`）。
+pub fn status_name(status: i32) -> &'static str
+{
+    // 只映射已知状态码，未知码统一返回 "Unknown"，不做数组下标查表。
+    match status
+    {
+        STATUS_OK => "Ok",
+        STATUS_ERR_LEXER => "ErrLexer",
+        STATUS_ERR_LEX_UNTERMINATED => "ErrLexUnterminated",
+        STATUS_ERR_LEX_CHAR => "ErrLexChar",
+        _ => "Unknown",
+    }
+}
+
+/// 一条词法错误。
+#[derive(Clone, Debug)]
+pub struct ParserError
+{
+    /// 错误码（`STATUS_ERR_*` 之一）。
+    pub code: i32,
+    /// 错误所在行号（1 起）。
+    pub line: u32,
+    /// 错误所在列号（1 起）。
+    pub column: u32,
+    /// 错误文案（可能已被 `ErrorFormatter` 改写）。
+    pub message: String,
+}
+
+impl ParserError
+{
+    fn new(code: i32, line: u32, column: u32, message: &str) -> ParserError
+    {
+        ParserError {
+            code,
+            line,
+            column,
+            message: message.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Display for ParserError
+{
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        write!(
+            out,
+            "第 {} 行第 {} 列：{}",
+            self.line, self.column, self.message
+        )
+    }
+}
+
+/// 一次词法分析失败：主状态码 + 本次累积的全部错误。
+#[derive(Clone, Debug)]
+pub struct ParserFailure
+{
+    /// 主状态码（`STATUS_ERR_*`）。
+    pub status: i32,
+    /// 本次词法分析累积的错误。
+    pub errors: Vec<ParserError>,
+}
+
+impl ParserFailure
+{
+    /// 首条错误（通常最有代表性）；没有记录时返回 `None`。
+    pub fn first(&self) -> Option<&ParserError>
+    {
+        self.errors.first()
+    }
+}
+
+impl std::fmt::Display for ParserFailure
+{
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result
+    {
+        match self.first()
+        {
+            Some(error) => write!(out, "{}", error),
+            None => write!(out, "词法分析失败：{}", status_name(self.status)),
+        }
+    }
+}
+
+impl std::error::Error for ParserFailure {}
+
+/// 词法分析结果类型：成功 `Ok(Vec<Token>)`，失败 `Err(ParserFailure)`。
+pub type ParseResult<T> = Result<T, ParserFailure>;
+
+/// `%commit` 收集到的一条片段：行号 + 类型 + 原文。
+#[derive(Clone, Debug)]
+pub struct ParserCommit
+{
+    /// 片段起始行号（1 起）。
+    pub line: i32,
+    /// `%commit` 的类型名（缺省 `"default"`）。
+    pub kind: String,
+    /// 匹配到的原文（含字面量本身）。
+    pub text: String,
+    /// 片段起始列（1 起）。
+    pub column: u32,
+    /// UTF-8 字节偏移（0 起）。
+    pub offset: u32,
+}
+
+/// 输入里的一个位置：行 / 列（1 起）+ UTF-8 字节偏移（0 起）。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ParserLocation
+{
+    /// 行号（1 起）。
+    pub line: i32,
+    /// 列号（1 起）。
+    pub column: i32,
+    /// UTF-8 字节偏移（0 起）。
+    pub offset: i32,
+}
+
+/// 自定义错误提示：参数为错误码、行号、列号、默认文案，返回替换文案。
+pub type ErrorFormatter = Box<dyn FnMut(i32, u32, u32, &str) -> String>;
+
+/// `%mode lex` 的词法器：只有词法，没有分析表 / 分析栈 / 解析入口。
+pub struct Parser
+{
+    errors: Vec<ParserError>,
+    error_formatter: Option<ErrorFormatter>,
+    input: Vec<char>,
+    /// 原始输入文本：词法正则走官方的 `regex`（以**字节**定位），
+    /// 表里存的是字符，所以这里再留一份原文给 `lex_regex_match` 用。
+    text: String,
+    text_pos: usize,
+    line: u32,
+    column: u32,
+    byte_pos: usize,
+    lexeme: String,
+    commits: Vec<ParserCommit>,
+}
+
+impl Parser
+{
+    /// 建一个词法器。
+    pub fn new() -> Parser
+    {
+        Parser {
+            errors: Vec::new(),
+            error_formatter: None,
+            input: Vec::new(),
+            text: String::new(),
+            text_pos: 0,
+            line: 1,
+            column: 1,
+            byte_pos: 0,
+            lexeme: String::new(),
+            commits: Vec::new(),
+        }
+    }
+
+    /// 本次词法分析累积的错误。
+    pub fn errors(&self) -> &Vec<ParserError>
+    {
+        &self.errors
+    }
+
+    /// 最近一条错误；没有错误时返回 `None`。
+    pub fn last_error(&self) -> Option<&ParserError>
+    {
+        self.errors.last()
+    }
+
+    /// `%commit` 收集到的片段（按出现顺序；没写 `%commit` 时恒为空）。
+    pub fn commits(&self) -> &Vec<ParserCommit>
+    {
+        &self.commits
+    }
+
+    /// 当前词法位置：行 / 列 1 起 + UTF-8 字节偏移（0 起）。
+    pub fn current_location(&self) -> ParserLocation
+    {
+        ParserLocation {
+            line: self.line as i32,
+            column: self.column as i32,
+            offset: self.byte_pos as i32,
+        }
+    }
+
+    /// 设置错误提示函数；None 恢复默认，配置跨解析保留。
+    ///
+    /// 参数 formatter 可捕获应用上下文；不得重入当前解析器。
+    pub fn set_error_formatter(&mut self, formatter: Option<ErrorFormatter>)
+    {
+        self.error_formatter = formatter;
+    }
+
+    // 记录一条错误，必要时先交给用户设置的错误提示函数改写文案。
+    fn append_error(&mut self, mut item: ParserError)
+    {
+        if let Some(formatter) = self.error_formatter.as_mut() {
+            item.message = formatter(item.code, item.line, item.column, &item.message);
+        }
+        self.errors.push(item);
+    }
+
+    // 单次解析的错误条数上限由 MAX_ERRORS 控制，超出后静默丢弃。
+    fn set_error(&mut self, code: i32, line: u32, column: u32, message: &str)
+    {
+        if self.errors.len() >= MAX_ERRORS
+        {
+            return;
+        }
+        self.append_error(ParserError::new(code, line, column, message));
+    }
+
+    /// 把 `text` 切成 Token 列表（末尾带一个 `TOKEN_END`）。
+    ///
+    /// 成功返回 `Ok(Token 列表)`；失败返回 `Err(ParserFailure)`（详见 `errors()`）。
+    pub fn tokenize(&mut self, text: &str) -> ParseResult<Vec<Token>>
+    {
+        // 1) 重置词法状态：字符缓冲、原文、行列与字节偏移、commit 与错误列表。
+        self.errors.clear();
+        self.input = text.chars().collect();
+        self.text = text.to_string();
+        self.text_pos = 0;
+        self.line = 1;
+        self.column = 1;
+        self.byte_pos = 0;
+        self.commits.clear();
+        self.lexeme.clear();
+        let mut tokens: Vec<Token> = Vec::new();
+        loop
+        {
+            // 2) 逐个取 Token；非零状态码立即转成 ParserFailure。
+            let mut item = Token::at(TOKEN_INVALID, "", self.line, self.column);
+            let status = self.lex_next(&mut item);
+            if status != STATUS_OK
+            {
+                let why = if status == STATUS_ERR_LEX_UNTERMINATED
+                {
+                    "字符串没有闭合"
+                }
+                else if status == STATUS_ERR_LEX_CHAR
+                {
+                    "认不出来的字符"
+                }
+                else
+                {
+                    "词法解析失败"
+                };
+                let code = if (status == STATUS_ERR_LEX_UNTERMINATED)
+                    || (status == STATUS_ERR_LEX_CHAR)
+                {
+                    status
+                }
+                else
+                {
+                    STATUS_ERR_LEXER
+                };
+                let (line, column) = (item.line, item.column);
+                self.set_error(code, line, column, why);
+                return Err(ParserFailure {
+                    status,
+                    errors: self.errors.clone(),
+                });
+            }
+            // 3) 遇到 TOKEN_END 收尾，否则继续下一个词法单元。
+            let done = item.kind == TOKEN_END;
+            tokens.push(item);
+            if done
+            {
+                break;
+            }
+        }
+        Ok(tokens)
+    }
+
+    // 预读当前位置之后 offset 个字符；越界返回 None（用 checked_add 防止加法溢出）。
+    fn peek(&self, offset: usize) -> Option<char>
+    {
+        let index = self.text_pos.checked_add(offset)?;
+        self.input.get(index).copied()
+    }
+
+    // 消费当前字符并同步行列 / UTF-8 字节偏移；游标越界时不推进状态并返回 '\0'，
+    // 由调用方通过 peek 或错误码处理，避免裸下标 panic。
+    fn read_char(&mut self) -> char
+    {
+        let ch = match self.input.get(self.text_pos).copied()
+        {
+            Some(ch) => ch,
+            None => return '\0',
+        };
+        self.text_pos += 1;
+        // UTF-8 字节偏移（与其它目标对齐）
+        self.byte_pos += ch.len_utf8();
+        if ch == '\n'
+        {
+            self.line += 1;
+            self.column = 1;
+        }
+        else
+        {
+            self.column += 1;
+        }
+        ch
+    }
+
+{{ lexer }}
+}
+
+// ============================================================
+// 模块级辅助函数（词法 DFA / 语义值转换 / 关键字表）
+// ============================================================
+
+{{ lexer_helpers }}
+
+{{ value_helpers }}
+
+{{ keyword_method }}

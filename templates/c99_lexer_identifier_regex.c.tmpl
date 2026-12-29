@@ -1,0 +1,30 @@
+    /* 1) 标识符：用 %identifier 的 DFA 扫描，再查关键字表。 */
+    {
+        const uint32_t identLength = Parser_TokenIdentifierLength(pStart);
+        const PeRegexResult *pRegexResult = Parser_GetLastRegexResult();
+        if ((pRegexResult == NULL) || (pRegexResult->status < 0)) {
+            return (pRegexResult != NULL)
+                       ? (int32_t)pRegexResult->status : PARSER_ERR_LEXER;
+        }
+        if (identLength > 0u) {
+            const size_t remaining = strlen(pStart);
+            ParserTokenType_T keyword = TOKEN_INVALID;
+            /* 2) 匹配长度、词素容量与输入剩余范围三重检查 */
+            if ((size_t)identLength > remaining) { return PARSER_ERR_LEXER; }
+            if (identLength >= sizeof(pCtx->lexeme)) { return PARSER_ERR_LEXER; }
+            PARSER_MEMCPY(pLexeme, pStart, identLength);
+            pLexeme[identLength] = '\0';
+            for (length = 0u; length < identLength; length++) {
+                Parser_ReadChar(pCtx);
+            }
+            /* 3) 关键字命中优先于普通标识符 */
+            keyword = Parser_TokenKeyword(pLexeme);
+            pToken->type = (keyword != TOKEN_INVALID) ? keyword
+                                                      : TOKEN_VARIABLE;
+            pToken->pName = pLexeme;
+{% if variant_member %}
+            pToken->value.{{ variant_member }} = pLexeme;
+{% endif %}
+            return PARSER_OK;
+        }
+    }

@@ -1,0 +1,40 @@
+%% ==== 文法自动机（SLR(1) 状态机） ====
+flowchart LR
+    %% 图例：蓝=可移进 黄=可归约 绿=接受 红=未消解冲突；边上写 GOTO 的是非终结符转移
+    START(["开始"]) --> I0
+    I0["I0（开始）<br/>#91;__slr_start -> . e#93;<br/>#91;e -> . e PLUS n#93;<br/>#91;e -> . n#93;<br/>#91;n -> . NUM#93;<br/>#91;n -> . STR#93;<br/>#91;n -> . CTRL#93;<br/>#91;n -> . CJK#93;<br/>动作：移进 CJK CTRL NUM STR"]
+    I1["I1（接受）<br/>#91;__slr_start -> e .#93;<br/>#91;e -> e . PLUS n#93;<br/>动作：移进 PLUS；接受 END"]
+    I2["I2<br/>#91;e -> n .#93;<br/>动作：归约 P2"]
+    I3["I3<br/>#91;n -> NUM .#93;<br/>动作：归约 P3"]
+    I4["I4<br/>#91;n -> STR .#93;<br/>动作：归约 P4"]
+    I5["I5<br/>#91;n -> CTRL .#93;<br/>动作：归约 P5"]
+    I6["I6<br/>#91;n -> CJK .#93;<br/>动作：归约 P6"]
+    I7["I7<br/>#91;e -> e PLUS . n#93;<br/>#91;n -> . NUM#93;<br/>#91;n -> . STR#93;<br/>#91;n -> . CTRL#93;<br/>#91;n -> . CJK#93;<br/>动作：移进 CJK CTRL NUM STR"]
+    I8["I8<br/>#91;e -> e PLUS n .#93;<br/>动作：归约 P1"]
+    I1 --> ACCEPT(["接受"])
+    I0 -->|"CJK"| I6
+    I0 -->|"CTRL"| I5
+    I0 -->|"NUM"| I3
+    I0 -->|"STR"| I4
+    I0 -->|"e #40;GOTO#41;"| I1
+    I0 -->|"n #40;GOTO#41;"| I2
+    I1 -->|"PLUS"| I7
+    I7 -->|"CJK"| I6
+    I7 -->|"CTRL"| I5
+    I7 -->|"NUM"| I3
+    I7 -->|"STR"| I4
+    I7 -->|"n #40;GOTO#41;"| I8
+    classDef shiftState fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef reduceState fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef acceptState fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef conflictState fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef plainState fill:#f1f5f9,stroke:#64748b,color:#334155
+    class I0 shiftState
+    class I1 acceptState
+    class I2 reduceState
+    class I3 reduceState
+    class I4 reduceState
+    class I5 reduceState
+    class I6 reduceState
+    class I7 shiftState
+    class I8 reduceState

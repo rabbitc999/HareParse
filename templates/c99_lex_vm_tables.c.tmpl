@@ -1,0 +1,113 @@
+/* 正则扩展模式：有序回溯保留前瞻、捕获和反向引用语义。
+ * 指令表按一条指令一行输出；一维区间表与描述符属性表每行 25 项。 */
+{{ runtime }}
+{% for program in programs %}
+/** @brief 有序正则指令程序 {{ program.name }}（只读，执行时按 count 限制 pc）。 */
+static const PeRegexInst {{ program.name }}[] =
+{
+{% for row in program.rows %}    {{ row }}{% if loop_last %}{% else %},{% endif %}
+{% endfor %}};
+/** @brief 指令程序 {{ program.name }} 使用的 Unicode 区间表（每项 25 行排版）。 */
+static const uint32_t {{ program.name }}Ranges[] = {
+{% for line in program.ranges_lines %}{{ line }}
+{% endfor %}};
+{% endfor %}
+{% if has_regex %}
+/** @brief %token regex 的有序正则程序描述符表。 */
+const ParserLexDfa_T s_ParserRegexDfas[PARSER_REGEX_COUNT] =
+{
+{% for descriptor in regex_descriptors %}    {{ descriptor }}{% if loop_last %}{% else %},{% endif %}
+{% endfor %}};
+/** @brief 与 s_ParserRegexDfas 一一对应的 Token 类型表。 */
+const ParserTokenType_T s_ParserRegexTypes[PARSER_REGEX_COUNT] =
+{
+{% for line in regex_types_lines %}{{ line }}
+{% endfor %}};
+/** @brief 与 s_ParserRegexDfas 一一对应的词法声明序表。 */
+const int32_t s_ParserRegexOrders[PARSER_REGEX_COUNT] =
+{
+{% for line in regex_orders_lines %}{{ line }}
+{% endfor %}};
+{% endif %}
+/** @brief %commit 片段的有序正则程序描述符表（无声明时为单槽占位表）。 */
+const ParserLexDfa_T s_ParserCommitDfas[{{ commit_slots }}] =
+{
+{% for descriptor in commit_descriptors %}    {{ descriptor }}{% if loop_last %}{% else %},{% endif %}
+{% endfor %}};
+/** @brief 与 s_ParserCommitDfas 一一对应的片段类型名表。 */
+const char *const s_ParserCommitTypes[{{ commit_slots }}] =
+{
+{% for line in commit_types_lines %}{{ line }}
+{% endfor %}};
+/** @brief 与 s_ParserCommitDfas 一一对应的跳过标志表。 */
+const uint8_t s_ParserCommitSkips[{{ commit_slots }}] =
+{
+{% for line in commit_skips_lines %}{{ line }}
+{% endfor %}};
+/** @brief 与 s_ParserCommitDfas 一一对应的词法声明序表。 */
+const int32_t s_ParserCommitOrders[{{ commit_slots }}] =
+{
+{% for line in commit_orders_lines %}{{ line }}
+{% endfor %}};
+/** @brief 用有序运行时执行受预算控制的前缀匹配。
+ *
+ * 先校验程序描述与入口下标，再拷贝到运行时结构；所有资源失败通过
+ * PeRegexResult 状态返回，不终止进程。
+ * @param pDfa 程序描述，可空。@param pText 输入，可空。@param length 输入字节数。
+ * @param pLimits 可空的预算。@return 匹配状态、长度与资源计数。
+ */
+PeRegexResult Parser_LexDfaMatchEx(const ParserLexDfa_T *pDfa, const char *pText,
+                                 size_t length, const PeRegexLimits *pLimits)
+{
+    PeRegexProgram program;
+    PeRegexResult empty;
+    memset(&empty, 0, sizeof(empty));
+    /* 1) 参数与程序入口范围校验 */
+    if ((pDfa == NULL) || (pText == NULL) || (pDfa->code == NULL) ||
+        (pDfa->count == 0u) || (pDfa->entry >= pDfa->count)) return empty;
+    /* 2) 组装只读程序视图并交给有序回溯运行时 */
+    program.code = pDfa->code;
+    program.count = pDfa->count;
+    program.entry = pDfa->entry;
+    program.groups = pDfa->groups;
+    program.ranges = pDfa->ranges;
+    program.unicode = pDfa->unicode;
+    return PeRegexMatchEx(&program, pText, length, pLimits);
+}
+/** @brief 使用配置预算匹配并保存结果；长度超出 uint32_t 容量时返回 0。
+ * @param pDfa 程序。@param pText 输入。@param length 输入字节数。@return 前缀字节数。
+ */
+uint32_t Parser_LexDfaMatchLength(const ParserLexDfa_T *pDfa, const char *pText, size_t length)
+{
+    const PeRegexResult *pResult;
+    if (s_ParserRegexResult.status < 0) return 0;
+    s_ParserRegexResult = Parser_LexDfaMatchEx(pDfa, pText, length, &s_ParserRegexLimits);
+    pResult = &s_ParserRegexResult;
+    if ((pResult->status != PE_REGEX_MATCH) ||
+        (pResult->byteLength > (size_t)UINT32_MAX)) return 0;
+    return (uint32_t)pResult->byteLength;
+}
+/** @brief 兼容以 NUL 结束的输入。@param pDfa 程序。@param pText 文本。@return 字节数。 */
+uint32_t Parser_LexDfaMatch(const ParserLexDfa_T *pDfa, const char *pText)
+{
+    return pText == NULL ? 0 : Parser_LexDfaMatchLength(pDfa, pText, strlen(pText));
+}
+{% if has_identifier %}
+/** @brief %identifier 的有序正则程序描述符。 */
+static const ParserLexDfa_T s_ParserIdentifierVm = {{ identifier_descriptor }};
+/** @brief 取标识符前缀。 @param pText 输入。 @return 字节长度。 */
+uint32_t Parser_TokenIdentifierLength(const char *pText)
+{
+    return Parser_LexDfaMatch(&s_ParserIdentifierVm, pText);
+}
+/** @brief 判断整个文本是否为标识符：长度须在输入内且恰好以 NUL 结束。
+ * @param pText 输入。 @return 是则返回真。 */
+uint8_t Parser_TokenIsIdentifier(const char *pText)
+{
+    const uint32_t length = Parser_TokenIdentifierLength(pText);
+    size_t textLength;
+    if ((pText == NULL) || (length == 0u)) return 0u;
+    textLength = strlen(pText);
+    return ((size_t)length <= textLength && pText[length] == '\0') ? 1u : 0u;
+}
+{% endif %}

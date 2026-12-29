@@ -1,0 +1,62 @@
+[生成模式] LALR(2)：LR(2) 项集 + 同心项集合并 lookahead
+
+[最终产生式]
+P0: S -> A X C
+P1: S -> A Y D
+P2: S -> B Y C
+P3: S -> B X D
+P4: X -> E
+P5: Y -> E
+P6: __lalrk_start -> S
+
+[FIRST]
+FIRST(S) = { A, B }
+FIRST(X) = { E }
+FIRST(Y) = { E }
+FIRST(__lalrk_start) = { A, B }
+
+[FIRST_2]（长度 ≤ 2 的终结符串）
+FIRST_2(S) = { A E, B E }
+FIRST_2(X) = { E }
+FIRST_2(Y) = { E }
+FIRST_2(__lalrk_start) = { A E, B E }
+
+[LALR(2) 自动机]
+LR(2) 状态数 = 14，合并后 LALR(2) 状态数 = 13，GOTO 转移数 = 13
+
+[ACTION 表]
+（移进 / 接受：列是单个 Token）
+ACTION[0, A] = 移进 1
+ACTION[0, B] = 移进 2
+ACTION[1, E] = 移进 4
+ACTION[2, E] = 移进 4
+ACTION[5, C] = 移进 9
+ACTION[6, D] = 移进 10
+ACTION[7, D] = 移进 11
+ACTION[8, C] = 移进 12
+
+（归约：列是 2 元组展望符；运行时先查这一层，查不到再查上面的移进）
+列 0 = C END
+列 1 = D END
+列 2 = END END（接受列）
+ACTION[3, 列 2] = 接受
+ACTION[4, 列 0] = 归约 P4
+ACTION[4, 列 1] = 归约 P4
+ACTION[9, 列 2] = 归约 P0
+ACTION[10, 列 2] = 归约 P1
+ACTION[11, 列 2] = 归约 P3
+ACTION[12, 列 2] = 归约 P2
+
+[GOTO 表]
+GOTO[0, S] = 3
+GOTO[1, X] = 5
+GOTO[1, Y] = 6
+GOTO[2, X] = 7
+GOTO[2, Y] = 8
+
+[冲突消解]
+状态 4，Token C END：归约/归约冲突，按yacc 惯例：取文法里更早出现的产生式选择按产生式 4（X -> E）归约
+状态 4，Token D END：归约/归约冲突，按yacc 惯例：取文法里更早出现的产生式选择按产生式 4（X -> E）归约
+
+[未消解冲突]
+（无）

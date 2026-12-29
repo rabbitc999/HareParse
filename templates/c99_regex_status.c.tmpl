@@ -1,0 +1,15 @@
+/** @brief 保留本轮首个正则资源失败，避免被恢复流程的通用状态遮蔽。
+ *
+ * 正则资源错误码与 PARSER_ERR_* 负值一致；结果指针为空时原样返回。
+ * @param status 普通解析状态。@return 正则资源错误或原状态。
+ */
+static int32_t Parser_AdjustStatus(int32_t status)
+{
+#ifdef PARSER_HAS_REGEX_RUNTIME
+    /* 1) 读取最近一次匹配状态，资源失败优先于通用词法/语法状态 */
+    const PeRegexResult *result = Parser_GetLastRegexResult();
+    if ((result != NULL) && (result->status < 0)) return (int32_t)result->status;
+#endif
+    /* 2) 未发生资源失败时保持原有状态码 */
+    return status;
+}
